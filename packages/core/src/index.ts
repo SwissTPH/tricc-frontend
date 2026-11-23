@@ -9,6 +9,7 @@
 export * from './model/types.js'
 export * from './model/activity-kind.js'
 export * from './model/labels.js'
+export * from './model/follow-up.js'
 
 // Format
 export * from './format/schema/index.js'

@@ -86,6 +86,7 @@ import { ArgumentForm, inheritedAtCall, rowsFor } from '../blocks/ArgumentForm.j
 import { TERMS } from '../blocks/terms.js'
 import { DiagramDiscussContext } from '../discussion/context.js'
 import { PopulateFields } from './PopulateFields.js'
+import { ContinueWithStatus } from './ContinueWithStatus.js'
 import { discussionsAbout } from '../discussion/marks.js'
 
 export function ActivityEditor({
@@ -1316,9 +1317,15 @@ export function NodeProperties({
             onChange={(e) => update({ delay: e.target.value || undefined })}
           />
           <p>
-            An ISO-8601 period, for example P3D. This is not the UCUM duration used by an
-            intervention start.
+            An ISO-8601 period, for example P3D. The follow-up start written on the target
+            intervention holds it as a UCUM duration (3 d).
           </p>
+          <ContinueWithStatus
+            project={project}
+            activityId={activityId}
+            node={node}
+            readOnly={readOnly}
+          />
         </>
       )}
 

@@ -2271,6 +2271,7 @@ ol.tricc-segment-rows > li::before {
 .tricc-call-args,
 .tricc-iv-settings,
 .tricc-iv-segments,
+.tricc-iv-follow-ups,
 .tricc-iv-scope {
   margin: 12px 0 0;
   padding: 8px 10px;
@@ -2281,6 +2282,7 @@ ol.tricc-segment-rows > li::before {
 .tricc-call-args legend,
 .tricc-iv-settings legend,
 .tricc-iv-segments legend,
+.tricc-iv-follow-ups legend,
 .tricc-iv-scope legend {
   font-weight: 600;
   font-size: 13px;
@@ -2289,10 +2291,43 @@ ol.tricc-segment-rows > li::before {
 .tricc-params__note,
 .tricc-iv-settings > p,
 .tricc-iv-segments > p,
+.tricc-iv-follow-ups > p,
 .tricc-iv-scope > p {
   margin: 0 0 6px;
   color: var(--tricc-text-muted);
   font-size: 12px;
+}
+/* fix/20261123-follow-up-start-lost.md */
+.tricc-iv-follow-up {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--tricc-border);
+}
+.tricc-iv-follow-up__times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tricc-iv-follow-up__time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  flex: 1 1 7rem;
+}
+.tricc-continue-status {
+  margin: 6px 0;
+  font-size: 12px;
+}
+.tricc-continue-status__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
 }
 .tricc-blocks__naming {
   margin: 0 0 8px;

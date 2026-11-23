@@ -19,6 +19,7 @@ import { Input } from '../components/ui/input.js'
 import { LabelsField } from '../components/LabelsField.js'
 import { Icon } from '../theme/Icon.js'
 import { ArgumentForm } from '../blocks/ArgumentForm.js'
+import { FollowUpStarts } from './FollowUpStarts.js'
 import {
   EMPTY_SEGMENT,
   NewSegmentFields,
@@ -219,21 +220,32 @@ export function InterventionDialog({
             }
           />
 
-          <CqlExpressionField
-            id={`iv-cql-${intervention.id}`}
-            testId={`iv-cql-${intervention.id}`}
-            label="Applies when — CQL"
-            rows={2}
-            value={intervention.applicability?.expression ?? ''}
+          {intervention.onDemand !== false && (
+            // The on-demand start's condition; a follow-up has its own, below.
+            <CqlExpressionField
+              id={`iv-cql-${intervention.id}`}
+              testId={`iv-cql-${intervention.id}`}
+              label="Applies when — CQL"
+              rows={2}
+              value={intervention.applicability?.expression ?? ''}
+              readOnly={readOnly}
+              onReveal={onReveal}
+              onChange={(expression) =>
+                update({
+                  applicability: mergeExpression(intervention.applicability, {
+                    expression: expression || undefined,
+                  }),
+                })
+              }
+            />
+          )}
+
+          <FollowUpStarts
+            intervention={intervention}
+            project={project}
             readOnly={readOnly}
             onReveal={onReveal}
-            onChange={(expression) =>
-              update({
-                applicability: mergeExpression(intervention.applicability, {
-                  expression: expression || undefined,
-                }),
-              })
-            }
+            onChange={update}
           />
 
           <fieldset className="tricc-iv-segments" data-testid={`iv-segments-${intervention.id}`}>

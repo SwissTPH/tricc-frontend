@@ -260,14 +260,46 @@ export interface Trigger {
   event?: string
 }
 
+/**
+ * A UCUM time quantity as `tricc.yaml` writes it: `3 d`, `90 min`. Units `s`, `min`, `h`, `d`,
+ * `wk`, `mo` (tricc_oo `converters/duration.py`). Not an ISO-8601 period.
+ */
+export type UcumDuration = string
+
+/**
+ * `start: {on: follow_up, …}` in `tricc.yaml` (tricc_oo `TriccInterventionStart`): this
+ * intervention is offered as a task after `intervention` is completed
+ * (fix/20261123-follow-up-start-lost.md).
+ */
+export interface FollowUpStart {
+  /** The parent intervention id. Required by tricc_oo. */
+  intervention: string
+  /** CQL over the parent's answers. Absent: always offered after the parent. */
+  condition?: string
+  /** Delay after the parent, UCUM (`0 d`). Required by tricc_oo; absent only while authoring. */
+  due?: UcumDuration
+  /** How long before / after `due` the task is visible. Each side defaults to `0 d`. */
+  window?: { before?: UcumDuration; after?: UcumDuration }
+}
+
 export interface Intervention {
   id: string
   /** Machine name. `tricc_oo` names the intervention's form from it, else from `id`. */
   name?: string
   title?: LocalizedText
   description?: LocalizedText
-  /** Who this intervention is for. Saved as `start.condition` (and the intent text beside it). */
+  /**
+   * Who this intervention is for. Saved as the `on: demand` start's `condition` (and the intent
+   * text beside it). Not written when `onDemand` is false.
+   */
   applicability?: Expression
+  /**
+   * `false` when `tricc.yaml` has no `on: demand` start: the intervention is only offered as a
+   * follow-up. Absent means it is offered on demand.
+   */
+  onDemand?: boolean
+  /** The `on: follow_up` starts, in file order. */
+  followUps?: FollowUpStart[]
   trigger?: Trigger
   /** Flat list. A process page is itself an activity in this list, not a group of pages. */
   activities: ActivityRef[]

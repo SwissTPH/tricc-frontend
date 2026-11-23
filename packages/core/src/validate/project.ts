@@ -8,6 +8,7 @@ import { validateRetrievals } from './retrievals.js'
 import { issue, type Issue } from './types.js'
 import { designationInterventions, designationUse } from '../terminology/designation.js'
 import { designationText, imageRefs, references } from '../text/message.js'
+import { continueWithStatus, ucumSeconds } from '../model/follow-up.js'
 
 /**
  * Project-scoped rules: everything that cannot be decided from one activity alone.
@@ -116,6 +117,20 @@ function validateCrossActivity(project: Project): Issue[] {
             ),
           )
         }
+        // tricc_oo exports the target's follow-up start, never this node.
+        for (const status of continueWithStatus(project, activityId, node)) {
+          if (status.state === 'matches') continue
+          issues.push(
+            issue(
+              'continue_with.no-follow-up-start',
+              'warning',
+              status.state === 'missing'
+                ? `"${status.target}" has no follow-up start on "${status.parent}", so no follow-up is built. Create it from this node or in the intervention settings.`
+                : `The follow-up start of "${status.target}" on "${status.parent}" has another condition or due than this node. The start is what is exported; update it from this node or in the intervention settings.`,
+              { activityId, nodeId: node.id, field: 'intervention' },
+            ),
+          )
+        }
       }
       if (node.type === 'wait' && isActivityReference(node.reference)) {
         const target = (node.reference as { activity: string }).activity
@@ -178,6 +193,60 @@ function validateCrossActivity(project: Project): Issue[] {
 /** ISO-8601 duration with at least one component. Not the UCUM spelling `3 d`. */
 const ISO_PERIOD = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
+/** tricc_oo `TriccInterventionStart` rules for `on: follow_up` (project_config.py). */
+function validateFollowUps(project: Project, iv: Project['interventions'][number]): Issue[] {
+  const issues: Issue[] = []
+  const loc = { interventionId: iv.id, field: 'followUps' }
+  const ids = new Set(project.interventions.map((other) => other.id))
+  const duration = (value: string | undefined, label: string) => {
+    if (value === undefined || ucumSeconds(value) !== undefined) return
+    issues.push(
+      issue(
+        'intervention.follow-up-duration',
+        'error',
+        `${label} "${value}" is not a UCUM time quantity such as "3 d" (units s, min, h, d, wk, mo).`,
+        loc,
+      ),
+    )
+  }
+  for (const f of iv.followUps ?? []) {
+    if (!f.intervention) {
+      issues.push(
+        issue(
+          'intervention.follow-up-parent',
+          'error',
+          'A follow-up start names no parent intervention.',
+          loc,
+        ),
+      )
+    } else if (f.intervention === iv.id || !ids.has(f.intervention)) {
+      issues.push(
+        issue(
+          'intervention.follow-up-parent',
+          'error',
+          f.intervention === iv.id
+            ? 'An intervention cannot be a follow-up of itself.'
+            : `The follow-up start names "${f.intervention}", which is not an intervention in this project.`,
+          loc,
+        ),
+      )
+    }
+    if (f.due === undefined || f.due === '') {
+      issues.push(
+        issue(
+          'intervention.follow-up-due',
+          'error',
+          'A follow-up start needs a due delay after its parent, such as "0 d".',
+          loc,
+        ),
+      )
+    } else duration(f.due, 'Due')
+    duration(f.window?.before, 'Window before')
+    duration(f.window?.after, 'Window after')
+  }
+  return issues
+}
+
 function isActivityReference(ref: unknown): boolean {
   return typeof ref === 'object' && ref !== null && 'activity' in ref
 }
@@ -226,7 +295,10 @@ function validateInterventions(project: Project): Issue[] {
       )
     }
 
-    if (isOpenHandoff(iv.applicability)) {
+    issues.push(...validateFollowUps(project, iv))
+
+    // A follow-up only intervention has no demand condition: its intent describes the follow-up.
+    if (iv.onDemand !== false && isOpenHandoff(iv.applicability)) {
       issues.push(
         issue(
           'expression.open-handoff',

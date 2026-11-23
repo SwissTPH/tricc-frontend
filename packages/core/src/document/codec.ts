@@ -314,6 +314,8 @@ export function interventionToY(i: Intervention): Y.Map<unknown> {
   if (i.description) m.set('description', localizedToY(i.description))
   if (i.applicability) m.set('applicability', expressionToY(i.applicability))
   setPlain(m, 'trigger', i.trigger)
+  if (i.onDemand === false) m.set('onDemand', false)
+  setPlain(m, 'followUps', i.followUps?.length ? i.followUps : undefined)
   setPlain(m, 'args', i.args && Object.keys(i.args).length ? i.args : undefined)
   setPlain(m, 'requires', i.requires?.length ? i.requires : undefined)
   setPlain(m, 'labels', i.labels?.length ? i.labels : undefined)
@@ -347,6 +349,9 @@ export function interventionFromY(m: Y.Map<unknown>): Intervention {
   if (app) i.applicability = app
   const trigger = m.get('trigger') as Intervention['trigger']
   if (trigger) i.trigger = structuredClone(trigger)
+  if (m.get('onDemand') === false) i.onDemand = false
+  const followUps = m.get('followUps') as Intervention['followUps']
+  if (followUps?.length) i.followUps = structuredClone(followUps)
   const args = m.get('args') as Intervention['args']
   if (args && Object.keys(args).length) i.args = structuredClone(args)
   const requires = m.get('requires') as Intervention['requires']
