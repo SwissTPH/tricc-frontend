@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateActivity } from './activity.js'
-import { validateProject } from './project.js'
+import { linkTarget, validateProject } from './project.js'
 import { blocksExport, type Issue } from './types.js'
 import { sampleProject, sampleActivity, minimalActivity } from '../format/__fixtures__.js'
 import type { Activity, Project, TriccNode } from '../model/types.js'
@@ -421,6 +421,42 @@ describe('project scope', () => {
     const issues = validateProject(p)
     expect(rules(issues)).not.toContain('link.unmatched-out')
     expect(rules(issues)).not.toContain('link.unmatched-in')
+  })
+
+  it('matches a link-out by its reference, as tricc_oo does (draw.io "lk_" convention)', () => {
+    const p = clean()
+    const a = p.activities['triage-danger-signs']!
+    for (const id of ['lo1', 'lo2']) {
+      a.nodes[id] = { id, type: 'link_out', name: 'lk_', reference: 'is_ceftriaxone' }
+      a.nodeOrder.push(id)
+    }
+    p.activities['hp-cough']!.nodes['li'] = { id: 'li', type: 'link_in', name: 'is_ceftriaxone' }
+    p.activities['hp-cough']!.nodeOrder.push('li')
+    const issues = validateProject(p)
+    expect(rules(issues)).not.toContain('link.unmatched-out')
+    expect(rules(issues)).not.toContain('link.unmatched-in')
+  })
+
+  it('names the reference, not the link-out name, when the target is missing', () => {
+    const p = clean()
+    const a = p.activities['triage-danger-signs']!
+    a.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'lk_', reference: 'is_missing' }
+    a.nodeOrder.push('lo')
+    // A link-in named like the link-out does not receive it: the reference wins.
+    p.activities['hp-cough']!.nodes['li'] = { id: 'li', type: 'link_in', name: 'lk_' }
+    p.activities['hp-cough']!.nodeOrder.push('li')
+    const issues = validateProject(p)
+    const out = find(issues, 'link.unmatched-out')
+    expect(out.map((i) => i.location.nodeId)).toEqual(['lo'])
+    expect(out[0]?.message).toContain('"is_missing"')
+    expect(find(issues, 'link.unmatched-in').map((i) => i.location.nodeId)).toEqual(['li'])
+  })
+
+  it('linkTarget reads a link-out reference, then its name', () => {
+    expect(linkTarget({ id: 'a', type: 'link_out', name: 'lk_', reference: 'x' })).toBe('x')
+    expect(linkTarget({ id: 'a', type: 'link_out', name: 'jump' })).toBe('jump')
+    expect(linkTarget({ id: 'a', type: 'link_in', name: 'x', reference: 'y' })).toBe('x')
+    expect(linkTarget({ id: 'a', type: 'note', name: 'x' })).toBeUndefined()
   })
 })
 

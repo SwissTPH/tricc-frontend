@@ -34,6 +34,7 @@ import {
   type NodeType,
   type TriccEdge,
   type SelectOption,
+  type Project,
   type TriccNode,
   effectiveParams,
   paramLabel,
@@ -1322,6 +1323,29 @@ export function NodeProperties({
         </>
       )}
 
+      {node.type === 'link_out' && (
+        <>
+          <label htmlFor="node-link-reference">Goes to link-in</label>
+          <Input
+            size="sm"
+            id="node-link-reference"
+            data-testid="field-link-reference"
+            list="node-link-ins"
+            value={typeof node.reference === 'string' ? node.reference : ''}
+            placeholder={node.name}
+            readOnly={readOnly}
+            disabled={readOnly}
+            onChange={(e) => update({ reference: e.target.value.trim() || undefined })}
+          />
+          <datalist id="node-link-ins">
+            {linkInNames(project).map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <p>The name of the link-in this jumps to. Empty: the link-in with this node’s name.</p>
+        </>
+      )}
+
       {node.type === 'goto' && (
         <>
           <ActivityRefField
@@ -1565,6 +1589,15 @@ export function EdgeProperties({
       )}
     </section>
   )
+}
+
+/** Every link-in name in the project, sorted: what a link-out can go to. */
+function linkInNames(project: Project): string[] {
+  const names = new Set<string>()
+  for (const activity of Object.values(project.activities))
+    for (const n of Object.values(activity.nodes))
+      if (n.type === 'link_in' && n.name) names.add(n.name)
+  return [...names].sort()
 }
 
 function shorten(text: string): string {

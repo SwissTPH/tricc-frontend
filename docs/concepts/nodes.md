@@ -80,7 +80,7 @@ from: patient, facility, practitioner, location, encounter or history.
 | **Bridge**                | A point where several paths meet before going on (see below).                                                                                                                        |
 | **Wait**                  | Holds the flow until the nodes it waits for are processed.                                                                                                                           |
 | **Continue with**         | Starts another intervention later: its target intervention, start condition and delay.                                                                                               |
-| **Link in**, **Link out** | Stand in for a long connection, to keep a busy diagram readable.                                                                                                                     |
+| **Link in**, **Link out** | Stand in for a long connection, to keep a busy diagram readable. A link-out goes to the link-in named in **Goes to link-in**, or, left empty, to the link-in with its own name.      |
 
 Both kinds of start may have an applicability condition that governs the whole activity or process.
 

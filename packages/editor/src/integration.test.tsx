@@ -1161,6 +1161,30 @@ describe('process activities versus activities', () => {
   })
 })
 
+describe('link-out target', () => {
+  it('sets the link-in a link-out goes to, offering the project’s link-ins', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    const triage = project.activities['triage']!
+    triage.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'lk_', ui: { x: 0, y: 100 } }
+    triage.nodes['li'] = { id: 'li', type: 'link_in', name: 'is_ceftriaxone', ui: { x: 0, y: 200 } }
+    triage.nodeOrder.push('lo', 'li')
+    const h = await harness(project)
+    renderWith(h, <ActivityEditor activityId="triage" />)
+
+    selectNode('lo')
+    const field = screen.getByTestId('field-link-reference')
+    expect(field).toHaveAttribute('placeholder', 'lk_')
+    const list = document.getElementById(field.getAttribute('list')!)!
+    expect([...list.querySelectorAll('option')].map((o) => o.value)).toEqual(['is_ceftriaxone'])
+
+    await user.type(field, 'is_ceftriaxone')
+    expect(h.open.document.snapshot().activities['triage']?.nodes['lo']?.reference).toBe(
+      'is_ceftriaxone',
+    )
+  })
+})
+
 describe('goto targets', () => {
   async function withGoto(): Promise<Harness> {
     const project = seed()

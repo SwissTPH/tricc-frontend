@@ -1,4 +1,4 @@
-import type { Project } from '../model/types.js'
+import type { Project, TriccNode } from '../model/types.js'
 import { activityKind, calledActivities } from '../model/activity-kind.js'
 import { IMPLEMENTED_TRIGGER_MODES } from '../format/schema/project.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
@@ -138,7 +138,7 @@ function validateCrossActivity(project: Project): Issue[] {
   const linkIns = new Map<string, { activityId: string; nodeId: string }[]>()
   for (const [activityId, activity] of Object.entries(project.activities)) {
     for (const node of Object.values(activity.nodes)) {
-      const key = node.name ?? node.link
+      const key = linkTarget(node)
       if (!key) continue
       const entry = { activityId, nodeId: node.id }
       if (node.type === 'link_out') linkOuts.set(key, [...(linkOuts.get(key) ?? []), entry])
@@ -165,7 +165,7 @@ function validateCrossActivity(project: Project): Issue[] {
         issue(
           'link.unmatched-in',
           'warning',
-          `Nothing sends to this link, so it will never be entered. Add a matching link-out named "${key}".`,
+          `Nothing sends to this link, so it will never be entered. Add a link-out that goes to "${key}".`,
           { activityId: e.activityId, nodeId: e.nodeId },
         ),
       )
@@ -173,6 +173,20 @@ function validateCrossActivity(project: Project): Issue[] {
   }
 
   return issues
+}
+
+/**
+ * The name that pairs a link-out with its link-in. A link-in is known by its name. A link-out
+ * goes to the link-in named by its `reference`, falling back to its own name: draw.io drawings
+ * give every link-out the same name (`lk_`) and put the target in `reference`, which is how
+ * tricc_oo resolves them (`DrawioStrategy.walkthrough_link_out_node`). Undefined for any other
+ * node.
+ */
+export function linkTarget(node: TriccNode): string | undefined {
+  if (node.type === 'link_in') return node.name ?? node.link
+  if (node.type !== 'link_out') return undefined
+  const ref = typeof node.reference === 'string' ? node.reference.trim() : ''
+  return ref || node.name || node.link
 }
 
 /** ISO-8601 duration with at least one component. Not the UCUM spelling `3 d`. */
