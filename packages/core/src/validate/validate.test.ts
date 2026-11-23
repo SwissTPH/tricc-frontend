@@ -571,6 +571,68 @@ describe('continue_with', () => {
   })
 })
 
+describe('follow-up starts', () => {
+  function withFollowUp(start: Partial<import('../model/types.js').FollowUpStart>): Project {
+    const p = sampleProject()
+    p.interventions.push({
+      id: 'after-test',
+      activities: [...p.interventions[0]!.activities],
+      onDemand: false,
+      applicability: { intent: { en: 'A test was ordered' } },
+      followUps: [{ intervention: 'sick-child', ...start }],
+    })
+    return p
+  }
+
+  it('accepts a parent, a UCUM due and window, and an intent without demand CQL', () => {
+    const issues = rules(
+      validateProject(withFollowUp({ due: '0 d', window: { before: '1 d', after: '0 d' } })),
+    )
+    expect(issues.filter((r) => r.startsWith('intervention.follow-up'))).toEqual([])
+    expect(issues).not.toContain('expression.open-handoff')
+  })
+
+  it('reports a missing due, a non-UCUM window and an unknown parent like tricc_oo', () => {
+    expect(rules(validateProject(withFollowUp({})))).toContain('intervention.follow-up-due')
+    expect(rules(validateProject(withFollowUp({ due: 'P3D' })))).toContain(
+      'intervention.follow-up-duration',
+    )
+    expect(
+      rules(validateProject(withFollowUp({ due: '1 d', window: { after: '2 days' } }))),
+    ).toContain('intervention.follow-up-duration')
+    expect(rules(validateProject(withFollowUp({ intervention: 'nope', due: '1 d' })))).toContain(
+      'intervention.follow-up-parent',
+    )
+  })
+
+  it('warns on a continue_with node until its target has the matching start', () => {
+    const build = (followUps?: import('../model/types.js').FollowUpStart[]): Project => {
+      const p = sampleProject()
+      p.interventions.push({ id: 'after-test', activities: [], ...(followUps && { followUps }) })
+      const a = p.activities['triage-danger-signs']!
+      a.nodes['follow'] = {
+        id: 'follow',
+        type: 'continue_with',
+        intervention: 'after-test',
+        delay: 'P1D',
+      }
+      a.nodeOrder.push('follow')
+      return p
+    }
+    expect(rules(validateProject(build()))).toContain('continue_with.no-follow-up-start')
+    expect(
+      find(
+        validateProject(build([{ intervention: 'sick-child', due: '2 d' }])),
+        'continue_with.no-follow-up-start',
+      )[0]?.message,
+    ).toMatch(/another condition or due/)
+    // 24 h is the same delay as P1D.
+    expect(
+      rules(validateProject(build([{ intervention: 'sick-child', due: '24 h' }]))),
+    ).not.toContain('continue_with.no-follow-up-start')
+  })
+})
+
 describe('goto targets', () => {
   function projectWithGoto(link: string): Project {
     const p = sampleProject()

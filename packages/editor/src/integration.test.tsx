@@ -1959,3 +1959,94 @@ describe('breadcrumb trail', () => {
     expect(nextTrail(['b'], 'x', 'return')).toEqual(['x'])
   })
 })
+
+// fix/20261123-follow-up-start-lost.md
+describe('follow-up starts', () => {
+  async function withTwoInterventions(): Promise<Harness> {
+    const project = seed()
+    project.activities['triage'] = {
+      ...project.activities['triage']!,
+      nodeOrder: ['s', 'follow'],
+      nodes: {
+        ...project.activities['triage']!.nodes,
+        follow: {
+          id: 'follow',
+          type: 'continue_with',
+          intervention: 'after-test',
+          condition: '"test_ordered" is true',
+          delay: 'P1D',
+          ui: { x: 0, y: 120 },
+        },
+      },
+    }
+    project.interventions = [
+      { id: 'child', title: { en: 'Child' }, activities: [{ ref: 'triage' }] },
+      { id: 'after-test', title: { en: 'After test' }, activities: [] },
+    ]
+    return harness(project)
+  }
+
+  it('edits a follow-up start in the intervention settings, and it is saved in tricc.yaml', async () => {
+    const user = userEvent.setup()
+    const h = await withTwoInterventions()
+    renderWith(h, <ProjectOverview />)
+
+    await user.click(screen.getByTestId('configure-intervention-after-test'))
+    expect(screen.getByTestId('iv-on-demand-after-test')).toBeChecked()
+    await user.click(screen.getByTestId('iv-fu-add-after-test'))
+    // A follow-up is no longer offered on demand, so the demand condition is hidden.
+    expect(screen.getByTestId('iv-on-demand-after-test')).not.toBeChecked()
+    expect(screen.queryByTestId('iv-cql-after-test')).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByTestId('iv-fu-parent-after-test-0'), 'child')
+    await user.clear(screen.getByTestId('iv-fu-due-after-test-0'))
+    await user.type(screen.getByTestId('iv-fu-due-after-test-0'), '3 d')
+    await user.type(screen.getByTestId('iv-fu-window-before-after-test-0'), '1 d')
+    expect(h.open.document.snapshot().interventions[1]).toMatchObject({
+      onDemand: false,
+      followUps: [{ intervention: 'child', due: '3 d', window: { before: '1 d' } }],
+    })
+
+    await user.type(screen.getByTestId('iv-fu-due-after-test-0'), 'ays')
+    expect(screen.getByText(/Not a UCUM duration/)).toBeInTheDocument()
+    await user.clear(screen.getByTestId('iv-fu-due-after-test-0'))
+    await user.type(screen.getByTestId('iv-fu-due-after-test-0'), '3 d')
+
+    const { writeProject } = await import('@tricc/core')
+    const yaml = writeProject(h.open.document.snapshot())['tricc.yaml'] as string
+    expect(yaml).toContain(
+      [
+        '    start:',
+        '      "on": follow_up',
+        '      intervention: child',
+        '      due: 3 d',
+        '      window:',
+        '        before: 1 d',
+      ].join('\n'),
+    )
+    const back = readProject(writeProject(h.open.document.snapshot())).project
+    expect(back.interventions.find((iv) => iv.id === 'after-test')?.followUps).toEqual([
+      { intervention: 'child', due: '3 d', window: { before: '1 d' } },
+    ])
+
+    await user.click(screen.getByTestId('iv-fu-remove-after-test-0'))
+    expect(h.open.document.snapshot().interventions[1]).not.toHaveProperty('followUps')
+    expect(h.open.document.snapshot().interventions[1]).not.toHaveProperty('onDemand')
+  })
+
+  it('shows on a continue_with node whether the target has the start, and creates it', async () => {
+    const user = userEvent.setup()
+    const h = await withTwoInterventions()
+    renderWith(h, <ActivityEditor activityId="triage" />)
+
+    selectNode('follow')
+    const row = screen.getByTestId('continue-status-child')
+    expect(row).toHaveAttribute('data-state', 'missing')
+    await user.click(screen.getByTestId('continue-apply-child'))
+    expect(h.open.document.snapshot().interventions[1]?.followUps).toEqual([
+      { intervention: 'child', condition: '"test_ordered" is true', due: '1 d' },
+    ])
+    expect(screen.getByTestId('continue-status-child')).toHaveAttribute('data-state', 'matches')
+    expect(screen.queryByTestId('continue-apply-child')).not.toBeInTheDocument()
+  })
+})
