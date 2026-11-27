@@ -1,7 +1,7 @@
 import {
   TABLE_FUNCTIONS,
   boundArguments,
-  callPolicy,
+  callResultType,
   effectiveAliases,
   tableCalls,
   type DecisionTable,
@@ -96,7 +96,8 @@ export function TableAssist({
   const current = call.alias
     ? table.inputs.findIndex((c) => c.name === call.alias!.args[argIndex])
     : argIndex - 1
-  const list = callPolicy(call, table) === 'rule_order'
+  const result = callResultType(call, table)
+  const list = result.list
   const outputs = call.output ? [call.output] : table.outputs.slice(0, 1).map((o) => o.name)
   return (
     <p className="tricc-cql__signature" data-testid={`${testId}-signature`}>
@@ -113,6 +114,11 @@ export function TableAssist({
       → {list ? 'a list of ' : ''}
       {outputs.join(', ')}
       {list ? ' (every matching row)' : ' (first matching row)'}
+      {': '}
+      <code data-testid={`${testId}-result-type`}>
+        {result.type}
+        {result.unit ? ` (${result.unit})` : ''}
+      </code>
     </p>
   )
 }

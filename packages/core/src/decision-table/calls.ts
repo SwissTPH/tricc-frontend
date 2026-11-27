@@ -30,6 +30,29 @@ export function callPolicy(call: Pick<TableCall, 'function'>, table: DecisionTab
   return table.hitPolicy
 }
 
+const CQL_TYPES: Record<string, string> = {
+  string: 'String',
+  integer: 'Integer',
+  decimal: 'Decimal',
+  boolean: 'Boolean',
+  quantity: 'Quantity',
+}
+
+/**
+ * The CQL type of a call's result: the output column's type (`Quantity` for a quantity
+ * column), as a `List<…>` when the policy keeps every matching row.
+ */
+export function callResultType(call: Pick<TableCall, 'function' | 'output'>, table: DecisionTable) {
+  const column = call.output ? table.outputs.find((o) => o.name === call.output) : table.outputs[0]
+  const one = column ? (CQL_TYPES[column.type] ?? 'String') : 'String'
+  const list = callPolicy(call, table) === 'rule_order'
+  return {
+    type: list ? `List<${one}>` : one,
+    list,
+    ...(column?.type === 'quantity' && column.unit ? { unit: column.unit } : {}),
+  }
+}
+
 /** Every table call in an expression, outermost first. Calls inside arguments are found too. */
 export function tableCalls(
   text: string | undefined,

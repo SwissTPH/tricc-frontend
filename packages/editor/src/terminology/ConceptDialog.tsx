@@ -47,6 +47,7 @@ import { draggingFiles, imageFiles, useAddImages } from '../media/images.js'
 import { withPictureFirst } from '../media/attach.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
+import { UnitInput } from '../components/UnitInput.js'
 import {
   Select,
   SelectContent,
@@ -627,12 +628,13 @@ export function ConceptDialog({
               />
 
               <label htmlFor="concept-unit">Unit</label>
-              <Input
+              <UnitInput
                 id="concept-unit"
-                data-testid="concept-unit"
+                testId="concept-unit"
                 value={draft.unit ?? ''}
                 disabled={locked}
-                onChange={(e) => set({ unit: e.target.value })}
+                check={draft.dataType === 'quantity'}
+                onChange={(unit) => set({ unit })}
               />
               <label htmlFor="concept-target-resource">Stored in — resource</label>
               <Input

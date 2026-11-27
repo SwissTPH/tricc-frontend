@@ -2823,3 +2823,15 @@ ol.tricc-segment-rows > li::before {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* UCUM unit fields (feature/20261127-decision-table-quantities.md) */
+.tricc-unit-input__warning {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 4px;
+  font-size: 11px;
+  color: var(--tricc-text-muted);
+}

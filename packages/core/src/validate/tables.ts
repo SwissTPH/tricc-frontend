@@ -1,6 +1,14 @@
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
-import { boundArguments, callPolicy, tableCalls, type TableCall } from '../decision-table/calls.js'
+import {
+  boundArguments,
+  callPolicy,
+  callResultType,
+  tableCalls,
+  type TableCall,
+} from '../decision-table/calls.js'
+import { argumentUnit, nameUnit, type ValueUnit } from '../units/quantities.js'
+import { convert, validateUnit } from '../units/ucum.js'
 import { tableProblems } from '../decision-table/evaluate.js'
 import { issue, type Issue, type IssueLocation } from './types.js'
 
@@ -23,7 +31,7 @@ export function validateTables(project: Project): Issue[] {
       ...(site.interventionId ? { interventionId: site.interventionId } : {}),
       field: site.field,
     }
-    issues.push(...callIssues(call, tables, where, site.text))
+    issues.push(...callIssues(call, tables, where, site.text, project))
   }
 
   for (const id of Object.keys(tables).sort()) {
@@ -63,7 +71,9 @@ export function expressionTableIssues(
   where: IssueLocation = {},
 ): Issue[] {
   const tables = project.decisionTables ?? {}
-  return tableCalls(text, project.aliases).flatMap((call) => callIssues(call, tables, where, text))
+  return tableCalls(text, project.aliases).flatMap((call) =>
+    callIssues(call, tables, where, text, project),
+  )
 }
 
 /** Functions that take a list: a call there must give a list, and a list goes nowhere else. */
@@ -96,6 +106,7 @@ function callIssues(
   tables: Record<string, DecisionTable>,
   where: IssueLocation,
   text: string,
+  project: Project,
 ): Issue[] {
   if (!call.table) {
     return [
@@ -161,10 +172,20 @@ function callIssues(
       ),
     )
   }
-  const mismatch = resultTypeIssue(call, table, text)
+  const mismatch = resultTypeIssue(call, table, text) ?? quantityResultIssue(call, table, text)
   if (mismatch) out.push(issue('E_DMN_TYPE', 'error', mismatch, where))
   const bound = boundArguments(call, table)
   table.inputs.forEach((col, i) => {
+    if (col.type === 'quantity' && col.unit && validateUnit(col.unit).valid) {
+      const given = bound[i] !== undefined && bound[i] !== ''
+      const value = given
+        ? argumentUnit(project, bound[i]!)
+        : col.concept
+          ? nameUnit(project, col.concept)
+          : ({ kind: 'unknown' } as const)
+      const problem = argumentUnitIssue(call, table, col.name, col.unit, value, where)
+      if (problem) out.push(problem)
+    }
     if (bound[i] !== undefined && bound[i] !== '') return
     if (col.concept) return
     out.push(
@@ -177,6 +198,52 @@ function callIssues(
     )
   })
   return out
+}
+
+/**
+ * A value given to a quantity column: same unit or convertible is fine (the export converts);
+ * another kind is `E_DMN_UNIT`; a plain number is read in the column unit (warning).
+ */
+function argumentUnitIssue(
+  call: TableCall,
+  table: DecisionTable,
+  column: string,
+  unit: string,
+  value: ValueUnit,
+  where: IssueLocation,
+): Issue | undefined {
+  if (value.kind === 'quantity') {
+    const c = convert(1, value.unit, unit)
+    if (c.ok) return undefined
+    return issue(
+      'E_DMN_UNIT',
+      'error',
+      `${call.name}('${table.id}', …): "${column}" is in ${unit}, and ${value.source} is in ${value.unit}. ${c.message}`,
+      where,
+    )
+  }
+  if (value.kind === 'number') {
+    return issue(
+      'dmn.unit_assumed',
+      'warning',
+      `${call.name}('${table.id}', …): ${value.source} is a plain number, read as ${unit} for "${column}". Give it a unit (a quantity question, or ${value.source} '${unit}') if it may be in another one.`,
+      where,
+    )
+  }
+  return undefined
+}
+
+const NUMBER_AFTER = /^\s*(?:<=|>=|!=|<|>|=|~|\+|-)\s*-?\d+(?:\.\d+)?(?!\s*'|\d)/
+const NUMBER_BEFORE = /(?:^|[^\w.'])-?\d+(?:\.\d+)?\s*(?:<=|>=|!=|<|>|=|~|\+|-)\s*$/
+
+/** A `Quantity` result compared with, or added to, a plain number. */
+function quantityResultIssue(call: TableCall, table: DecisionTable, text: string) {
+  const result = callResultType(call, table)
+  if (result.list || !result.unit) return undefined
+  const before = text.slice(0, call.start)
+  const after = text.slice(call.end)
+  if (!NUMBER_AFTER.test(after) && !NUMBER_BEFORE.test(before)) return undefined
+  return `${call.name}('${table.id}', …) gives a Quantity in ${result.unit}; compare it with a quantity such as 1 '${result.unit}', not a plain number.`
 }
 
 function columnIssues(project: Project, table: DecisionTable): Issue[] {
@@ -205,6 +272,19 @@ function columnIssues(project: Project, table: DecisionTable): Issue[] {
       )
     }
     seen.add(col.name)
+    if (col.type === 'quantity' && col.unit && col.concept && validateUnit(col.unit).valid) {
+      const value = nameUnit(project, col.concept)
+      if (value.kind === 'quantity' && !convert(1, value.unit, col.unit).ok) {
+        out.push(
+          issue(
+            'E_DMN_UNIT',
+            'error',
+            `Table "${table.id}", column "${col.name}" is in ${col.unit}, but its concept "${col.concept}" is in ${value.unit}, which measures something else. Pick another concept, or change the unit.`,
+            at(i),
+          ),
+        )
+      }
+    }
     if (col.concept && !conceptExists(project, col.concept)) {
       out.push(
         issue(

@@ -36,6 +36,13 @@ function seed(): Project {
       outputs: [{ name: 'dose', type: 'string' }],
       rules: [['>= 3', '-', '0.4']],
     },
+    dose_ml: {
+      id: 'dose_ml',
+      hitPolicy: 'first',
+      inputs: [{ name: 'weight', type: 'quantity', unit: 'kg' }],
+      outputs: [{ name: 'dose', type: 'quantity', unit: 'mL' }],
+      rules: [['>= 3', '0.4']],
+    },
     dexamethasone: {
       id: 'dexamethasone',
       hitPolicy: 'rule_order',
@@ -128,6 +135,19 @@ describe('table calls in an expression field', () => {
     const signature = screen.getByTestId('f-signature')
     expect(signature).toHaveTextContent(`DMN('diazepam', weight, age) → dose (first matching row)`)
     expect(signature.querySelector('strong')).toHaveTextContent('age')
+    expect(screen.getByTestId('f-result-type')).toHaveTextContent('String')
+  })
+
+  it('types a quantity output as Quantity and checks argument units in place', async () => {
+    const h = await harness()
+    renderWith(h, <Field initial={`DMN('dose_ml', 37 'Cel')`} />)
+    const field = screen.getByTestId('f') as HTMLTextAreaElement
+    field.focus()
+    field.setSelectionRange(16, 16)
+    fireEvent.select(field)
+    expect(screen.getByTestId('f-result-type')).toHaveTextContent('Quantity (mL)')
+    const lint = screen.getByTestId('f-lint')
+    expect(lint.querySelector('[data-rule="E_DMN_UNIT"]')).toHaveTextContent('measure different')
   })
 
   it('inserts a table call', async () => {

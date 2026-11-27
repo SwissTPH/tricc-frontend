@@ -38,7 +38,9 @@ import {
   type TriccNode,
   effectiveParams,
   paramLabel,
+  UCUM_SYSTEM,
 } from '@tricc/core'
+import { UnitInput } from '../components/UnitInput.js'
 import {
   useCanWrite,
   useCapability,
@@ -1014,15 +1016,16 @@ export function NodeProperties({
             onChange={(e) => update({ unit_system: e.target.value || undefined })}
           />
           <label htmlFor="node-unit-code">Unit code</label>
-          <Input
+          <UnitInput
             size="sm"
             id="node-unit-code"
-            data-testid="field-unit-code"
+            testId="field-unit-code"
             value={node.unit_code ?? ''}
             readOnly={readOnly}
             disabled={readOnly}
             placeholder="kg"
-            onChange={(e) => update({ unit_code: e.target.value || undefined })}
+            check={!node.unit_system || node.unit_system === UCUM_SYSTEM}
+            onChange={(unit_code) => update({ unit_code: unit_code || undefined })}
           />
         </>
       )}
