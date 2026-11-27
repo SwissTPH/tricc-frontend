@@ -325,6 +325,7 @@ const DMN_POLICY: Record<HitPolicy, string> = {
 const TYPE_REF: Record<TableColumnType, string> = {
   string: 'string',
   integer: 'integer',
+  quantity: 'number',
   decimal: 'number',
   boolean: 'boolean',
 }

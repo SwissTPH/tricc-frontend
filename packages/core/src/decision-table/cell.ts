@@ -16,8 +16,25 @@ import type { TableColumnType } from '../model/types.js'
  */
 
 export type CellValue = number | string | boolean
-/** An input value; `null` is "not entered". */
-export type InputValue = CellValue | null
+/** A value with its UCUM unit (`11500 g`), for a `quantity` column. */
+export interface Quantity {
+  value: number
+  unit: string
+}
+/**
+ * An input value; `null` is "not entered". A quantity is converted to the column unit before
+ * the tests (`normalizeInput`); `testCell` only ever sees plain values.
+ */
+export type InputValue = CellValue | Quantity | null
+
+export function isQuantity(value: unknown): value is Quantity {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Quantity).value === 'number' &&
+    typeof (value as Quantity).unit === 'string'
+  )
+}
 
 export type CellTest =
   | { kind: 'any' }
@@ -118,8 +135,9 @@ export function parseLiteral(text: string): CellValue | undefined {
   return undefined
 }
 
-function isNumeric(type: TableColumnType): boolean {
-  return type === 'integer' || type === 'decimal'
+/** Number columns: comparisons and ranges. A quantity's cells are numbers in the column unit. */
+export function isNumeric(type: TableColumnType): boolean {
+  return type === 'integer' || type === 'decimal' || type === 'quantity'
 }
 
 function typeMismatch(value: CellValue, type: TableColumnType): string | undefined {
@@ -167,7 +185,9 @@ export function splitList(text: string): string[] | undefined {
 }
 
 /** Whether a value passes a test. `null` passes only `-`, `null` and lists holding `null`. */
-export function testCell(test: CellTest, value: InputValue): boolean {
+export function testCell(test: CellTest, input: InputValue): boolean {
+  // A quantity reaching a test has been converted already; its number is in the column unit.
+  const value = isQuantity(input) ? input.value : input
   switch (test.kind) {
     case 'any':
       return true

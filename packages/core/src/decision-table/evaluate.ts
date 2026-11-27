@@ -8,11 +8,19 @@ import {
   type CellTest,
   type CellValue,
   type InputValue,
+  isQuantity,
 } from './cell.js'
+import { convert, validateUnit } from '../units/ucum.js'
 
 /** One problem in a table, located on a cell or a column. */
 export interface TableProblem {
-  code: 'E_DMN_CELL' | 'E_DMN_TYPE' | 'E_DMN_OVERLAP' | 'E_DMN_SHAPE' | 'E_DMN_LIST_VALUE'
+  code:
+    | 'E_DMN_CELL'
+    | 'E_DMN_TYPE'
+    | 'E_DMN_OVERLAP'
+    | 'E_DMN_SHAPE'
+    | 'E_DMN_LIST_VALUE'
+    | 'E_DMN_UNIT'
   message: string
   /** Row index in `rules`. */
   row?: number
@@ -34,7 +42,7 @@ export interface CompiledTable {
 
 /** Parse every cell once. Problems are returned, never thrown: a table is mostly half-written. */
 export function compileTable(table: DecisionTable): CompiledTable {
-  const problems: TableProblem[] = []
+  const problems: TableProblem[] = columnUnitProblems(table)
   const width = table.inputs.length + table.outputs.length
   const rows = table.rules.map((rule, row): CompiledRow => {
     if (rule.length !== width) {
@@ -60,6 +68,38 @@ export function compileTable(table: DecisionTable): CompiledTable {
     return { tests, outputs }
   })
   return { table, rows, problems }
+}
+
+/** A quantity column needs a UCUM unit; another column has none. */
+export function columnUnitProblems(table: DecisionTable): TableProblem[] {
+  const problems: TableProblem[] = []
+  ;[...table.inputs, ...table.outputs].forEach((col, column) => {
+    if (col.type === 'quantity') {
+      if (!col.unit?.trim()) {
+        problems.push({
+          code: 'E_DMN_UNIT',
+          message: `Column "${col.name}" is a quantity without a unit. Give its UCUM unit (kg, mo, mL…): the cells are read in it.`,
+          column,
+        })
+        return
+      }
+      const check = validateUnit(col.unit)
+      if (!check.valid) {
+        problems.push({
+          code: 'E_DMN_UNIT',
+          message: `Column "${col.name}": ${check.message}`,
+          column,
+        })
+      }
+    } else if (col.unit !== undefined) {
+      problems.push({
+        code: 'E_DMN_UNIT',
+        message: `Column "${col.name}" has the unit "${col.unit}" but is ${col.type}. Make it a quantity, or remove the unit.`,
+        column,
+      })
+    }
+  })
+  return problems
 }
 
 function located(error: CellError, row: number, column: number): TableProblem {
@@ -115,17 +155,58 @@ function overlaps(compiled: CompiledTable): TableProblem[] {
   return problems
 }
 
-/** An input as the table tests it: a whole-number column rounds down first. */
-export function normalizeInput(value: InputValue, column: TableColumn): InputValue {
-  if (column.type === 'integer' && typeof value === 'number') return Math.floor(value)
-  return value
+/** An input the table could not read: a unit that does not convert to the column's. */
+export interface InputProblem {
+  code: 'E_DMN_UNIT'
+  message: string
+  /** Input column index. */
+  column: number
+}
+
+/**
+ * An input as the table tests it. A quantity is converted to the column unit (a plain number
+ * on a quantity column is read in the column unit); a whole-number column then rounds down.
+ * A quantity that cannot be converted gives a problem and is tested as "not entered".
+ */
+export function normalizeInput(
+  value: InputValue,
+  column: TableColumn,
+): { value: Exclude<InputValue, { unit: string }>; problem?: string } {
+  let v: Exclude<InputValue, { unit: string }>
+  if (isQuantity(value)) {
+    if (column.type === 'quantity' && column.unit) {
+      const c = convert(value.value, value.unit, column.unit)
+      if (!c.ok) {
+        return {
+          value: null,
+          problem: `"${column.name}" is in ${column.unit}; ${value.value} ${value.unit} cannot be read: ${c.message}`,
+        }
+      }
+      v = c.value
+    } else v = value.value
+  } else v = value
+  if (column.type === 'integer' && typeof v === 'number') v = Math.floor(v)
+  return { value: v }
+}
+
+/** The inputs as tested, in column order, and the ones that could not be read. */
+export function normalizeInputs(
+  table: DecisionTable,
+  inputs: InputValue[],
+): { values: InputValue[]; problems: InputProblem[] } {
+  const problems: InputProblem[] = []
+  const values = table.inputs.map((col, i) => {
+    const n = normalizeInput(inputs[i] ?? null, col)
+    if (n.problem) problems.push({ code: 'E_DMN_UNIT', message: n.problem, column: i })
+    return n.value
+  })
+  return { values, problems }
 }
 
 /** The rows whose every input test passes, in row order. Invalid rows never match. */
 export function matchingRows(table: DecisionTable | CompiledTable, inputs: InputValue[]): number[] {
   const compiled = 'rows' in table ? table : compileTable(table)
-  const columns = compiled.table.inputs
-  const values = columns.map((col, i) => normalizeInput(inputs[i] ?? null, col))
+  const { values } = normalizeInputs(compiled.table, inputs)
   const out: number[] = []
   compiled.rows.forEach((row, index) => {
     if (row.tests.every((t, i) => t !== undefined && testCell(t, values[i] ?? null)))
@@ -145,6 +226,8 @@ export interface TableResult {
    * `rule_order`: the values of each kept row, in row order.
    */
   value: (CellValue | undefined)[] | (CellValue | undefined)[][]
+  /** Inputs that could not be read (a unit of another kind); they were tested as empty. */
+  inputProblems: InputProblem[]
 }
 
 /**
@@ -158,8 +241,15 @@ export function evaluateTable(
 ): TableResult {
   const compiled = compileTable(table)
   const matches = matchingRows(compiled, inputs)
+  const inputProblems = normalizeInputs(table, inputs).problems
   if (policy === 'rule_order') {
-    return { policy, matches, kept: matches, value: matches.map((r) => compiled.rows[r]!.outputs) }
+    return {
+      policy,
+      matches,
+      kept: matches,
+      value: matches.map((r) => compiled.rows[r]!.outputs),
+      inputProblems,
+    }
   }
   const first = matches[0]
   return {
@@ -167,5 +257,6 @@ export function evaluateTable(
     matches,
     kept: first === undefined ? [] : [first],
     value: first === undefined ? [] : compiled.rows[first]!.outputs,
+    inputProblems,
   }
 }

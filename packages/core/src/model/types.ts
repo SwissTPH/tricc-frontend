@@ -527,7 +527,7 @@ export const HIT_POLICIES = ['first', 'unique', 'rule_order'] as const
 export type HitPolicy = (typeof HIT_POLICIES)[number]
 
 /** The value type of a decision table column. */
-export const TABLE_COLUMN_TYPES = ['string', 'integer', 'decimal', 'boolean'] as const
+export const TABLE_COLUMN_TYPES = ['string', 'integer', 'decimal', 'boolean', 'quantity'] as const
 export type TableColumnType = (typeof TABLE_COLUMN_TYPES)[number]
 
 export interface TableColumn {
@@ -535,6 +535,11 @@ export interface TableColumn {
   type: TableColumnType
   /** A concept code: the value read when a call leaves the argument out. Optional on inputs. */
   concept?: string
+  /**
+   * `quantity` columns: the UCUM unit the cells are written in (`kg`, `mo`, `mL`). Required on
+   * a quantity column, absent on the others (feature/20261127-decision-table-quantities.md).
+   */
+  unit?: string
 }
 
 /** A decision table (feature/20261120-decision-table-editor.md, tricc decision-tables). */

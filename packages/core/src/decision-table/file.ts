@@ -43,6 +43,7 @@ function encodeColumn(column: TableColumn): Record<string, unknown> {
   const o: Record<string, unknown> = { name: column.name }
   if (column.concept) o['concept'] = column.concept
   o['type'] = column.type
+  if (column.unit !== undefined) o['unit'] = column.unit
   return o
 }
 
@@ -92,6 +93,8 @@ function decodeColumns(value: unknown, path: string, key: string): TableColumn[]
     }
     const column: TableColumn = { name, type: type as TableColumnType }
     if (typeof rec['concept'] === 'string' && rec['concept']) column.concept = rec['concept']
+    // Kept as written, even on a column that is not a quantity: the validator says so.
+    if (rec['unit'] !== undefined && rec['unit'] !== null) column.unit = String(rec['unit'])
     return column
   })
 }

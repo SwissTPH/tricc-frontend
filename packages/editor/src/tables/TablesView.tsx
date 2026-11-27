@@ -43,6 +43,7 @@ const TYPE_TEXT: Record<TableColumnType, string> = {
   integer: 'Whole number',
   decimal: 'Number',
   boolean: 'Yes/no',
+  quantity: 'Quantity',
 }
 
 /**
