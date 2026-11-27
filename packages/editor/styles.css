@@ -2685,6 +2685,11 @@ ol.tricc-segment-rows > li::before {
   color: var(--tricc-text-muted);
   text-transform: uppercase;
 }
+.tricc-table-grid__unit {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tricc-text-muted);
+}
 .tricc-table-grid__concept {
   display: flex;
   align-items: center;

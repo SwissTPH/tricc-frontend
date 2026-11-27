@@ -147,3 +147,32 @@ test('a CSV is imported as a table and exported again', async ({ page }) => {
   const file = await download
   expect(file.suggestedFilename()).toBe('diazepam.csv')
 })
+
+test('a quantity column takes a unit, shown in its header, and the test panel converts', async ({
+  page,
+}) => {
+  await page.getByTestId('new-project').click()
+  await page.getByTestId('new-project-name').fill('Dosing')
+  await page.getByTestId('create-project').click()
+  await page.getByTestId('tab-tables').click()
+  await page.getByTestId('table-add').click()
+  await page.getByTestId('table-id').fill('diazepam')
+  await page.getByTestId('table-id').press('Enter')
+  await page.getByTestId('table-input-0-name').fill('weight')
+  await page.getByTestId('table-input-0-name').press('Enter')
+  await page.getByTestId('table-input-0-type').selectOption('quantity')
+  await page.getByTestId('table-input-0-unit').fill('kg')
+  await page.getByTestId('table-input-0-unit').press('Enter')
+  await expect(page.getByTestId('table-input-0-unit-label')).toHaveText('weight (kg)')
+  await page.getByTestId('table-output-0-name').fill('dose')
+  await page.getByTestId('table-output-0-name').press('Enter')
+  await page.getByTestId('table-output-0-type').selectOption('quantity')
+  await page.getByTestId('table-output-0-unit').fill('mL')
+  await page.getByTestId('table-output-0-unit').press('Enter')
+  await expect(page.getByTestId('table-output-0-unit-label')).toHaveText('dose (mL)')
+
+  await cell(page, 0, 0, '[10..15)')
+  await cell(page, 0, 1, '1.2')
+  await page.getByTestId('table-test-weight').fill('11500 g')
+  await expect(page.getByTestId('table-test-result')).toContainText('Row 1 gives 1.2 mL')
+})
