@@ -21,13 +21,21 @@ import { parseLiteral } from './cell.js'
 
 // ---------------------------------------------------------------- rows
 
-const KIND = new RegExp(`^(input|output)\\s+(${TABLE_COLUMN_TYPES.join('|')})(?:\\s+(\\S+))?$`)
+const KIND = new RegExp(
+  `^(input|output)\\s+(${TABLE_COLUMN_TYPES.join('|')})(?:\\[(\\S+)\\])?(?:\\s+(\\S+))?$`,
+)
+
+/** `input quantity[kg] CHE.B6.DE07`: the kind, the type with its unit, the concept. */
+function kindText(kind: 'input' | 'output', c: TableColumn): string {
+  const type = c.unit !== undefined && c.unit !== '' ? `${c.type}[${c.unit}]` : c.type
+  return [kind, type, c.concept].filter(Boolean).join(' ')
+}
 
 /** The table as rows: names, kinds, then one row per rule. */
 export function tableToRows(table: DecisionTable): string[][] {
   const kinds = [
-    ...table.inputs.map((c) => ['input', c.type, c.concept].filter(Boolean).join(' ')),
-    ...table.outputs.map((c) => ['output', c.type, c.concept].filter(Boolean).join(' ')),
+    ...table.inputs.map((c) => kindText('input', c)),
+    ...table.outputs.map((c) => kindText('output', c)),
   ]
   return [[...table.inputs, ...table.outputs].map((c) => c.name), kinds, ...table.rules]
 }
@@ -60,7 +68,8 @@ export function rowsToTable(
         name,
         type: m[2] as TableColumnType,
       }
-      if (m[3]) col.concept = m[3]
+      if (m[3]) col.unit = m[3]
+      if (m[4]) col.concept = m[4]
       return col
     }
     const output = i === width - 1
@@ -317,6 +326,16 @@ function textOf(node: XmlNode): string {
 // ---------------------------------------------------------------- DMN XML
 
 const DMN_NS = 'https://www.omg.org/spec/DMN/20191111/MODEL/'
+/** TRICC extension elements: a quantity column's UCUM unit (`<tricc:unit>kg</tricc:unit>`). */
+const TRICC_NS = 'https://tricc.org/dmn/extension'
+
+/** A quantity column is a DMN `number`; its unit goes in an extension a plain tool ignores. */
+function unitExtension(c: TableColumn, indent: string): string[] {
+  if (c.type !== 'quantity' || !c.unit) return []
+  return [
+    `${indent}<extensionElements><tricc:unit>${encodeEntities(c.unit)}</tricc:unit></extensionElements>`,
+  ]
+}
 const DMN_POLICY: Record<HitPolicy, string> = {
   first: 'FIRST',
   unique: 'UNIQUE',
@@ -334,7 +353,7 @@ const TYPE_REF: Record<TableColumnType, string> = {
 export function toDmnXml(tables: DecisionTable[], name = 'tables'): string {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<definitions xmlns="${DMN_NS}" id="${xmlId(name)}" name="${encodeEntities(name)}" namespace="https://tricc.org/dmn/${encodeEntities(xmlId(name))}">`,
+    `<definitions xmlns="${DMN_NS}" xmlns:tricc="${TRICC_NS}" id="${xmlId(name)}" name="${encodeEntities(name)}" namespace="https://tricc.org/dmn/${encodeEntities(xmlId(name))}">`,
   ]
   for (const table of tables) {
     lines.push(
@@ -344,14 +363,16 @@ export function toDmnXml(tables: DecisionTable[], name = 'tables'): string {
     table.inputs.forEach((c, i) => {
       lines.push(
         `      <input id="${xmlId(table.id)}_in${i + 1}" label="${encodeEntities(c.name)}">`,
+        ...unitExtension(c, '        '),
         `        <inputExpression typeRef="${TYPE_REF[c.type]}"><text>${encodeEntities(c.concept ?? c.name)}</text></inputExpression>`,
         '      </input>',
       )
     })
     table.outputs.forEach((c, j) => {
-      lines.push(
-        `      <output id="${xmlId(table.id)}_out${j + 1}" name="${encodeEntities(c.name)}" typeRef="${TYPE_REF[c.type]}"/>`,
-      )
+      const open = `      <output id="${xmlId(table.id)}_out${j + 1}" name="${encodeEntities(c.name)}" typeRef="${TYPE_REF[c.type]}"`
+      const ext = unitExtension(c, '        ')
+      if (ext.length === 0) lines.push(`${open}/>`)
+      else lines.push(`${open}>`, ...ext, '      </output>')
     })
     table.rules.forEach((rule, r) => {
       lines.push(`      <rule id="${xmlId(table.id)}_r${r + 1}">`)
@@ -389,12 +410,17 @@ export function fromDmnXml(text: string): DecisionTable[] {
       const name = input.attrs['label'] || exprText || `input_${i + 1}`
       const col: TableColumn = { name, type: fromTypeRef(expr?.attrs['typeRef']) }
       if (exprText && exprText !== name && /^[\w.]+$/.test(exprText)) col.concept = exprText
-      return col
+      return withUnit(col, input)
     })
-    const outputs: TableColumn[] = child(dt, 'output').map((output, j) => ({
-      name: output.attrs['name'] || output.attrs['label'] || `output_${j + 1}`,
-      type: fromTypeRef(output.attrs['typeRef']),
-    }))
+    const outputs: TableColumn[] = child(dt, 'output').map((output, j) =>
+      withUnit(
+        {
+          name: output.attrs['name'] || output.attrs['label'] || `output_${j + 1}`,
+          type: fromTypeRef(output.attrs['typeRef']),
+        },
+        output,
+      ),
+    )
     const rules = child(dt, 'rule').map((rule) => [
       ...child(rule, 'inputEntry').map((e) => fromFeelTest(child(e, 'text')[0]?.text ?? '-')),
       ...child(rule, 'outputEntry').map((e, j) =>
@@ -409,6 +435,16 @@ export function fromDmnXml(text: string): DecisionTable[] {
   }
   if (tables.length === 0) throw new Error('The DMN file has no decision table.')
   return tables
+}
+
+/** A number column with a `tricc:unit` extension is a quantity in that unit. */
+function withUnit(col: TableColumn, element: XmlNode): TableColumn {
+  const unit = descendants(element, 'extensionElements')
+    .flatMap((e) => descendants(e, 'unit'))
+    .map((u) => u.text.trim())
+    .find((u) => u !== '')
+  if (!unit || (col.type !== 'decimal' && col.type !== 'integer')) return col
+  return { ...col, type: 'quantity', unit }
 }
 
 function fromDmnPolicy(value: string | undefined, id: string): HitPolicy {

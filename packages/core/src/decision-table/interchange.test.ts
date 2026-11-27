@@ -187,3 +187,51 @@ it('makes a table id from a file name', () => {
   expect(tableIdFrom('Diazépam doses.csv')).toBe('diazepam_doses')
   expect(tableIdFrom('2024.xlsx')).toBe('table_2024')
 })
+
+describe('quantity columns (decision-table-quantities phase 4)', () => {
+  const dosing: DecisionTable = {
+    id: 'diazepam',
+    title: 'Diazepam, rectal',
+    hitPolicy: 'first',
+    inputs: [
+      { name: 'weight', concept: 'CHE.B6.DE07', type: 'quantity', unit: 'kg' },
+      { name: 'pressure', type: 'quantity', unit: 'mm[Hg]' },
+    ],
+    outputs: [{ name: 'dose', type: 'quantity', unit: 'mL' }],
+    rules: [
+      ['>= 20', '-', '2.5'],
+      ['[6..10)', '< 90', '0.75'],
+    ],
+  }
+
+  it('writes the unit in row 2 and reads it back', () => {
+    const rows = tableToRows(dosing)
+    expect(rows[1]).toEqual([
+      'input quantity[kg] CHE.B6.DE07',
+      'input quantity[mm[Hg]]',
+      'output quantity[mL]',
+    ])
+    const back = rowsToTable(fromCsv(toCsv(rows)), 'diazepam')
+    expect(back.inputs).toEqual(dosing.inputs)
+    expect(back.outputs).toEqual(dosing.outputs)
+    expect(back.rules).toEqual(dosing.rules)
+  })
+
+  it('round-trips through XLSX', () => {
+    const back = rowsToTable(fromXlsx(toXlsx(tableToRows(dosing))), 'diazepam')
+    expect(back.inputs).toEqual(dosing.inputs)
+    expect(back.outputs).toEqual(dosing.outputs)
+  })
+
+  it('writes DMN numbers with the unit in a TRICC extension, and reads it back', () => {
+    const xml = toDmnXml([dosing])
+    expect(xml).toContain('xmlns:tricc="https://tricc.org/dmn/extension"')
+    expect(xml).toContain('<extensionElements><tricc:unit>kg</tricc:unit></extensionElements>')
+    expect(xml).toContain('<inputExpression typeRef="number"><text>CHE.B6.DE07</text>')
+    expect(xml).toContain('<output id="diazepam_out1" name="dose" typeRef="number">')
+    expect(fromDmnXml(xml)).toEqual([dosing])
+    // A plain DMN reader sees numbers: without the extension, the columns are decimal.
+    const plain = fromDmnXml(xml.replace(/<extensionElements>.*?<\/extensionElements>\n?\s*/g, ''))
+    expect(plain[0]!.inputs[0]).toEqual({ name: 'weight', concept: 'CHE.B6.DE07', type: 'decimal' })
+  })
+})
