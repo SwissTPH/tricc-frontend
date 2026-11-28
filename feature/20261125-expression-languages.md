@@ -35,8 +35,8 @@ is calculated or a fixed text. Decision-table cells are parsed by hand on each s
 ### Out of scope
 
 - New CQL or FEEL features. Running CQL. FEEL beyond cells.
-- The decision-table editor itself (`20261120-decision-table-editor.md`): its `cell.ts` is on
-  `feature/decision-table-editor`, not on `develop` (see §1.5).
+- The decision-table editor itself (`20261120-decision-table-editor.md`); only its cell parser
+  moves to the shared grammar (§1.5).
 
 ---
 
@@ -85,10 +85,10 @@ exports:
   grammar, with `E_DMN_CELL` / `E_DMN_TYPE`.
 - `FUNCTIONS` (the catalogue), `LANG_VERSION`, `validateExpressions(project)`.
 
-**1.5 Decision-table cells.** `parseCell` is the FEEL-grammar cell parser. When
-`feature/decision-table-editor` lands, its `decision-table/cell.ts` delegates to it and its
-tests read `lang/feel/cells.json` (the `__vectors__/cells.json` copy is deleted then). Until
-then the vector is run here, on `parseCell`.
+**1.5 Decision-table cells.** `parseCell` is the FEEL-grammar cell parser.
+`decision-table/cell.ts` delegates to it (mapping its `CellError` to the `{ ok, error }` result
+the table code uses), and the decision-table tests read `lang/feel/cells.json`; the old
+`__vectors__/cells.json` copy is deleted.
 
 **1.6 Validation.** `validateProject(project, { lang })` takes the loaded `@tricc/core/lang`
 module as an option. With it: every CQL field (`relevance`, `calculate`, `expression`,

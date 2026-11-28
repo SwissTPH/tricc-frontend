@@ -6,7 +6,7 @@ import { parseCell, testCell, testsOverlap, type InputValue } from './cell.js'
 import { evaluateTable, tableProblems } from './evaluate.js'
 import { decodeTableFile, encodeTableFile } from './file.js'
 import { boundArguments, tableCalls } from './calls.js'
-import cells from './__vectors__/cells.json' with { type: 'json' }
+import cells from '../lang/feel/cells.json' with { type: 'json' }
 import vectors from './__vectors__/tables.json' with { type: 'json' }
 
 function tableFromVector(raw: (typeof vectors.tables)['diazepam']): DecisionTable {

@@ -1,3 +1,8 @@
+import {
+  CellError as FeelCellError,
+  parseCell as parseFeelCell,
+  type CellTest as FeelCellTest,
+} from '../lang/feel.js'
 import type { TableColumnType } from '../model/types.js'
 
 /**
@@ -36,76 +41,30 @@ export interface CellError {
 export type ParsedCell = { ok: true; test: CellTest } | { ok: false; error: CellError }
 
 const NUMBER = /^-?\d+(?:\.\d+)?$/
-const COMPARE = /^(<=|>=|<|>|=)\s*(.+)$/
-const RANGE = /^([[(])\s*(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)\s*([\])])$/
 
-const cellError = (message: string): ParsedCell => ({
-  ok: false,
-  error: { code: 'E_DMN_CELL', message },
-})
-const typeError = (message: string): ParsedCell => ({
-  ok: false,
-  error: { code: 'E_DMN_TYPE', message },
-})
-
-/** Parse an input cell against its column type. */
+/**
+ * Parse an input cell against its column type, on the shared FEEL grammar (`@tricc/core/lang`,
+ * feature/20261125-expression-languages.md §1.5): the same parser and messages as tricc_oo.
+ */
 export function parseCell(text: string, type: TableColumnType): ParsedCell {
-  const cell = text.trim()
-  if (cell === '-') return { ok: true, test: { kind: 'any' } }
-  if (cell === '') {
-    return cellError('The cell is empty. Write - for "any value", or null for "not entered".')
+  try {
+    return { ok: true, test: fromFeel(parseFeelCell(text, type)) }
+  } catch (e) {
+    if (e instanceof FeelCellError)
+      return { ok: false, error: { code: e.code, message: e.message } }
+    throw e
   }
-  const parts = splitList(cell)
-  if (parts === undefined) return cellError(`"${cell}" has an unclosed quote or bracket.`)
-  if (parts.length > 1) {
-    const items: CellTest[] = []
-    for (const part of parts) {
-      if (part === '-') return cellError('- cannot be one value of a list: it already means "any".')
-      const one = parseSingle(part, type)
-      if (!one.ok) return one
-      items.push(one.test)
-    }
-    return { ok: true, test: { kind: 'list', items } }
-  }
-  return parseSingle(cell, type)
 }
 
-function parseSingle(cell: string, type: TableColumnType): ParsedCell {
-  if (cell === '') return cellError('A list has an empty value between two commas.')
-  if (cell === 'null') return { ok: true, test: { kind: 'null', not: false } }
-  if (/^not\s*\(\s*null\s*\)$/.test(cell)) return { ok: true, test: { kind: 'null', not: true } }
-  const range = RANGE.exec(cell)
-  if (range) {
-    if (!isNumeric(type)) {
-      return typeError(`A range needs a number column; this column is ${type}.`)
-    }
-    const low = Number(range[2])
-    const high = Number(range[3])
-    if (low > high) return cellError(`The range ${cell} is empty: ${low} is above ${high}.`)
-    return {
-      ok: true,
-      test: { kind: 'range', low, high, lowIn: range[1] === '[', highIn: range[4] === ']' },
-    }
+function fromFeel(test: FeelCellTest): CellTest {
+  switch (test.kind) {
+    case 'null':
+      return { kind: 'null', not: test.negated }
+    case 'list':
+      return { kind: 'list', items: test.items.map(fromFeel) }
+    default:
+      return test
   }
-  if (/^[[(]/.test(cell)) {
-    return cellError(
-      `"${cell}" is not a range. Write it as [3..6) — a square bracket includes the bound.`,
-    )
-  }
-  const cmp = COMPARE.exec(cell)
-  const op = (cmp?.[1] ?? '=') as '<' | '<=' | '>' | '>=' | '='
-  const literal = parseLiteral(cmp ? cmp[2]!.trim() : cell)
-  if (literal === undefined) {
-    return cellError(
-      `"${cell}" is not a test. Use -, null, a comparison (>= 20), a range ([3..6)), a value (a number, 'text', true or false) or a list of them.`,
-    )
-  }
-  const mismatch = typeMismatch(literal, type)
-  if (mismatch) return typeError(mismatch)
-  if (op !== '=' && !isNumeric(type)) {
-    return typeError(`${op} compares numbers; this column is ${type}.`)
-  }
-  return { ok: true, test: { kind: 'compare', op, value: literal } }
 }
 
 /** A number, `'text'` or a boolean; undefined when it is none of them. */
@@ -120,50 +79,6 @@ export function parseLiteral(text: string): CellValue | undefined {
 
 function isNumeric(type: TableColumnType): boolean {
   return type === 'integer' || type === 'decimal'
-}
-
-function typeMismatch(value: CellValue, type: TableColumnType): string | undefined {
-  if (isNumeric(type)) {
-    if (typeof value !== 'number') return `This column is ${type}; ${show(value)} is not a number.`
-    return undefined
-  }
-  if (type === 'boolean' && typeof value !== 'boolean') {
-    return `This column is yes/no; write true or false, not ${show(value)}.`
-  }
-  if (type === 'string' && typeof value !== 'string') {
-    return `This column is text; write '${String(value)}' with quotes.`
-  }
-  return undefined
-}
-
-function show(value: CellValue): string {
-  return typeof value === 'string' ? `'${value}'` : String(value)
-}
-
-/** Split `a, b, c` at top-level commas, outside quotes and brackets. Undefined when unbalanced. */
-export function splitList(text: string): string[] | undefined {
-  const parts: string[] = []
-  let depth = 0
-  let quote: string | undefined
-  let start = 0
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!
-    if (quote) {
-      if (ch === '\\') i++
-      else if (ch === quote) quote = undefined
-      continue
-    }
-    if (ch === "'" || ch === '"') quote = ch
-    else if (ch === '[' || ch === '(') depth++
-    else if (ch === ']' || ch === ')') depth--
-    else if (ch === ',' && depth === 0) {
-      parts.push(text.slice(start, i).trim())
-      start = i + 1
-    }
-  }
-  if (quote || depth !== 0) return undefined
-  parts.push(text.slice(start).trim())
-  return parts
 }
 
 /** Whether a value passes a test. `null` passes only `-`, `null` and lists holding `null`. */

@@ -183,8 +183,9 @@ Changing a table's hit policy re-checks every call to it (the result type may ch
   `validate/tables.ts`; `packages/editor/src/tables/` (list, grid, test panel, aliases, files),
   `cql/TableAssist.tsx`. There is no separate `@tricc/cql` package; the expression field lives
   in the editor.
-- Shared vectors for `tricc_oo`: `packages/core/src/decision-table/__vectors__/cells.json` and
-  `tables.json` (copy them unchanged).
+- Shared vectors for `tricc_oo`: `packages/core/src/decision-table/__vectors__/tables.json` (copy
+  it unchanged). Cells use the shared `packages/core/src/lang/feel/cells.json`
+  (`20261125-expression-languages.md` §1.5).
 - Codes added beside the `tricc_oo` ones: `E_DMN_SHAPE` (row width, missing input or output,
   duplicate column names), `E_DMN_CONCEPT` (a column concept that is neither in a dictionary nor the name of a
   question or calculation, such as `age_in_months`),
