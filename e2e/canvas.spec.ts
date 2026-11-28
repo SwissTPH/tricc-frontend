@@ -568,11 +568,13 @@ test('an edge from a yes/no or a rhombus asks for the branch before it is create
   await connectNodes(page, 'node-n-select_yesno', 'node-n-note')
   await page.getByTestId('branch-choice-follow').click()
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('edge-label-e-n-select_yesno-n-note')).toHaveText('Follow')
+  await expect(page.getByTestId('edge-label-e-n-select_yesno-n-note')).toHaveText('Continue')
   await expect(page.getByTestId('field-branch-kind')).toHaveValue('continue')
-  await expect(page.getByTestId('field-branch-kind').locator('option:checked')).toHaveText('Follow')
+  await expect(page.getByTestId('field-branch-kind').locator('option:checked')).toHaveText(
+    'Continue',
+  )
   await page.getByTestId('tab-connection').click()
-  await expect(page.getByTestId('edge-list')).toContainText('n-select_yesno → n-note (Follow)')
+  await expect(page.getByTestId('edge-list')).toContainText('n-select_yesno → n-note (Continue)')
 
   await placeNode(page, 'rhombus')
   await placeNode(page, 'integer')
