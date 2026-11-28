@@ -72,8 +72,10 @@ folder and fails on drift.
 `@tricc/core` pins `antlr4` to exactly `4.13.2`.
 
 **1.4 The `@tricc/core/lang` entry.** A package subpath (`exports["./lang"]`), so the main
-entry does not load ANTLR; the editor imports it lazily (`import('@tricc/core/lang')`). It
-exports:
+entry does not load the CQL parser; the editor imports it lazily (`import('@tricc/core/lang')`).
+The exception is the FEEL cell parser: decision-table checks, evaluation and import call it
+synchronously (§1.5), so it and the ANTLR runtime are in the main entry (about 150 KB
+unminified of the editor's main chunk). It exports:
 
 - `parseCql(text)` → `{ ok, errors: CqlError[] }`; a `CqlError` has `code` (`E_CQL_SYNTAX` /
   `E_CQL_PROFILE`), `message`, `line`, `column`, `construct`. A construct outside the profile
