@@ -9,7 +9,13 @@ import { decodeCodeSystem, encodeCodeSystem } from '../format/codec.js'
 import {
   conceptRichText,
   conceptText,
+  conceptFlavours,
+  designationFlavour,
   designationInterventions,
+  flavourScopeExtension,
+  isUnscoped,
+  removeFlavour,
+  renameFlavour,
   scopeExtension,
   withConceptText,
 } from './designation.js'
@@ -371,8 +377,10 @@ describe('questionnaire text per intervention', () => {
   }
 
   it('prefers the text scoped to the intervention, and never leaks it elsewhere', () => {
-    expect(conceptText(weight, 'q-display', 'en', 'en', 'community')).toBe('Weigh the child')
-    expect(conceptText(weight, 'q-display', 'en', 'en', 'facility')).toBe(
+    expect(conceptText(weight, 'q-display', 'en', 'en', { interventionId: 'community' })).toBe(
+      'Weigh the child',
+    )
+    expect(conceptText(weight, 'q-display', 'en', 'en', { interventionId: 'facility' })).toBe(
       'Weigh the child on the scale',
     )
     expect(conceptText(weight, 'q-display', 'en', 'en')).toBe('Weigh the child on the scale')
@@ -528,5 +536,168 @@ describe('default concept types', () => {
     expect(cs.concepts['dry']?.conceptType).toBe('Value')
     expect(cs.concepts['rash']?.conceptType).toBe('Observation')
     expect(cs.concepts['pneumonia']?.conceptType).toBe('Condition')
+  })
+})
+
+describe('flavours: other questionnaire texts of a concept', () => {
+  const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
+  const hint = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'hint' }
+  const temp: Concept = {
+    system: 'http://x',
+    code: 'temp',
+    display: 'Temperature',
+    designations: [
+      { language: 'en', use: q, value: 'Measure the temperature' },
+      {
+        language: 'en',
+        use: q,
+        value: 'Community wording',
+        extension: scopeExtension(['community']),
+      },
+      {
+        language: 'en',
+        use: q,
+        value: 'Measure it again',
+        extension: flavourScopeExtension('second'),
+      },
+      {
+        language: 'en',
+        use: q,
+        value: 'Again, community',
+        extension: [...scopeExtension(['community']), ...flavourScopeExtension('second')],
+      },
+      { language: 'fr', use: q, value: 'Mesurer la température' },
+      {
+        language: 'fr',
+        use: q,
+        value: 'La mesurer encore',
+        extension: flavourScopeExtension('second'),
+      },
+      { language: 'en', use: hint, value: 'Axillary', extension: flavourScopeExtension('second') },
+    ],
+  }
+  const text = (scope: { interventionId?: string; flavour?: string }, lang = 'en') =>
+    conceptText(temp, 'q-display', lang, 'en', scope)
+
+  it('picks the most specific text: flavour and intervention, flavour, intervention, default', () => {
+    expect(text({ flavour: 'second', interventionId: 'community' })).toBe('Again, community')
+    expect(text({ flavour: 'second', interventionId: 'facility' })).toBe('Measure it again')
+    expect(text({ flavour: 'second' })).toBe('Measure it again')
+    expect(text({ interventionId: 'community' })).toBe('Community wording')
+    expect(text({})).toBe('Measure the temperature')
+    expect(text({ flavour: 'second' }, 'fr')).toBe('La mesurer encore')
+  })
+
+  it('falls back to the default for a flavour the concept lacks, and keeps the display', () => {
+    expect(text({ flavour: 'third' })).toBe('Measure the temperature')
+    expect(conceptText(temp, 'display', 'en', 'en', { flavour: 'second' })).toBe('Temperature')
+    expect(conceptText(temp, 'hint', 'en', 'en', { flavour: 'second' })).toBe('Axillary')
+    expect(conceptText(temp, 'hint', 'en', 'en')).toBeUndefined()
+  })
+
+  it('lists, renames and removes flavours in every language', () => {
+    expect(conceptFlavours(temp)).toEqual(['second'])
+    expect(isUnscoped(temp.designations[2]!)).toBe(false)
+    const renamed = renameFlavour(temp, 'second', 'again')
+    expect(conceptFlavours(renamed)).toEqual(['again'])
+    expect(conceptText(renamed, 'q-display', 'fr', 'en', { flavour: 'again' })).toBe(
+      'La mesurer encore',
+    )
+    expect(designationInterventions(renamed.designations[3]!)).toEqual(['community'])
+    const removed = removeFlavour(renamed, 'again')
+    expect(conceptFlavours(removed)).toEqual([])
+    expect(removed.designations).toHaveLength(3)
+  })
+
+  it('sets and clears a flavour text without touching the default', () => {
+    const base: Concept = { ...temp, designations: [temp.designations[0]!] }
+    const set = withConceptText(base, 'q-display', 'en', 'Again', 'en', { flavour: 'second' })
+    expect(set.designations).toHaveLength(2)
+    expect(designationFlavour(set.designations[1]!)).toBe('second')
+    expect(conceptText(set, 'q-display', 'en', 'en')).toBe('Measure the temperature')
+    const changed = withConceptText(set, 'q-display', 'en', 'Once more', 'en', {
+      flavour: 'second',
+    })
+    expect(changed.designations).toHaveLength(2)
+    expect(conceptText(changed, 'q-display', 'en', 'en', { flavour: 'second' })).toBe('Once more')
+    const cleared = withConceptText(changed, 'q-display', 'en', undefined, 'en', {
+      flavour: 'second',
+    })
+    expect(cleared.designations).toEqual(base.designations)
+  })
+
+  it('round-trips the flavour scope through the CodeSystem file', () => {
+    const file: CodeSystem = {
+      id: 'x',
+      url: 'http://x',
+      status: 'draft',
+      content: 'complete',
+      concepts: { temp },
+      conceptOrder: ['temp'],
+    }
+    const back = decodeCodeSystem(encodeCodeSystem(file))
+    expect(back.concepts['temp']?.designations).toEqual(temp.designations)
+  })
+
+  function project(
+    designations: Concept['designations'],
+    second: { flavour?: string } = {},
+  ): Project {
+    const p = createProject({ id: 'p', title: 'P' })
+    p.codeSystems['http://x'] = {
+      id: 'x',
+      url: 'http://x',
+      status: 'draft',
+      content: 'complete',
+      concepts: { temp: { ...temp, dataType: 'decimal', designations } },
+      conceptOrder: ['temp'],
+    }
+    const concept = { system: 'http://x', code: 'temp' }
+    p.activities['a'] = {
+      id: 'a',
+      nodeOrder: ['t1', 't2'],
+      edgeOrder: [],
+      edges: {},
+      nodes: {
+        t1: { id: 't1', type: 'decimal', name: 'temp', concept },
+        t2: { id: 't2', type: 'decimal', name: 'temp', concept, repeat: 2, ...second },
+      },
+    }
+    return p
+  }
+  const rules = (p: Project) =>
+    validateProject(p)
+      .filter((i) => /flavour|repeat-text/.test(i.rule))
+      .map((i) => i.rule)
+  const base = temp.designations[0]!
+  const second = temp.designations[2]!
+
+  it('reports a repeat showing the same text as the first, until it picks a flavour', () => {
+    const same = validateProject(project([base])).find((i) => i.rule === 'concept.repeat-text-same')
+    expect(same?.severity).toBe('info')
+    expect(same?.location.nodeId).toBe('t2')
+    expect(rules(project([base, second], { flavour: 'second' }))).toEqual([])
+  })
+
+  it('reports an unused flavour, an unknown one on a node, and a badly named one', () => {
+    expect(rules(project([base, second]))).toEqual([
+      'concept.repeat-text-same',
+      'concept.flavour-unused',
+    ])
+    expect(rules(project([base], { flavour: 'second' }))).toContain('node.unknown-flavour')
+    const bad = { ...second, extension: flavourScopeExtension('Second time') }
+    expect(rules(project([base, bad], { flavour: 'Second time' }))).toContain(
+      'concept.flavour-code',
+    )
+  })
+
+  it('treats two texts of one flavour and language as duplicates, but not a default and a flavour', () => {
+    const all = (p: Project) => validateProject(p).map((i) => i.rule)
+    expect(all(project([base, second], { flavour: 'second' }))).not.toContain(
+      'concept.duplicate-designation',
+    )
+    expect(
+      all(project([base, second, { ...second, value: 'Dup' }], { flavour: 'second' })),
+    ).toContain('concept.duplicate-designation')
   })
 })

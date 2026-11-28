@@ -12,6 +12,7 @@ import {
   NODE_TYPE_GROUPS,
   isCapture,
   isRepeatable,
+  defaultShowAs,
   isSelect,
   NODE_TYPE_SPECS,
   PALETTE_GROUP_LABELS,
@@ -75,6 +76,7 @@ import { BinIcon, GearIcon } from '../components/Dialog.js'
 import { CONCEPT_NODE_TYPES, ConceptCard } from '../terminology/ConceptCard.js'
 import { AnswerPicker } from '../terminology/AnswerPicker.js'
 import { RepeatFields } from './RepeatFields.js'
+import { ShowAsField } from './ShowAsField.js'
 import { ActivitySettings, CalledBy, ConfirmActivityDelete, titleSlug } from './ActivitySettings.js'
 import { useAddImages } from '../media/images.js'
 import { showPictureOn } from '../media/attach.js'
@@ -87,6 +89,7 @@ import { ArgumentForm, inheritedAtCall, rowsFor } from '../blocks/ArgumentForm.j
 import { TERMS } from '../blocks/terms.js'
 import { DiagramDiscussContext } from '../discussion/context.js'
 import { PopulateFields } from './PopulateFields.js'
+import { SequencePaths } from './SequencePaths.js'
 import { discussionsAbout } from '../discussion/marks.js'
 
 export function ActivityEditor({
@@ -287,6 +290,45 @@ export function ActivityEditor({
     openDiscuss(focusDiscussion.kind, focusDiscussion.id)
     setFocusThread(focusDiscussion.discussionId)
   }, [focusDiscussion, openDiscuss])
+
+  // Ctrl+M opens the concept of the one selected node: its dialog lives in the node's concept
+  // card, so the panel opens on Details and the card is asked to open it (once).
+  const [conceptRequested, setConceptRequested] = useState(false)
+  const conceptNode =
+    selectedId && boxSelection.length <= 1 ? activity?.nodes[selectedId] : undefined
+  const hasConceptCard = Boolean(conceptNode && CONCEPT_NODE_TYPES.includes(conceptNode.type))
+  const openSelectedConcept = useCallback(() => {
+    layout.setCollapsed(false)
+    setPanel('details')
+    setConceptRequested(true)
+  }, [layout])
+  useRegisterCommands(
+    hasConceptCard
+      ? [
+          {
+            id: 'node.concept',
+            group: 'Edit',
+            label: 'Edit the concept of the selected node',
+            keywords: ['concept', 'texts', 'flavour', 'dictionary'],
+            shortcut: 'Ctrl+M',
+            run: openSelectedConcept,
+          },
+        ]
+      : [],
+  )
+  useEffect(() => {
+    if (!hasConceptCard) return
+    const onKey = (event: KeyboardEvent) => {
+      // Ctrl only: Cmd+M minimises the window on a Mac.
+      if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (event.code !== 'KeyM' || event.repeat) return
+      if (document.querySelector('[role="dialog"]')) return
+      event.preventDefault()
+      openSelectedConcept()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [hasConceptCard, openSelectedConcept])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -687,6 +729,8 @@ export function ActivityEditor({
                     setSelectedId(undefined)
                   }}
                   onMoved={() => setSelectedId(undefined)}
+                  conceptRequested={conceptRequested}
+                  onConceptOpened={() => setConceptRequested(false)}
                 />
               )}
               {selectedEdge && (
@@ -839,6 +883,8 @@ export function NodeProperties({
   onOpenActivity,
   onOpenCaller,
   onMoved,
+  conceptRequested,
+  onConceptOpened,
 }: {
   activityId: string
   node: TriccNode
@@ -854,9 +900,13 @@ export function NodeProperties({
   onOpenCaller?: (activityId: string, nodeId: string) => void
   /** A prefilled value moved to the retrieval dictionary: the node is gone. */
   onMoved?: (code: string) => void
+  /** Ctrl+M asked for the node's concept dialog; `onConceptOpened` says it was opened. */
+  conceptRequested?: boolean
+  onConceptOpened?: () => void
 }) {
   const mutate = useMutate()
   const project = useProjectSnapshot()
+  const activityData = project.activities[activityId]
 
   const update = (patch: Partial<TriccNode>) => {
     mutate((tx) => tx.updateNode(activityId, { ...node, ...patch }))
@@ -907,6 +957,8 @@ export function NodeProperties({
           lang={lang}
           readOnly={readOnly}
           onOpenNode={onReveal}
+          openRequested={conceptRequested}
+          onOpened={onConceptOpened}
         />
       )}
 
@@ -1426,6 +1478,17 @@ export function NodeProperties({
         <RepeatFields node={node} readOnly={readOnly} idPrefix="node" onChange={update} />
       )}
 
+      {(node.type === 'goto' || node.type === 'block') && (
+        <ShowAsField
+          value={node}
+          resolved={defaultShowAs(node, project)}
+          defaultFrom={node.type === 'goto' ? 'the activity' : 'the block'}
+          readOnly={readOnly}
+          idPrefix="node"
+          onChange={update}
+        />
+      )}
+
       <label htmlFor="node-intent">Relevance — what it should do</label>
       <Input
         size="sm"
@@ -1468,6 +1531,17 @@ export function NodeProperties({
           ? `${concept.targetResource}${concept.targetPath ? `.${concept.targetPath}` : ''}`
           : (concept?.conceptType ?? 'not determined until a concept is bound')}
       </p>
+
+      {activityData && Object.values(activityData.edges).some((e) => e.target === node.id) && (
+        <SequencePaths
+          activityId={activityId}
+          activity={activityData}
+          lang={lang}
+          nodeId={node.id}
+          sequenceDriven={node.type === 'calculate' && !node.calculate?.expression?.trim()}
+          onReveal={onReveal}
+        />
+      )}
 
       {!readOnly && onDelete && (
         <Button

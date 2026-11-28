@@ -30,7 +30,7 @@ import { HistoryButtons } from './project/HistoryButtons.js'
 import { ActivityNavigator } from './project/ActivityNavigator.js'
 import { LibraryView, type LibraryKind } from './project/LibraryView.js'
 import { DictionaryView } from './terminology/DictionaryView.js'
-import { goToCallers } from './activity/ActivitySettings.js'
+import { ActivitySettings, goToCallers } from './activity/ActivitySettings.js'
 import { nextTrail } from './project/Breadcrumbs.js'
 
 /**
@@ -279,7 +279,8 @@ describe('validation surfaces in the UI', () => {
     // A new answer is a concept: created in the dialog, named by its code.
     await user.click(screen.getByTestId('add-select_one'))
     await user.click(screen.getByTestId('add-option-new'))
-    expect(screen.getByTestId('concept-type')).toHaveValue('Value')
+    await user.click(screen.getByTestId('concept-tab-basic'))
+    expect(screen.getByTestId('concept-type')).toHaveAttribute('data-value', 'Value')
     await user.type(screen.getByTestId('concept-code'), 'fever')
     await user.type(screen.getByTestId('concept-display'), 'Fever')
     await user.click(screen.getByTestId('concept-dialog-save'))
@@ -294,7 +295,8 @@ describe('validation surfaces in the UI', () => {
     await user.click(screen.getByRole('option', { name: /Fever/ }))
     expect(screen.getByTestId('node-n-select_multiple-answer-option')).toHaveTextContent('Fever')
     await user.click(screen.getByTestId('add-option-new'))
-    expect(screen.getByTestId('concept-type')).toHaveValue('Observation')
+    await user.click(screen.getByTestId('concept-tab-basic'))
+    expect(screen.getByTestId('concept-type')).toHaveAttribute('data-value', 'Observation')
   })
 
   it('shows an open handoff as an error', async () => {
@@ -1531,7 +1533,9 @@ describe('data dictionary', () => {
     renderWith(h, <DictionaryView open={{ system: URL, code: 'weight' }} onOpen={() => {}} />)
     expect(screen.getByTestId('concept-delete')).toBeDisabled()
     await user.type(screen.getByTestId('concept-hint'), 'In kilograms')
-    await user.selectOptions(screen.getByTestId('concept-type'), 'Vital')
+    await user.click(screen.getByTestId('concept-tab-basic'))
+    await user.click(screen.getByTestId('concept-type'))
+    await user.click(await screen.findByTestId('concept-type-option-Vital'))
     await user.click(screen.getByTestId('concept-dialog-save'))
     const concept = h.open.document.snapshot().codeSystems[URL]!.concepts['weight']!
     expect(concept.conceptType).toBe('Vital')
@@ -1548,6 +1552,7 @@ describe('data dictionary', () => {
     const user = userEvent.setup()
     const h = await harness(withWeight())
     renderWith(h, <DictionaryView open={{ system: URL, code: 'weight' }} onOpen={() => {}} />)
+    await user.click(screen.getByTestId('concept-tab-translations'))
     await user.click(screen.getByTestId('concept-text-add'))
     expect(screen.getByTestId('concept-texts')).toBeInTheDocument()
     expect(screen.getByTestId('concept-dialog-save')).toBeDisabled()
@@ -1655,11 +1660,13 @@ describe('questionnaire text per intervention', () => {
     ]
     const h = await harness(project)
     renderWith(h, <DictionaryView open={{ system: url, code: 'weight' }} onOpen={() => {}} />)
+    await user.click(screen.getByTestId('concept-tab-translations'))
     await user.click(screen.getByTestId('concept-text-add'))
     await user.clear(screen.getByTestId('concept-text-0-language'))
     await user.type(screen.getByTestId('concept-text-0-language'), 'en')
     await user.type(screen.getByTestId('concept-text-0-value'), 'Weigh the child')
-    await user.selectOptions(screen.getByTestId('concept-text-0-scope'), 'community')
+    await user.click(screen.getByTestId('concept-text-0-scope'))
+    await user.click(await screen.findByTestId('concept-text-0-scope-option-community'))
     await user.click(screen.getByTestId('concept-dialog-save'))
     const d = h.open.document.snapshot().codeSystems[url]!.concepts['weight']!.designations[0]!
     expect(d).toMatchObject({ language: 'en', value: 'Weigh the child' })
@@ -1669,6 +1676,247 @@ describe('questionnaire text per intervention', () => {
         valueCode: 'community',
       },
     ])
+  })
+})
+
+describe('flavours: other questionnaire texts of a concept', () => {
+  const url = 'https://tricc.org/CodeSystem/test'
+  const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
+  const flavourUrl = 'https://tricc.org/StructureDefinition/designation-flavour'
+  type Designations = Project['codeSystems'][string]['concepts'][string]['designations']
+  function repeated(designations: Designations, flavour?: string) {
+    const project = seed()
+    project.codeSystems[url] = {
+      id: 'test',
+      url,
+      status: 'draft',
+      content: 'complete',
+      concepts: { temp: { system: url, code: 'temp', display: 'Temperature', designations } },
+      conceptOrder: ['temp'],
+    }
+    const concept = { system: url, code: 'temp' }
+    const triage = project.activities['triage']!
+    triage.nodeOrder.push('t1', 't2')
+    triage.nodes['t1'] = { id: 't1', type: 'decimal', name: 'temp', concept, ui: { x: 0, y: 100 } }
+    triage.nodes['t2'] = {
+      id: 't2',
+      type: 'decimal',
+      name: 'temp',
+      concept,
+      repeat: 2,
+      ...(flavour ? { flavour } : {}),
+      ui: { x: 0, y: 200 },
+    }
+    return project
+  }
+  const base = { language: 'en', use: q, value: 'Measure the temperature' }
+  /** Pick from a shadcn (Radix) select: open it, then click the option. */
+  async function pick(user: ReturnType<typeof userEvent.setup>, trigger: string, option: string) {
+    await user.click(screen.getByTestId(trigger))
+    await user.click(await screen.findByTestId(option))
+  }
+  const again = {
+    language: 'en',
+    use: q,
+    value: 'Measure it again',
+    extension: [{ url: flavourUrl, valueCode: 'again' }],
+  }
+
+  it('a node picks a flavour under its concept, and the canvas shows it', async () => {
+    const user = userEvent.setup()
+    const h = await harness(repeated([base, again]))
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    expect(screen.getByTestId('node-t2-label')).toHaveTextContent('Measure the temperature')
+    selectNode('t2')
+    await pick(user, 'field-flavour', 'field-flavour-option-again')
+    expect(h.open.document.snapshot().activities['triage']!.nodes['t2']!.flavour).toBe('again')
+    expect(screen.getByTestId('node-t2-label')).toHaveTextContent('Measure it again')
+    expect(screen.getByTestId('node-t2-flavour')).toHaveTextContent('again')
+    expect(screen.getByTestId('node-t1-label')).toHaveTextContent('Measure the temperature')
+    await pick(user, 'field-flavour', 'field-flavour-option-default')
+    expect(h.open.document.snapshot().activities['triage']!.nodes['t2']).not.toHaveProperty(
+      'flavour',
+    )
+  })
+
+  it('opened from a node, the concept shows no translations, and keeps them on Save', async () => {
+    const user = userEvent.setup()
+    const fr = { language: 'fr', use: q, value: 'Mesurer la température' }
+    const community = {
+      language: 'en',
+      use: q,
+      value: 'Community wording',
+      extension: [
+        {
+          url: 'https://tricc.org/StructureDefinition/designation-intervention',
+          valueCode: 'community',
+        },
+      ],
+    }
+    const h = await harness(repeated([base, fr, community]))
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('t1')
+    await user.click(screen.getByTestId('concept-edit'))
+    expect(screen.queryByTestId('concept-text-add')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('concept-texts')).not.toBeInTheDocument()
+    await user.type(screen.getByTestId('concept-hint'), 'Axillary')
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    const saved = h.open.document.snapshot().codeSystems[url]!.concepts['temp']!.designations
+    expect(saved.slice(0, 3)).toEqual([base, fr, community])
+    expect(saved[3]).toMatchObject({ language: 'en', value: 'Axillary' })
+  })
+
+  it('New flavour… opens the concept on a new flavour with its own texts, and the node shows it', async () => {
+    const user = userEvent.setup()
+    const h = await harness(repeated([base]))
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('t2')
+    await user.click(screen.getByTestId('field-flavour-new'))
+    expect(screen.getByTestId('concept-dialog')).toBeVisible()
+    expect(screen.getByTestId('concept-flavour')).toHaveAttribute('data-value', 'repeat_2')
+    expect(screen.getByTestId('concept-flavour-name')).toHaveValue('repeat_2')
+    // Prefilled with the text the node showed, to reword.
+    expect(screen.getByTestId('concept-q-display')).toHaveValue('Measure the temperature')
+    await user.clear(screen.getByTestId('concept-flavour-name'))
+    await user.type(screen.getByTestId('concept-flavour-name'), 'second')
+    await user.clear(screen.getByTestId('concept-q-display'))
+    await user.type(screen.getByTestId('concept-q-display'), 'Measure it again')
+    await user.type(screen.getByTestId('concept-hint'), 'Axillary')
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    const snapshot = h.open.document.snapshot()
+    const designations = snapshot.codeSystems[url]!.concepts['temp']!.designations
+    expect(designations).toHaveLength(3)
+    expect(designations[1]).toMatchObject({ value: 'Measure it again' })
+    expect(designations[1]!.extension).toEqual([{ url: flavourUrl, valueCode: 'second' }])
+    expect(designations[2]).toMatchObject({ value: 'Axillary', use: { code: 'hint' } })
+    expect(designations[2]!.extension).toEqual([{ url: flavourUrl, valueCode: 'second' }])
+    expect(snapshot.activities['triage']!.nodes['t2']!.flavour).toBe('second')
+    expect(screen.getByTestId('node-t2-label')).toHaveTextContent('Measure it again')
+    expect(screen.getByTestId('node-t1-label')).toHaveTextContent('Measure the temperature')
+  })
+
+  it('Edit texts… opens the concept on the node flavour; a rename carries the nodes along', async () => {
+    const user = userEvent.setup()
+    const h = await harness(repeated([base, again], 'again'))
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('t2')
+    await user.click(screen.getByTestId('field-flavour-edit'))
+    expect(screen.getByTestId('concept-flavour')).toHaveAttribute('data-value', 'again')
+    expect(screen.getByTestId('concept-q-display')).toHaveValue('Measure it again')
+    expect(screen.getByTestId('concept-flavour-uses')).toHaveTextContent('1 question')
+    await user.clear(screen.getByTestId('concept-flavour-name'))
+    await user.type(screen.getByTestId('concept-flavour-name'), 'second')
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    expect(h.open.document.snapshot().activities['triage']!.nodes['t2']!.flavour).toBe('second')
+    expect(screen.getByTestId('node-t2-label')).toHaveTextContent('Measure it again')
+  })
+
+  it('the concept editor switches between flavours under the display, and checks them', async () => {
+    const user = userEvent.setup()
+    const h = await harness(repeated([base, again]))
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('t1')
+    await user.click(screen.getByTestId('concept-edit'))
+    expect(screen.getByTestId('concept-flavour')).toHaveAttribute('data-value', '')
+    expect(screen.getByTestId('concept-q-display')).toHaveValue('Measure the temperature')
+    // The flavours are vertical tabs: + New flavour, Default, then each with its name and text.
+    const list = screen.getByRole('tablist', { name: 'Flavours' })
+    expect(
+      within(list)
+        .getAllByRole('tab')
+        .map((t) => t.textContent),
+    ).toEqual(['DefaultMeasure the temperature', 'againMeasure it again'])
+    expect(screen.getByTestId('concept-flavour-tab-default')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await user.click(screen.getByTestId('concept-flavour-tab-0'))
+    expect(screen.getByTestId('concept-flavour-tab-0')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('concept-q-display')).toHaveValue('Measure it again')
+    // Escape closes an open select menu, not the concept dialog under it.
+    await user.click(screen.getByTestId('concept-tab-basic'))
+    await user.click(screen.getByTestId('concept-data-type'))
+    expect(await screen.findByTestId('concept-data-type-option-none')).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('concept-data-type-option-none')).not.toBeInTheDocument()
+    expect(screen.getByTestId('concept-dialog')).toBeVisible()
+    await user.click(screen.getByTestId('concept-tab-flavours'))
+    // An empty field of a flavour shows what it falls back to.
+    expect(screen.getByTestId('concept-hint')).toHaveValue('')
+    await user.click(screen.getByTestId('concept-flavour-tab-default'))
+    expect(screen.getByTestId('concept-q-display')).toHaveValue('Measure the temperature')
+
+    // A new flavour, emptied: Save waits for a text. A bad name too.
+    await user.click(screen.getByTestId('concept-flavour-add'))
+    expect(screen.getByTestId('concept-flavour')).toHaveAttribute('data-value', 'flavour')
+    await user.clear(screen.getByTestId('concept-q-display'))
+    expect(screen.getByTestId('concept-dialog-save')).toBeDisabled()
+    expect(screen.getByTestId('concept-dialog-error')).toHaveTextContent('"flavour"')
+    await user.type(screen.getByTestId('concept-help'), 'Use the thermometer')
+    expect(screen.getByTestId('concept-dialog-save')).toBeEnabled()
+    await user.type(screen.getByTestId('concept-flavour-name'), ' X')
+    expect(screen.getByTestId('concept-dialog-save')).toBeDisabled()
+    await user.click(screen.getByTestId('concept-flavour-remove'))
+    expect(screen.getByTestId('concept-flavour')).toHaveAttribute('data-value', '')
+    expect(screen.getByTestId('concept-dialog-save')).toBeEnabled()
+  })
+})
+
+describe('Ctrl+M opens the concept of the selected node', () => {
+  const url = 'https://tricc.org/CodeSystem/test'
+  function withTemp(): Project {
+    const project = seed()
+    project.codeSystems[url] = {
+      id: 'test',
+      url,
+      status: 'draft',
+      content: 'complete',
+      concepts: {
+        temp: { system: url, code: 'temp', display: 'Temperature', designations: [] },
+      },
+      conceptOrder: ['temp'],
+    }
+    const triage = project.activities['triage']!
+    triage.nodeOrder.push('t', 'w')
+    triage.nodes['t'] = {
+      id: 't',
+      type: 'decimal',
+      name: 'temp',
+      concept: { system: url, code: 'temp' },
+      ui: { x: 0, y: 100 },
+    }
+    triage.nodes['w'] = { id: 'w', type: 'decimal', name: 'weight', ui: { x: 0, y: 200 } }
+    return project
+  }
+
+  it('opens the concept dialog, even from another panel tab', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withTemp())
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    // Nothing selected: nothing opens.
+    await user.keyboard('{Control>}m{/Control}')
+    expect(screen.queryByTestId('concept-dialog')).not.toBeInTheDocument()
+    selectNode('t')
+    await user.click(screen.getByTestId('tab-nodes'))
+    await user.keyboard('{Control>}m{/Control}')
+    expect(screen.getByTestId('concept-dialog')).toBeVisible()
+    expect(screen.getByTestId('concept-display')).toHaveValue('Temperature')
+    // Not again while it is open, and not again when the panel shows Details later.
+    await user.click(screen.getByTestId('concept-dialog-cancel'))
+    expect(screen.queryByTestId('concept-dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('tab-nodes'))
+    await user.click(screen.getByTestId('tab-details'))
+    expect(screen.queryByTestId('concept-dialog')).not.toBeInTheDocument()
+  })
+
+  it('offers to create the concept of a node that has none', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withTemp())
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('w')
+    await user.keyboard('{Control>}m{/Control}')
+    expect(screen.getByTestId('concept-dialog')).toBeVisible()
+    expect(screen.getByTestId('concept-code')).toHaveValue('weight')
   })
 })
 
@@ -1875,6 +2123,110 @@ describe('comments on the diagram', () => {
 
     await user.click(screen.getByTestId('comment-delete'))
     expect(h.open.document.snapshot().activities['triage']!.ui?.comments ?? []).toEqual([])
+  })
+})
+
+describe('Show as', () => {
+  function withCall(start: Partial<Project['activities'][string]['nodes'][string]> = {}): Project {
+    const project = seed()
+    project.activities['cough'] = {
+      id: 'cough',
+      title: { en: 'Cough' },
+      nodeOrder: ['s'],
+      edgeOrder: [],
+      nodes: { s: { id: 's', type: 'activity_start', ui: { x: 0, y: 0 }, ...start } },
+      edges: {},
+    }
+    const triage = project.activities['triage']!
+    triage.nodes['g'] = { id: 'g', type: 'goto', link: 'cough', ui: { x: 0, y: 100 } }
+    triage.nodeOrder.push('g')
+    return project
+  }
+
+  it('sets a goto to Page, Inline, then back to Default, with its badge', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withCall())
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('g')
+    const select = screen.getByTestId('field-show-as')
+    expect(
+      within(select).getByRole('option', { name: 'Default (as the activity: Section)' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('node-g-show-as')).not.toBeInTheDocument()
+
+    await user.selectOptions(select, 'page')
+    const node = () => h.open.document.snapshot().activities['triage']!.nodes['g']!
+    expect(node()).toMatchObject({ page: true, asGroup: true })
+    expect(screen.getByTestId('node-g-show-as')).toHaveTextContent('Page')
+
+    await user.selectOptions(screen.getByTestId('field-show-as'), 'inline')
+    expect(node()).toMatchObject({ page: false, asGroup: false })
+    await h.runtime.save(h.open)
+    const yaml = (await h.persistence.read(h.open.ref))['activities/triage.activity.yaml']!
+    expect(yaml).toMatch(/page: false/)
+    expect(yaml).toMatch(/asGroup: false/)
+
+    await user.selectOptions(screen.getByTestId('field-show-as'), '')
+    expect(node().page).toBeUndefined()
+    expect(node().asGroup).toBeUndefined()
+    expect(screen.queryByTestId('node-g-show-as')).not.toBeInTheDocument()
+  })
+
+  it('labels Default on a goto with the called activity’s choice', async () => {
+    const h = await harness(withCall({ page: true, asGroup: true }))
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('g')
+    expect(
+      within(screen.getByTestId('field-show-as')).getByRole('option', {
+        name: 'Default (as the activity: Page)',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('no longer offers instance -1 on a goto', async () => {
+    const h = await harness(withCall())
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('g')
+    expect(screen.getByTestId('field-instance')).toHaveAttribute('min', '0')
+    expect(screen.getByTestId('field-instance-help')).toHaveTextContent('Show as: Inline')
+  })
+
+  it('sets an activity to Page from its settings', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withCall())
+    const project = h.open.document.snapshot()
+    renderWith(
+      h,
+      <ActivitySettings
+        activity={project.activities['cough']!}
+        project={project}
+        readOnly={false}
+        onClose={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    )
+    const select = screen.getByTestId('field-show-as')
+    expect(within(select).getByRole('option', { name: 'Default (Section)' })).toBeInTheDocument()
+    await user.selectOptions(select, 'page')
+    expect(h.open.document.snapshot().activities['cough']!.nodes['s']).toMatchObject({
+      page: true,
+      asGroup: true,
+    })
+  })
+
+  it('shows a group Inline: a dotted frame with its badge, then Default drops both fields', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    await user.click(screen.getByTestId('add-group'))
+    await user.selectOptions(screen.getByTestId('field-show-as'), 'inline')
+    const group = () => h.open.document.snapshot().activities['triage']!.groups![0]!
+    expect(group()).toMatchObject({ page: false, asGroup: false })
+    expect(screen.getByTestId('group-group')).toHaveAttribute('data-show-as', 'inline')
+    expect(screen.getByTestId('group-group-show-as')).toHaveTextContent('Inline')
+    await user.selectOptions(screen.getByTestId('field-show-as'), '')
+    expect('page' in group()).toBe(false)
+    expect('asGroup' in group()).toBe(false)
   })
 })
 

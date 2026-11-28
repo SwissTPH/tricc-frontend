@@ -9,11 +9,17 @@ export interface IssueLocation {
   activityId?: string
   nodeId?: string
   edgeId?: string
+  /** A group of questions (a frame) in `activityId`. */
+  groupId?: string
   interventionId?: string
   conceptCode?: string
   /** The code system of `conceptCode`. */
   codeSystem?: string
   imageId?: string
+  /** A decision table, and a cell in it: row in `rules`, column with inputs first. */
+  tableId?: string
+  row?: number
+  column?: number
   field?: string
 }
 

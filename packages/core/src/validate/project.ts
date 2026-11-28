@@ -5,8 +5,18 @@ import { isOpenHandoff } from '../format/schema/expression.js'
 import { validateActivity, MACHINE_NAME } from './activity.js'
 import { validateParams } from './params.js'
 import { validateRetrievals } from './retrievals.js'
+import { validateTables } from './tables.js'
 import { issue, type Issue } from './types.js'
-import { designationInterventions, designationUse } from '../terminology/designation.js'
+import {
+  FLAVOUR_CODE,
+  conceptFlavours,
+  conceptText,
+  designationFlavour,
+  designationInterventions,
+  designationUse,
+} from '../terminology/designation.js'
+import { nodeConceptKey } from '../terminology/usage.js'
+import { TEXT_NODE_TYPES } from '../format/schema/node-types.js'
 import { designationDocError, designationText } from '../text/designation.js'
 import { imageRefs, references } from '../text/render.js'
 
@@ -41,8 +51,10 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateCrossActivity(project))
   issues.push(...validateInterventions(project))
   issues.push(...validateTerminology(project))
+  issues.push(...validateFlavours(project))
   issues.push(...validateParams(project, options.lang))
   issues.push(...validateRetrievals(project))
+  issues.push(...validateTables(project))
   if (options.lang) {
     issues.push(...options.lang.validateExpressions(project))
     if (options.lang.checkCapabilities) issues.push(...options.lang.checkCapabilities(project))
@@ -423,13 +435,24 @@ function validateTerminology(project: Project): Issue[] {
             )
           }
         }
-        const key = `${designationUse(d) ?? `${d.use?.system}|${d.use?.code}`}|${d.language}|${[...scope].sort().join(',')}`
+        const flavour = designationFlavour(d)
+        if (flavour !== undefined && !FLAVOUR_CODE.test(flavour)) {
+          issues.push(
+            issue(
+              'concept.flavour-code',
+              'error',
+              `"${code}" has a flavour named "${flavour}". A flavour name uses lowercase letters, digits and _, like second or after_dose.`,
+              { conceptCode: code, codeSystem: cs.id, field: 'designation' },
+            ),
+          )
+        }
+        const key = `${designationUse(d) ?? `${d.use?.system}|${d.use?.code}`}|${d.language}|${[...scope].sort().join(',')}|${flavour ?? ''}`
         if (seen.has(key)) {
           issues.push(
             issue(
               'concept.duplicate-designation',
               'error',
-              `"${code}" has two ${designationUse(d) ?? 'other'} texts in "${d.language}" for the same interventions. Keep one.`,
+              `"${code}" has two ${designationUse(d) ?? 'other'} texts in "${d.language}" for the same interventions and flavour. Keep one.`,
               { conceptCode: code, codeSystem: cs.id, field: 'designation' },
             ),
           )
@@ -481,3 +504,76 @@ function validateTerminology(project: Project): Issue[] {
 }
 
 export { validateActivity }
+
+/**
+ * Flavours (feature/20261125-concept-text-flavours.md): a concept collected again in another
+ * repeat slot showing the same text as the first, and a flavour no node picks. Information only.
+ */
+function validateFlavours(project: Project): Issue[] {
+  const issues: Issue[] = []
+  const lang = project.languages.default
+  type At = { activityId: string; nodeId: string; flavour?: string }
+  // Concept → repeat slot → the first node in it; concept → the flavours its nodes pick.
+  const slotsOf = new Map<string, Map<number, At>>()
+  const picked = new Map<string, Set<string>>()
+  for (const activityId of Object.keys(project.activities).sort()) {
+    const activity = project.activities[activityId]!
+    for (const nodeId of activity.nodeOrder) {
+      const node = activity.nodes[nodeId]
+      if (!node || !TEXT_NODE_TYPES.includes(node.type)) continue
+      const key = nodeConceptKey(project, node)
+      if (!key) continue
+      const id = `${key.system}|${key.code}`
+      const slots = slotsOf.get(id) ?? new Map<number, At>()
+      const slot = node.repeat ?? 1
+      if (!slots.has(slot)) slots.set(slot, { activityId, nodeId, flavour: node.flavour })
+      slotsOf.set(id, slots)
+      if (node.flavour) picked.set(id, (picked.get(id) ?? new Set()).add(node.flavour))
+    }
+  }
+  for (const cs of Object.values(project.codeSystems)) {
+    for (const code of cs.conceptOrder) {
+      const c = cs.concepts[code]
+      if (!c) continue
+      const id = `${cs.url}|${code}`
+      const slots = slotsOf.get(id) ?? new Map<number, At>()
+      const numbered = [...slots.keys()].filter((s) => s >= 1).sort((a, b) => a - b)
+      const first = numbered[0]
+      if (first !== undefined) {
+        const textOf = (at: At) => conceptText(c, 'q-display', lang, lang, { flavour: at.flavour })
+        const firstText = textOf(slots.get(first)!)
+        for (const slot of numbered.slice(1)) {
+          const at = slots.get(slot)!
+          if (textOf(at) !== firstText) continue
+          issues.push(
+            issue(
+              'concept.repeat-text-same',
+              'info',
+              `Repeat ${slot} of "${code}" shows the same text as repeat ${first}. Pick or add a flavour for it, for example "Measure it again".`,
+              {
+                activityId: at.activityId,
+                nodeId: at.nodeId,
+                conceptCode: code,
+                codeSystem: cs.id,
+                field: 'flavour',
+              },
+            ),
+          )
+        }
+      }
+      const used = picked.get(id) ?? new Set<string>()
+      for (const flavour of conceptFlavours(c)) {
+        if (used.has(flavour)) continue
+        issues.push(
+          issue(
+            'concept.flavour-unused',
+            'info',
+            `No question shows the flavour "${flavour}" of "${code}". Pick it on a question, or remove it.`,
+            { conceptCode: code, codeSystem: cs.id, field: 'designation' },
+          ),
+        )
+      }
+    }
+  }
+  return issues
+}

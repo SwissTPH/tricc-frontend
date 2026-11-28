@@ -125,6 +125,19 @@ export interface TriccNode {
   unit_code?: string
   repeat?: number
   instance?: number
+  /**
+   * Show as (feature/20261126-questionnaire-pages.md): `page` on its own form page, `asGroup` a
+   * section (true) or inline in the enclosing one (false). Absent defers to the default, or on a
+   * goto / Use block to the called start node. Carried by activity and block starts, gotos and
+   * Use blocks.
+   */
+  page?: boolean
+  asGroup?: boolean
+  /**
+   * Which of its concept's questionnaire texts the node shows: a flavour code of the concept
+   * (feature/20261125-concept-text-flavours.md). Absent means the default text.
+   */
+  flavour?: string
 
   reference?: string | WaitReference
   /** Goto: the activity it goes to. Use block (`block`): the block it uses. */
@@ -216,6 +229,10 @@ export interface CanvasGroup {
   name?: string
   label?: LocalizedText
   parent?: string
+  /** Shown on its own form page (default false). */
+  page?: boolean
+  /** A section of the form (default true); false: only a frame, its nodes join the enclosing one. */
+  asGroup?: boolean
   color: CommentColor
   x: number
   y: number
@@ -481,6 +498,13 @@ export interface Project {
    * referenced as `"#code"`. See feature/20261109-project-retrievals.md.
    */
   retrieveCodeSystem?: string
+  /**
+   * Decision tables (`tables/<id>.yaml`, listed by `tricc.yaml` `decision_tables`), keyed by
+   * id. Called from expressions as `DMN('<id>', …)`. See feature/20261120-decision-table-editor.md.
+   */
+  decisionTables?: Record<string, DecisionTable>
+  /** Function aliases (`tricc.yaml` `aliases`), e.g. `DrugDosage` → `DMN(table, age, weight)`. */
+  aliases?: Record<string, FunctionAlias>
   /** Keyed by library name; value is the CQL source. */
   libraries: Record<string, string>
   /** Keyed by activity id. */
@@ -517,6 +541,41 @@ export interface CapabilityEntry {
   file: string
   sha256?: string
   active: boolean
+}
+
+/** How the matching rows of a decision table give its result. */
+export const HIT_POLICIES = ['first', 'unique', 'rule_order'] as const
+export type HitPolicy = (typeof HIT_POLICIES)[number]
+
+/** The value type of a decision table column. */
+export const TABLE_COLUMN_TYPES = ['string', 'integer', 'decimal', 'boolean'] as const
+export type TableColumnType = (typeof TABLE_COLUMN_TYPES)[number]
+
+export interface TableColumn {
+  name: string
+  type: TableColumnType
+  /** A concept code: the value read when a call leaves the argument out. Optional on inputs. */
+  concept?: string
+}
+
+/** A decision table (feature/20261120-decision-table-editor.md, tricc decision-tables). */
+export interface DecisionTable {
+  id: string
+  title?: string
+  hitPolicy: HitPolicy
+  inputs: TableColumn[]
+  outputs: TableColumn[]
+  /** One row per rule: one cell per input, then one per output. Cells are kept as written. */
+  rules: string[][]
+  /** Where the file was read from, when not `tables/<id>.yaml`. */
+  path?: string
+}
+
+/** `aliases.<Name>` in `tricc.yaml`: the call's arguments mapped to table inputs by name. */
+export interface FunctionAlias {
+  function: 'DMN' | 'DMNFirst' | 'DMNList'
+  /** `table` for the table id, then input names. */
+  args: string[]
 }
 
 /** A person, as the project names its owner: an identity id and a display name. */
@@ -616,6 +675,7 @@ export const PATHS = {
   cql: 'cql',
   media: 'media',
   discussions: 'discussions',
+  tables: 'tables',
 } as const
 
 export function activityPath(id: string): string {
@@ -626,6 +686,9 @@ export function blockPath(id: string): string {
 }
 export function codeSystemPath(id: string): string {
   return `${PATHS.terminology}/${id}.codesystem.json`
+}
+export function tablePath(id: string): string {
+  return `${PATHS.tables}/${id}.yaml`
 }
 export function libraryPath(name: string): string {
   return `${PATHS.cql}/${name}.cql`

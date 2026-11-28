@@ -6,7 +6,12 @@ import {
   PARAMETER_KIND,
   paramConceptCode,
   INTERVENTION_SCOPE_URL,
+  FLAVOUR_CODE,
+  conceptFlavours,
+  conceptRichText,
+  conceptText,
   conceptUsage,
+  designationFlavour,
   designationInterventions,
   designationText,
   designationUse,
@@ -16,8 +21,12 @@ import {
   RETRIEVAL_CODE,
   resolve,
   retrievalUsage,
+  flavourScopeExtension,
+  removeFlavour,
+  renameFlavour,
   scopeExtension,
   withConceptText,
+  withFlavour,
   withDesignationText,
   type Concept,
   type ConceptKey,
@@ -37,10 +46,14 @@ import { ensureDictionary } from './codeSystems.js'
 import { draggingFiles, imageFiles, useAddImages } from '../media/images.js'
 import { withPictureFirst } from '../media/attach.js'
 import { Button } from '../components/ui/button.js'
+import { Icon } from '../theme/Icon.js'
 import { Input } from '../components/ui/input.js'
+import { SimpleSelect } from '../components/ui/select.js'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs.js'
 import { WrappingInput } from '../components/WrappingInput.js'
 import { Textarea } from '../components/ui/textarea.js'
 import { RetrievalFields } from './RetrievalFields.js'
+import { carryFlavourRenames, flavourUses, uniqueFlavour } from './flavours.js'
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const USE_LABELS: Record<DesignationUse, string> = {
@@ -51,8 +64,23 @@ const USE_LABELS: Record<DesignationUse, string> = {
 }
 const RICH: DesignationUse[] = ['q-display', 'hint', 'help']
 
-/** What to open: an existing concept, or a new one to create (optionally prefilled). */
-export type ConceptTarget = { key: ConceptKey } | { draft: Partial<Concept> & { code?: string } }
+/**
+ * What to open: an existing concept, or a new one to create (optionally prefilled). An
+ * existing one opens on its default texts, on one `flavour`, or on a `newFlavour` added with
+ * that code (made unique) and its questionnaire text prefilled
+ * (feature/20261125-concept-text-flavours.md).
+ */
+export type ConceptTarget =
+  | { key: ConceptKey; flavour?: string; newFlavour?: { code: string; text: DisplayText } }
+  | { draft: Partial<Concept> & { code?: string } }
+
+/** The tabs of the concept dialog. */
+type ConceptTab = 'basic' | 'flavours' | 'translations'
+
+/** What a save did beyond the concept: the code the flavour added on open ended with. */
+export interface ConceptSaved {
+  flavour?: string
+}
 
 /**
  * Edit one concept in a modal. Changes stay a draft until Save; Cancel discards them.
@@ -64,14 +92,21 @@ export function ConceptDialog({
   onSaved,
   onOpenNode,
   onOpenActivity,
+  translations = false,
 }: {
   target: ConceptTarget
   onClose: () => void
   /** Called after Save with the saved concept. */
-  onSaved?: (key: ConceptKey) => void
+  onSaved?: (key: ConceptKey, saved: ConceptSaved) => void
   onOpenNode?: (activityId: string, nodeId: string) => void
   /** Open the page a parameter concept belongs to. */
   onOpenActivity?: (activityId: string) => void
+  /**
+   * Show the texts in other languages and for one intervention, to translate them: in the
+   * data dictionary, where translators work. Opened from a node, the dialog shows the default
+   * language only, and keeps the other texts as they are.
+   */
+  translations?: boolean
 }) {
   const project = useProjectSnapshot()
   const canWrite = useCanWrite()
@@ -92,15 +127,39 @@ export function ConceptDialog({
   const offered = dictionaries.filter((d) => (d.kind === 'retrieve') === startedInRetrieve)
   const existingCs = findCodeSystem(project, isNew ? system : target.key.system)
   const existing = isNew ? undefined : existingCs?.concepts[target.key.code]
+  // A flavour added on open (New flavour… on a node): its first code, to report what it became.
+  const [opening] = useState(() => {
+    if (isNew || !existing || !target.newFlavour) return undefined
+    const concept = structuredClone(existing)
+    const code = uniqueFlavour(concept, target.newFlavour.code)
+    return { concept: withFlavourRow(concept, lang, code, target.newFlavour.text), code }
+  })
   const [draft, setDraft] = useState<Concept>(() =>
-    existing
-      ? structuredClone(existing)
-      : ({
-          code: '',
-          designations: [],
-          ...(isNew ? structuredClone(target.draft) : {}),
-          system,
-        } as Concept),
+    opening
+      ? opening.concept
+      : existing
+        ? structuredClone(existing)
+        : ({
+            code: '',
+            designations: [],
+            ...(isNew ? structuredClone(target.draft) : {}),
+            system,
+          } as Concept),
+  )
+  // Flavour renames in this dialog, current code → code when opened, so the nodes showing a
+  // renamed flavour follow it on Save.
+  const renamed = useRef(new Map<string, string>())
+  // The flavour whose texts the fields show; undefined is the default one.
+  // Basic information, the flavours with their texts, or (in the dictionary) translations. The
+  // dialog opens on the texts, which is what a node's author edits; a retrieval has none.
+  const [tab, setTab] = useState<ConceptTab>(() =>
+    dictionaries.find((d) => d.url === (isNew ? target.draft.system : target.key.system))?.kind ===
+    'retrieve'
+      ? 'basic'
+      : 'flavours',
+  )
+  const [flavour, setFlavour] = useState<string | undefined>(() =>
+    opening ? opening.code : !isNew ? target.flavour : undefined,
   )
   // The checkbox stays while the dialog is open, so clearing the flag can be undone.
   const wasFuzzy = useRef(Boolean(existing?.fuzzy)).current
@@ -119,6 +178,8 @@ export function ConceptDialog({
     cardRef.current?.querySelector<HTMLElement>('input:not([disabled]), textarea, select')?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      // An open select menu (the flavour picker) closes on its own, and the dialog stays.
+      if (document.querySelector('[data-slot="select-content"]')) return
       // A dialog opened on top of this one (the text editor, the picture picker) closes first.
       const dialogs = document.querySelectorAll('[role="dialog"]')
       if (dialogs[dialogs.length - 1] !== cardRef.current) return
@@ -144,23 +205,42 @@ export function ConceptDialog({
   const used = uses.length + retrievalUses.length
   const code = draft.code.trim()
   const missingLanguage = draft.designations.some((d) => !d.language.trim())
+  const flavours = isRetrieval ? [] : conceptFlavours(draft)
+  // The text of one use in the default language for a flavour (undefined: the default flavour).
+  const textIndex = (use: DesignationUse, f: string | undefined) =>
+    draft.designations.findIndex(
+      (d) =>
+        d.language === lang &&
+        designationUse(d) === use &&
+        (f === undefined
+          ? isUnscoped(d)
+          : designationFlavour(d) === f && designationInterventions(d).length === 0),
+    )
+  const originOf = (f: string) => renamed.current.get(f) ?? f
+  const emptyFlavour = flavours.find(
+    (f) => !draft.designations.some((d) => designationFlavour(d) === f && d.value.trim()),
+  )
   const error = missingLanguage
     ? 'Give each text a language (en, fr, …).'
-    : !isNew
-      ? !draft.display?.trim()
-        ? 'Give the concept a display.'
-        : undefined
-      : !code
-        ? 'Give the concept a code.'
-        : isRetrieval && !RETRIEVAL_CODE.test(code)
-          ? 'A retrieval code is # followed by lowercase letters, digits and _, like #age_months.'
-          : !isRetrieval && !CODE.test(code)
-            ? 'A code uses letters, digits, ".", "_" and "-".'
-            : existingCs?.concepts[code]
-              ? 'The dictionary already has this code.'
-              : !draft.display?.trim()
-                ? 'Give the concept a display.'
-                : undefined
+    : flavours.some((f) => !FLAVOUR_CODE.test(f))
+      ? 'A flavour name uses lowercase letters, digits and _, like second or after_dose.'
+      : emptyFlavour !== undefined
+        ? `Give the flavour "${emptyFlavour}" a questionnaire text, hint or help.`
+        : !isNew
+          ? !draft.display?.trim()
+            ? 'Give the concept a display.'
+            : undefined
+          : !code
+            ? 'Give the concept a code.'
+            : isRetrieval && !RETRIEVAL_CODE.test(code)
+              ? 'A retrieval code is # followed by lowercase letters, digits and _, like #age_months.'
+              : !isRetrieval && !CODE.test(code)
+                ? 'A code uses letters, digits, ".", "_" and "-".'
+                : existingCs?.concepts[code]
+                  ? 'The dictionary already has this code.'
+                  : !draft.display?.trim()
+                    ? 'Give the concept a display.'
+                    : undefined
 
   const set = (patch: Partial<Concept>) => {
     const next = { ...draft, ...patch } as Concept
@@ -171,14 +251,66 @@ export function ConceptDialog({
     }
     setDraft(next)
   }
+  // The fields show the selected flavour's texts.
   const ownText = (use: DesignationUse): DisplayText => {
-    const d = draft.designations.find(
-      (x) => x.language === lang && isUnscoped(x) && designationUse(x) === use,
-    )
-    return d ? designationText(d) : ''
+    const i = textIndex(use, flavour)
+    return i >= 0 ? designationText(draft.designations[i]!) : ''
   }
-  const setText = (use: DesignationUse, text: DisplayText) =>
-    setDraft(withConceptText(draft, use, lang, text, lang))
+  const setText = (use: DesignationUse, text: DisplayText) => {
+    const i = flavour === undefined ? -1 : textIndex(use, flavour)
+    // A flavour's text keeps its row while emptied, so the flavour does not vanish while typing.
+    if (i >= 0) updateAt(i, withDesignationText(draft.designations[i]!, text))
+    else setDraft(withConceptText(draft, use, lang, text, lang, flavour ? { flavour } : {}))
+  }
+  // An empty field of a flavour shows what it falls back to: the default flavour's text.
+  // An empty field shows what the question falls back to, or what the field is for.
+  const fallback = (use: DesignationUse) => {
+    const inherited =
+      flavour === undefined
+        ? use === 'q-display'
+          ? draft.display
+          : undefined
+        : conceptText(draft, use, lang, lang)
+    if (inherited) return inherited
+    return use === 'hint'
+      ? 'Optional: a short note shown under the question'
+      : use === 'help'
+        ? 'Optional: more detail the health worker can open'
+        : ''
+  }
+  const addFlavour = () => {
+    const code = uniqueFlavour(draft, 'flavour')
+    setDraft(
+      withFlavourRow(draft, lang, code, conceptRichText(draft, 'q-display', lang, lang) ?? ''),
+    )
+    setFlavour(code)
+  }
+  const renameSelected = (to: string) => {
+    if (flavour === undefined) return
+    // A name already taken would merge two flavours: keep the old one until it is free.
+    if (to !== flavour && flavours.includes(to)) return
+    const was = originOf(flavour)
+    renamed.current.delete(flavour)
+    renamed.current.set(to, was)
+    setDraft(renameFlavour(draft, flavour, to))
+    setFlavour(to)
+  }
+  const removeSelected = () => {
+    if (flavour === undefined) return
+    renamed.current.delete(flavour)
+    setDraft(removeFlavour(draft, flavour))
+    setFlavour(undefined)
+  }
+  // Questions showing a flavour; for the default one, those of the concept that pick none.
+  const flavourCountOf = (f: string | undefined) =>
+    isNew
+      ? 0
+      : f === undefined
+        ? uses.filter(
+            (u) => !u.optionId && !project.activities[u.activityId]?.nodes[u.nodeId]?.flavour,
+          ).length
+        : flavourUses(project, key, existing, originOf(f)).length
+  const flavourCount = flavourCountOf(flavour)
   // The texts shown above (the first in the default language for all interventions, per use)
   // are not repeated in the table.
   const main = new Set(
@@ -189,6 +321,13 @@ export function ConceptDialog({
       ),
     ).filter((i) => i >= 0),
   )
+  // Nor are the flavours' texts in the default language: the fields show them, per flavour.
+  for (const f of flavours) {
+    for (const use of RICH) {
+      const i = textIndex(use, f)
+      if (i >= 0) main.add(i)
+    }
+  }
   const others = draft.designations
     .map((d, index) => ({ d, index }))
     .filter(({ index }) => !main.has(index))
@@ -199,11 +338,18 @@ export function ConceptDialog({
     if (error || readOnly) return
     mutate((tx) => {
       const cs = existingCs ?? ensureDictionary(project, tx, system)
-      const concept: Concept = { ...draft, system: cs.url, code }
+      // A flavour's emptied texts go: they say nothing, the default one shows.
+      const designations = draft.designations.filter(
+        (d) => designationFlavour(d) === undefined || d.value.trim() !== '',
+      )
+      const concept: Concept = { ...draft, designations, system: cs.url, code }
       if (isRetrieval) concept.retrieval = retrieval
       else delete concept.retrieval
       tx.upsertConcept(cs.url, concept)
-      onSaved?.({ system: cs.url, code })
+      // The questions showing a renamed flavour follow it.
+      if (existing) carryFlavourRenames(tx, project, key, existing, renamed.current)
+      const added = opening && flavours.find((f) => originOf(f) === opening.code)
+      onSaved?.({ system: cs.url, code }, added ? { flavour: added } : {})
     })
     onClose()
   }
@@ -290,19 +436,14 @@ export function ConceptDialog({
           {isNew && (
             <>
               <label htmlFor="concept-dictionary">Dictionary</label>
-              <select
+              <SimpleSelect
                 id="concept-dictionary"
-                data-testid="concept-dictionary"
+                testId="concept-dictionary"
                 value={system}
                 disabled={readOnly}
-                onChange={(e) => setSystem(e.target.value)}
-              >
-                {offered.map((d) => (
-                  <option key={d.url} value={d.url}>
-                    {dictionaryLabel(d)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setSystem}
+                options={offered.map((d) => ({ value: d.url, label: dictionaryLabel(d) }))}
+              />
             </>
           )}
 
@@ -315,6 +456,11 @@ export function ConceptDialog({
             disabled={!isNew || readOnly}
             onChange={(e) => set({ code: e.target.value })}
           />
+          {isNew && (
+            <p className="tricc-concept__hint">
+              The name expressions use for this value. It cannot be changed later.
+            </p>
+          )}
 
           {wasFuzzy && (
             <>
@@ -333,7 +479,7 @@ export function ConceptDialog({
             </>
           )}
 
-          <label htmlFor="concept-display">Display</label>
+          <label htmlFor="concept-display">Display name</label>
           <WrappingInput
             id="concept-display"
             data-testid="concept-display"
@@ -341,273 +487,455 @@ export function ConceptDialog({
             disabled={readOnly}
             onChange={(e) => set({ display: e.target.value })}
           />
-          <p>The short name in the dictionary and in CQL.</p>
+          <p className="tricc-concept__hint">
+            A short name, shown in the dictionary, in lists and in expressions.
+          </p>
 
-          {!isRetrieval && (
-            <>
-              <RichTextField
-                id="concept-q-display"
-                testId="concept-q-display"
-                label="Questionnaire text"
-                value={ownText('q-display')}
-                placeholder={draft.display ?? ''}
-                disabled={readOnly}
-                onChange={(t) => setText('q-display', t)}
-              />
-              <RichTextField
-                id="concept-hint"
-                testId="concept-hint"
-                label="Hint"
-                value={ownText('hint')}
-                disabled={readOnly}
-                onChange={(t) => setText('hint', t)}
-              />
-              <RichTextField
-                id="concept-help"
-                testId="concept-help"
-                label="Help"
-                value={ownText('help')}
-                disabled={readOnly}
-                onChange={(t) => setText('help', t)}
-              />
-            </>
-          )}
-          <label htmlFor="concept-definition">Definition</label>
-          <Textarea
-            id="concept-definition"
-            data-testid="concept-definition"
-            rows={2}
-            value={draft.definition ?? ''}
-            disabled={locked}
-            onChange={(e) => set({ definition: e.target.value })}
-          />
+          <Tabs
+            className="tricc-concept__tabs"
+            value={isRetrieval && tab === 'flavours' ? 'basic' : tab}
+            onValueChange={(v) => setTab(v as ConceptTab)}
+          >
+            {/* The tab bar, with a rule under it across the dialog. */}
+            <div className="tricc-concept__tabbar">
+              <TabsList>
+                <TabsTrigger value="basic" data-testid="concept-tab-basic">
+                  Details
+                </TabsTrigger>
+                {!isRetrieval && (
+                  <TabsTrigger value="flavours" data-testid="concept-tab-flavours">
+                    Texts and flavours{flavours.length > 0 ? ` (${flavours.length + 1})` : ''}
+                  </TabsTrigger>
+                )}
+                {translations && (
+                  <TabsTrigger value="translations" data-testid="concept-tab-translations">
+                    Translations
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </div>
+            <TabsContent value="basic" className="tricc-form-grid">
+              {!isRetrieval && (
+                <>
+                  <label htmlFor="concept-data-type">Data type</label>
+                  <SimpleSelect
+                    id="concept-data-type"
+                    testId="concept-data-type"
+                    value={draft.dataType ?? ''}
+                    disabled={locked}
+                    onValueChange={(v) => set({ dataType: v })}
+                    options={[
+                      { value: '', label: 'Not set' },
+                      ...withCurrent(DATA_TYPES, draft.dataType).map((t) => ({
+                        value: t,
+                        label: t,
+                      })),
+                    ]}
+                  />
 
-          {isRetrieval ? (
-            <RetrievalFields
-              project={project}
-              value={retrieval}
-              disabled={readOnly}
-              onChange={(next) => setDraft({ ...draft, retrieval: next })}
-            />
-          ) : (
-            <>
-              <label htmlFor="concept-data-type">Data type</label>
-              <select
-                id="concept-data-type"
-                data-testid="concept-data-type"
-                value={draft.dataType ?? ''}
-                disabled={locked}
-                onChange={(e) => set({ dataType: e.target.value })}
-              >
-                <option value="">—</option>
-                {withCurrent(DATA_TYPES, draft.dataType).map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                  <label htmlFor="concept-type">Concept type</label>
+                  <SimpleSelect
+                    id="concept-type"
+                    testId="concept-type"
+                    value={draft.conceptType ?? ''}
+                    disabled={locked}
+                    onValueChange={(v) => set({ conceptType: v })}
+                    options={[
+                      { value: '', label: 'Not set' },
+                      ...withCurrent(conceptTypes, draft.conceptType).map((t) => ({
+                        value: t,
+                        label: t,
+                      })),
+                    ]}
+                  />
 
-              <label htmlFor="concept-type">Concept type</label>
-              <select
-                id="concept-type"
-                data-testid="concept-type"
-                value={draft.conceptType ?? ''}
-                disabled={locked}
-                onChange={(e) => set({ conceptType: e.target.value })}
-              >
-                <option value="">—</option>
-                {withCurrent(conceptTypes, draft.conceptType).map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                  <label htmlFor="concept-unit">Unit</label>
+                  <Input
+                    id="concept-unit"
+                    data-testid="concept-unit"
+                    placeholder="For example kg, Cel or /min"
+                    value={draft.unit ?? ''}
+                    disabled={locked}
+                    onChange={(e) => set({ unit: e.target.value })}
+                  />
+                </>
+              )}
+              <label htmlFor="concept-definition">Definition</label>
+              <Textarea
+                id="concept-definition"
+                data-testid="concept-definition"
+                rows={3}
+                placeholder="What this concept means, for other authors and for translators"
 
-              <label htmlFor="concept-unit">Unit</label>
-              <Input
-                id="concept-unit"
-                data-testid="concept-unit"
-                value={draft.unit ?? ''}
+                value={draft.definition ?? ''}
                 disabled={locked}
-                onChange={(e) => set({ unit: e.target.value })}
+                onChange={(e) => set({ definition: e.target.value })}
               />
-              <label htmlFor="concept-target-resource">Stored in — resource</label>
-              <Input
-                id="concept-target-resource"
-                data-testid="concept-target-resource"
-                value={draft.targetResource ?? ''}
-                disabled={locked}
-                onChange={(e) => set({ targetResource: e.target.value })}
-              />
-              <label htmlFor="concept-target-path">Stored in — path</label>
-              <Input
-                id="concept-target-path"
-                data-testid="concept-target-path"
-                value={draft.targetPath ?? ''}
-                disabled={locked}
-                onChange={(e) => set({ targetPath: e.target.value })}
-              />
-            </>
-          )}
 
-          <h3>Other languages and interventions</h3>
-          <datalist id="concept-languages">
-            {project.languages.available.map((l) => (
-              <option key={l} value={l} />
-            ))}
-          </datalist>
-          {others.length > 0 && (
-            <table className="tricc-concept__texts" data-testid="concept-texts">
-              <thead>
-                <tr>
-                  <th>Use</th>
-                  <th>Language</th>
-                  <th>For</th>
-                  <th>Text</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {others.map(({ d, index }) => {
-                  const use = designationUse(d)
-                  const scope = designationInterventions(d)
-                  return (
-                    <tr key={index} data-testid={`concept-text-${index}`}>
-                      <td>
-                        <select
-                          data-testid={`concept-text-${index}-use`}
-                          aria-label="Use"
-                          value={use ?? 'other'}
-                          disabled={readOnly || use === undefined}
-                          onChange={(e) =>
-                            updateAt(index, {
-                              ...d,
-                              use: { ...DESIGNATION_USES[e.target.value as DesignationUse] },
-                            })
-                          }
-                        >
-                          {(Object.keys(USE_LABELS) as DesignationUse[]).map((u) => (
-                            <option key={u} value={u}>
-                              {USE_LABELS[u]}
-                            </option>
-                          ))}
-                          {use === undefined && (
-                            <option value="other">{d.use?.code ?? 'Other'}</option>
-                          )}
-                        </select>
-                      </td>
-                      <td>
+              {isRetrieval ? (
+                <RetrievalFields
+                  project={project}
+                  value={retrieval}
+                  disabled={readOnly}
+                  onChange={(next) => setDraft({ ...draft, retrieval: next })}
+                />
+              ) : (
+                <>
+                  <h4 className="tricc-concept__section">Where the value is stored</h4>
+                  <label htmlFor="concept-target-resource">Resource</label>
+                  <Input
+                    id="concept-target-resource"
+                    data-testid="concept-target-resource"
+                    placeholder="For example Observation"
+                    value={draft.targetResource ?? ''}
+                    disabled={locked}
+                    onChange={(e) => set({ targetResource: e.target.value })}
+                  />
+                  <label htmlFor="concept-target-path">Path</label>
+                  <Input
+                    id="concept-target-path"
+                    data-testid="concept-target-path"
+                    placeholder="For example Observation.valueQuantity"
+                    value={draft.targetPath ?? ''}
+                    disabled={locked}
+                    onChange={(e) => set({ targetPath: e.target.value })}
+                  />
+                </>
+              )}
+            </TabsContent>
+            {!isRetrieval && (
+              <TabsContent value="flavours" className="tricc-flavour-pane">
+                <div
+                  role="tablist"
+                  aria-orientation="vertical"
+                  aria-label="Flavours"
+                  className="tricc-flavour-list"
+                  data-testid="concept-flavour"
+                  data-value={flavour ?? ''}
+                >
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="tricc-flavour-list__new"
+                      data-testid="concept-flavour-add"
+                      title="Another wording of this concept, with its own questionnaire text, hint and help, for a question to pick"
+                      onClick={addFlavour}
+                    >
+                      + New flavour
+                    </button>
+                  )}
+                  {[undefined, ...flavours].map((f, n) => {
+                    const text = conceptText(
+                      draft,
+                      'q-display',
+                      lang,
+                      lang,
+                      f ? { flavour: f } : {},
+                    )
+                    return (
+                      <button
+                        key={f === undefined ? ':default' : n - 1}
+                        type="button"
+                        role="tab"
+                        aria-selected={flavour === f}
+                        className="tricc-flavour-list__tab"
+                        data-testid={
+                          f === undefined
+                            ? 'concept-flavour-tab-default'
+                            : `concept-flavour-tab-${n - 1}`
+                        }
+                        title={text}
+                        onClick={() => setFlavour(f)}
+                      >
+                        <span className="tricc-flavour-list__name">
+                          {f === undefined ? 'Default' : f || '(no name)'}
+                        </span>
+                        <span className="tricc-flavour-list__text">{text || '—'}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div role="tabpanel" className="tricc-form-grid tricc-flavour-detail">
+                  <h4 className="tricc-concept__section">
+                    {flavour === undefined ? (
+                      'Default texts'
+                    ) : (
+                      <>
+                        Texts of the flavour <q>{flavour || '(no name)'}</q>
+                      </>
+                    )}
+                  </h4>
+                  {flavour === undefined ? (
+                    <p className="tricc-concept__hint">
+                      Shown by every question of this concept that picks no flavour.
+                    </p>
+                  ) : (
+                    <>
+                      <label htmlFor="concept-flavour-name">Flavour name</label>
+                      <div className="tricc-concept__flavour">
                         <Input
-                          data-testid={`concept-text-${index}-language`}
-                          aria-label="Language"
-                          placeholder="fr"
-                          list="concept-languages"
-                          htmlSize={4}
-                          value={d.language}
+                          id="concept-flavour-name"
+                          data-testid="concept-flavour-name"
+                          value={flavour}
                           disabled={readOnly}
-                          onChange={(e) => updateAt(index, { ...d, language: e.target.value })}
+                          onChange={(e) => renameSelected(e.target.value)}
                         />
-                      </td>
-                      <td>
-                        {scope.length > 1 ? (
-                          <span>{scope.join(', ')}</span>
-                        ) : (
-                          <select
-                            data-testid={`concept-text-${index}-scope`}
-                            aria-label="Intervention"
-                            value={scope[0] ?? ''}
-                            disabled={readOnly}
-                            onChange={(e) => {
-                              const kept = (d.extension ?? []).filter(
-                                (x) => (x as { url?: string }).url !== INTERVENTION_SCOPE_URL,
-                              )
-                              const extension = [
-                                ...kept,
-                                ...scopeExtension(e.target.value ? [e.target.value] : []),
-                              ]
-                              const next: Designation = { ...d }
-                              if (extension.length) next.extension = extension
-                              else delete next.extension
-                              updateAt(index, next)
-                            }}
-                          >
-                            <option value="">All interventions</option>
-                            {project.interventions.map((iv) => (
-                              <option key={iv.id} value={iv.id}>
-                                {resolve(iv.title, lang, lang) ?? iv.id}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </td>
-                      <td className="tricc-concept__text">
-                        {use && RICH.includes(use) ? (
-                          <RichTextField
-                            id={`concept-text-${index}-value`}
-                            testId={`concept-text-${index}-value`}
-                            label="Text"
-                            value={designationText(d)}
-                            disabled={readOnly}
-                            onChange={(t) => updateAt(index, withDesignationText(d, t))}
-                          />
-                        ) : (
-                          <WrappingInput
-                            data-testid={`concept-text-${index}-value`}
-                            aria-label="Text"
-                            value={d.value}
-                            disabled={readOnly}
-                            onChange={(e) => updateAt(index, { ...d, value: e.target.value })}
-                          />
-                        )}
-                      </td>
-                      <td>
                         {!readOnly && (
                           <Button
-                            variant="destructive"
+                            variant="outline"
                             size="sm"
                             type="button"
-                            data-testid={`concept-text-${index}-remove`}
-                            onClick={() => {
-                              if (index < opened.current) opened.current -= 1
-                              setDraft({
-                                ...draft,
-                                designations: draft.designations.filter((_, i) => i !== index),
-                              })
-                            }}
+                            className="text-destructive"
+                            data-testid="concept-flavour-remove"
+                            title={
+                              flavourCount
+                                ? 'Those questions show the default texts until another flavour is picked.'
+                                : undefined
+                            }
+                            onClick={removeSelected}
                           >
-                            Remove
+                            Remove flavour
                           </Button>
                         )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
-          {!readOnly && (
-            <p>
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                data-testid="concept-text-add"
-                onClick={() => {
-                  // The next project language not used yet; otherwise the author types one.
-                  const used = new Set(draft.designations.map((d) => d.language))
-                  const other = project.languages.available.find((l) => l !== lang && !used.has(l))
-                  const row: Designation = {
-                    language: other ?? '',
-                    use: { ...DESIGNATION_USES['q-display'] },
-                    value: '',
-                  }
-                  setDraft({ ...draft, designations: [...draft.designations, row] })
-                }}
-              >
-                Add a translation or an intervention text
-              </Button>
-            </p>
-          )}
+                      </div>
+                      <p className="tricc-concept__hint" data-testid="concept-flavour-uses">
+                        {flavourCount === 0
+                          ? 'No question shows it yet.'
+                          : `Shown by ${flavourCount} question${flavourCount === 1 ? '' : 's'}.`}{' '}
+                        Lowercase letters, digits and _. An empty field shows the default text.
+                      </p>
+                    </>
+                  )}
+                  <RichTextField
+                    key={`q-${flavour === undefined ? '' : originOf(flavour)}`}
+                    id="concept-q-display"
+                    testId="concept-q-display"
+                    label="Questionnaire text"
+                    value={ownText('q-display')}
+                    placeholder={fallback('q-display')}
+                    disabled={readOnly}
+                    onChange={(t) => setText('q-display', t)}
+                  />
+                  <RichTextField
+                    key={`h-${flavour === undefined ? '' : originOf(flavour)}`}
+                    id="concept-hint"
+                    testId="concept-hint"
+                    label="Hint"
+                    value={ownText('hint')}
+                    placeholder={fallback('hint')}
+                    disabled={readOnly}
+                    onChange={(t) => setText('hint', t)}
+                  />
+                  <RichTextField
+                    key={`p-${flavour === undefined ? '' : originOf(flavour)}`}
+                    id="concept-help"
+                    testId="concept-help"
+                    label="Help"
+                    value={ownText('help')}
+                    placeholder={fallback('help')}
+                    disabled={readOnly}
+                    onChange={(t) => setText('help', t)}
+                  />
+                </div>
+              </TabsContent>
+            )}
+            {translations && (
+              <TabsContent value="translations" className="tricc-form-grid">
+                {translations && (
+                  <>
+                    <p className="tricc-concept__intro">
+                      Texts in other languages, and wordings for a single intervention. A question
+                      shows them instead of the default texts in that language or intervention.
+                    </p>
+                    <datalist id="concept-languages">
+                      {project.languages.available.map((l) => (
+                        <option key={l} value={l} />
+                      ))}
+                    </datalist>
+                    {others.length > 0 && (
+                      <table className="tricc-concept__texts" data-testid="concept-texts">
+                        <thead>
+                          <tr>
+                            <th>Use</th>
+                            <th>Language</th>
+                            <th>Applies to</th>
+                            <th>Text</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {others.map(({ d, index }) => {
+                            const use = designationUse(d)
+                            const scope = designationInterventions(d)
+                            const flavour = designationFlavour(d)
+                            return (
+                              <tr key={index} data-testid={`concept-text-${index}`}>
+                                <td>
+                                  <SimpleSelect
+                                    testId={`concept-text-${index}-use`}
+                                    ariaLabel="Use"
+                                    value={use ?? 'other'}
+                                    disabled={readOnly || use === undefined}
+                                    onValueChange={(v) =>
+                                      updateAt(index, {
+                                        ...d,
+                                        use: { ...DESIGNATION_USES[v as DesignationUse] },
+                                      })
+                                    }
+                                    options={[
+                                      ...(Object.keys(USE_LABELS) as DesignationUse[]).map((u) => ({
+                                        value: u,
+                                        label: USE_LABELS[u],
+                                      })),
+                                      ...(use === undefined
+                                        ? [{ value: 'other', label: d.use?.code ?? 'Other' }]
+                                        : []),
+                                    ]}
+                                  />
+                                </td>
+                                <td>
+                                  <Input
+                                    data-testid={`concept-text-${index}-language`}
+                                    aria-label="Language"
+                                    placeholder="fr"
+                                    list="concept-languages"
+                                    htmlSize={4}
+                                    value={d.language}
+                                    disabled={readOnly}
+                                    onChange={(e) =>
+                                      updateAt(index, { ...d, language: e.target.value })
+                                    }
+                                  />
+                                </td>
+                                <td>
+                                  {scope.length > 1 ? (
+                                    <span>{scope.join(', ')}</span>
+                                  ) : (
+                                    <SimpleSelect
+                                      testId={`concept-text-${index}-scope`}
+                                      ariaLabel="Intervention"
+                                      value={scope[0] ?? ''}
+                                      disabled={readOnly}
+                                      onValueChange={(v) => {
+                                        const kept = (d.extension ?? []).filter(
+                                          (x) =>
+                                            (x as { url?: string }).url !== INTERVENTION_SCOPE_URL,
+                                        )
+                                        const extension = [...kept, ...scopeExtension(v ? [v] : [])]
+                                        const next: Designation = { ...d }
+                                        if (extension.length) next.extension = extension
+                                        else delete next.extension
+                                        updateAt(index, next)
+                                      }}
+                                      options={[
+                                        { value: '', label: 'All interventions' },
+                                        ...project.interventions.map((iv) => ({
+                                          value: iv.id,
+                                          label: resolve(iv.title, lang, lang) ?? iv.id,
+                                        })),
+                                      ]}
+                                    />
+                                  )}
+                                  {flavours.length > 0 && (
+                                    <SimpleSelect
+                                      testId={`concept-text-${index}-flavour`}
+                                      ariaLabel="Flavour"
+                                      value={flavour ?? ''}
+                                      disabled={readOnly}
+                                      onValueChange={(v) =>
+                                        updateAt(index, withFlavour(d, v || undefined))
+                                      }
+                                      options={[
+                                        { value: '', label: 'Default text' },
+                                        ...flavours
+                                          .filter(Boolean)
+                                          .map((f) => ({ value: f, label: `Flavour ${f}` })),
+                                      ]}
+                                    />
+                                  )}
+                                </td>
+                                <td className="tricc-concept__text">
+                                  {use && RICH.includes(use) ? (
+                                    <RichTextField
+                                      id={`concept-text-${index}-value`}
+                                      testId={`concept-text-${index}-value`}
+                                      label="Text"
+                                      value={designationText(d)}
+                                      disabled={readOnly}
+                                      onChange={(t) => updateAt(index, withDesignationText(d, t))}
+                                    />
+                                  ) : (
+                                    <WrappingInput
+                                      data-testid={`concept-text-${index}-value`}
+                                      aria-label="Text"
+                                      value={d.value}
+                                      disabled={readOnly}
+                                      onChange={(e) =>
+                                        updateAt(index, { ...d, value: e.target.value })
+                                      }
+                                    />
+                                  )}
+                                </td>
+                                <td>
+                                  {!readOnly && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      type="button"
+                                      className="text-destructive w-9 px-0"
+                                      aria-label="Remove this text"
+                                      title="Remove this text"
+                                      data-testid={`concept-text-${index}-remove`}
+                                      onClick={() => {
+                                        if (index < opened.current) opened.current -= 1
+                                        setDraft({
+                                          ...draft,
+                                          designations: draft.designations.filter(
+                                            (_, i) => i !== index,
+                                          ),
+                                        })
+                                      }}
+                                    >
+                                      <Icon name="delete" size={18} />
+                                    </Button>
+                                  )}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                    {!readOnly && (
+                      <p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          data-testid="concept-text-add"
+                          onClick={() => {
+                            // The next project language not used yet; otherwise the author types one.
+                            const used = new Set(draft.designations.map((d) => d.language))
+                            const other = project.languages.available.find(
+                              (l) => l !== lang && !used.has(l),
+                            )
+                            const row: Designation = {
+                              language: other ?? '',
+                              use: { ...DESIGNATION_USES['q-display'] },
+                              value: '',
+                            }
+                            setDraft({ ...draft, designations: [...draft.designations, row] })
+                          }}
+                        >
+                          + Add a text
+                        </Button>
+                      </p>
+                    )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+          </Tabs>
 
           {!isNew && (
             <>
@@ -650,7 +978,7 @@ export function ConceptDialog({
                 <p data-testid="concept-unused">
                   {isRetrieval
                     ? 'No expression uses this retrieval yet, so no form loads it.'
-                    : 'No node uses this concept yet.'}
+                    : 'No question uses this concept yet.'}
                 </p>
               ) : uses.length === 0 ? null : (
                 <ul data-testid="concept-uses">
@@ -758,4 +1086,18 @@ function paramOwner(project: Project, code: string): string | undefined {
     if ((activity.params ?? []).some((p) => paramConceptCode(activity, p.name) === code)) return id
   }
   return undefined
+}
+
+/** The concept with a new flavour, its questionnaire text in `lang` set to `text`. */
+function withFlavourRow(concept: Concept, lang: string, code: string, text: DisplayText): Concept {
+  const row = withDesignationText(
+    {
+      language: lang,
+      use: { ...DESIGNATION_USES['q-display'] },
+      value: '',
+      extension: flavourScopeExtension(code),
+    },
+    text,
+  )
+  return { ...concept, designations: [...concept.designations, row] }
 }
