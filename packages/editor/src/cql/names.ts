@@ -1,8 +1,11 @@
 import {
+  calculateCodeSystem,
   conceptText,
+  isCalculated,
   lookupConcept,
   nodeConceptKey,
   resolve,
+  retrieveCodeSystem,
   type Project,
   type TriccNode,
 } from '@tricc/core'
@@ -13,10 +16,15 @@ import { presentCql } from './present.js'
  *
  * The file keeps the code. The chip shows `label` when it differs from `code`.
  */
+/** What a name holds, for the completion scope picker. */
+export type NameKind = 'input' | 'calculated' | 'prefilled'
+
 export interface ExpressionName {
   code: string
   label: string
   source: 'concept' | 'question' | 'retrieval'
+  /** Collected (a question or an input concept), computed, or read before the consultation. */
+  kind?: NameKind
   system?: string
   definition?: string
   activityId?: string
@@ -48,15 +56,26 @@ export function expressionNames(
     }
   }
 
+  const calc = calculateCodeSystem(project)
+  const ret = retrieveCodeSystem(project)
   for (const system of Object.values(project.codeSystems)) {
     for (const concept of Object.values(system.concepts)) {
-      const label = conceptText(concept, 'display', lang, project.languages.default)
-      if (!label) continue
+      // A concept without a display is still found by its code.
       const existing = map.get(concept.code)
+      const label =
+        conceptText(concept, 'display', lang, project.languages.default) ||
+        existing?.label ||
+        concept.code
       map.set(concept.code, {
         code: concept.code,
         label,
         source: concept.retrieval ? 'retrieval' : 'concept',
+        kind:
+          concept.retrieval || system === ret
+            ? 'prefilled'
+            : system === calc
+              ? 'calculated'
+              : (existing?.kind ?? 'input'),
         system: system.title || system.name || concept.system,
         definition: concept.definition,
         activityId: existing?.activityId,
@@ -102,6 +121,7 @@ function nameForNode(
   return {
     label: fromConcept || fromNode || '',
     source: fromConcept ? 'concept' : 'question',
+    kind: isCalculated(node.type) ? 'calculated' : 'input',
     system: conceptKey?.system ?? node.concept?.system,
     definition: concept?.definition,
     activityId,

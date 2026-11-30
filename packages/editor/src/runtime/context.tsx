@@ -188,11 +188,13 @@ function UndoKeys() {
   return null
 }
 
-/** Search fields and dialog drafts are not document edits yet. */
+/** Search fields, dialog drafts and CQL editors are not document edits yet. */
 function keepsNativeUndo(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const field = target.closest('input, textarea, select, [contenteditable="true"]')
   if (!field) return false
+  // A CQL editor keeps its own history (feature/20261128-cql-editor-and-readable-view.md).
+  if (field.closest('[data-own-undo]')) return true
   if (field.closest('[role="dialog"]')) return true
   return field instanceof HTMLInputElement && (field.type === 'search' || field.type === 'file')
 }

@@ -121,6 +121,7 @@ describe('table calls in an expression field', () => {
   it('shows the signature with the current argument', async () => {
     const h = await harness()
     renderWith(h, <Field initial={`DMN('diazepam', 12, )`} />)
+    fireEvent.click(screen.getByTestId('f-edit'))
     const field = screen.getByTestId('f') as HTMLTextAreaElement
     field.focus()
     field.setSelectionRange(20, 20)
@@ -134,7 +135,9 @@ describe('table calls in an expression field', () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWith(h, <Field initial="1 +" />)
-    await user.selectOptions(screen.getByTestId('f-insert-table'), 'diazepam')
+    await user.click(screen.getByTestId('f-edit'))
+    await user.click(screen.getByTestId('f-insert'))
+    await user.click(screen.getByTestId('f-insert-table-diazepam'))
     expect(screen.getByTestId('f')).toHaveValue(`1 + DMN('diazepam', "weight", "age_in_months")`)
   })
 

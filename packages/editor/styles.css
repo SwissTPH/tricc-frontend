@@ -3073,3 +3073,378 @@ ol.tricc-segment-rows > li::before {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* ---------------------------------------- CQL editor and readable view
+   feature/20261128-cql-editor-and-readable-view.md */
+.tricc-cql__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tricc-cql__head label {
+  flex: 1 1 auto;
+}
+.tricc-cql__read {
+  cursor: default;
+}
+.tricc-cql:not([data-editing]) .tricc-cql__read {
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--tricc-subtle);
+}
+.tricc-cql__read--folded {
+  max-height: calc(3 * 1.6em);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.tricc-cql__line {
+  min-height: 1.6em;
+}
+.tricc-cql__show-all {
+  padding: 0;
+  height: auto;
+  font-size: 12px;
+}
+.tricc-cql__table {
+  background: var(--tricc-primary-soft);
+  color: var(--tricc-primary-text);
+  padding: 0 6px;
+}
+.tricc-cql__read .is-linked,
+.tricc-cql-src__layer .is-linked {
+  outline: 2px solid var(--tricc-primary);
+  outline-offset: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tricc-primary) 15%, transparent);
+}
+
+.tricc-cql-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.tricc-cql-editor--fill {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.tricc-cql-editor__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tricc-cql-editor__spacer {
+  flex: 1 1 auto;
+}
+.tricc-cql-editor__switch {
+  display: inline-flex;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.tricc-cql-editor__switch button {
+  border: 0;
+  padding: 2px 10px;
+  background: var(--tricc-surface);
+  color: var(--tricc-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.tricc-cql-editor__switch button[aria-pressed='true'] {
+  background: var(--tricc-primary-soft);
+  color: var(--tricc-primary-text);
+  font-weight: 600;
+}
+.tricc-cql-editor__panes {
+  display: flex;
+  gap: 8px;
+  min-height: 0;
+}
+.tricc-cql-editor--fill .tricc-cql-editor__panes {
+  flex: 1 1 auto;
+}
+.tricc-cql-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tricc-cql-editor--fill .tricc-cql-pane {
+  overflow: auto;
+}
+.tricc-cql-pane--readable .tricc-cql__read {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px dashed var(--tricc-border-strong);
+  border-radius: 4px;
+}
+.tricc-cql-editor--fill .tricc-cql-pane--readable .tricc-cql__read {
+  flex: 1 1 auto;
+  font-size: 14px;
+}
+.tricc-cql-pane__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tricc-text-muted);
+}
+.tricc-cql-pane__fold,
+.tricc-cql-pane__rail {
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 4px;
+  background: var(--tricc-surface);
+  color: var(--tricc-text);
+  cursor: pointer;
+}
+.tricc-cql-pane__fold {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  line-height: 1;
+}
+.tricc-cql-pane__rail {
+  flex: 0 0 28px; /* PANEL_RAIL in SidePanel.tsx */
+  padding: 6px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tricc-text-muted);
+}
+.tricc-cql-pane__rail span {
+  writing-mode: vertical-rl;
+}
+.tricc-cql-pane__empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+}
+
+/* The CQL side: a transparent textarea over its highlighted copy. */
+.tricc-cql-src {
+  min-width: 0;
+}
+.tricc-cql-src--fill,
+.tricc-cql-src--fill .tricc-cql-src__box {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.tricc-cql-src__box {
+  position: relative;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 4px;
+  background: var(--tricc-surface);
+}
+.tricc-cql-src__box:focus-within {
+  outline: 2px solid var(--tricc-primary);
+  outline-offset: -1px;
+}
+.tricc-cql-src__layer,
+.tricc-cql-src__input {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: 2;
+}
+.tricc-cql-src--fill .tricc-cql-src__layer,
+.tricc-cql-src--fill .tricc-cql-src__input {
+  font-size: 13px;
+}
+.tricc-cql-src__layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--tricc-text);
+}
+.tricc-cql-src__input.tricc-cql-src__input {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 2.6em;
+  overflow: hidden;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--tricc-text);
+  outline: none;
+  border-radius: 4px;
+}
+.tricc-cql-src--fill .tricc-cql-src__input.tricc-cql-src__input {
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.tricc-cql-src__input::selection {
+  background: color-mix(in srgb, var(--tricc-primary) 30%, transparent);
+  color: transparent;
+}
+.tricc-cql-src[data-readonly] .tricc-cql-src__box {
+  background: var(--tricc-subtle);
+}
+.tricc-cql-src__tok--name {
+  color: var(--tricc-syntax-name-text);
+  background: var(--tricc-syntax-name-bg);
+  border-radius: 3px;
+}
+.tricc-cql-src__tok--param {
+  color: var(--tricc-syntax-name-text);
+  font-style: italic;
+}
+.tricc-cql-src__tok--keyword {
+  color: var(--tricc-syntax-keyword);
+}
+.tricc-cql-src__tok--function {
+  color: var(--tricc-syntax-function);
+}
+.tricc-cql-src__tok--number {
+  color: var(--tricc-syntax-number);
+}
+.tricc-cql-src__tok--operator {
+  color: var(--tricc-syntax-operator);
+}
+.tricc-cql-src__tok--error {
+  text-decoration: underline wavy var(--tricc-error);
+  text-decoration-skip-ink: none;
+}
+.tricc-cql-src__complete {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  min-width: 16rem;
+  max-width: min(28rem, 100%);
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 6px;
+  background: var(--tricc-surface);
+  box-shadow: var(--tricc-shadow-md);
+}
+.tricc-cql-src__complete button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: transparent;
+  color: var(--tricc-text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tricc-cql-src__complete button[aria-selected='true'] {
+  background: var(--tricc-primary-soft);
+}
+.tricc-cql-src__complete button[aria-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tricc-cql-src__complete span,
+.tricc-cql-src__complete em {
+  color: var(--tricc-text-muted);
+}
+
+.tricc-cql-insert {
+  position: relative;
+}
+.tricc-cql-insert__menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(26rem, 80vw);
+  max-height: 20rem;
+  display: flex;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 8px;
+  background: var(--tricc-surface);
+  box-shadow: var(--tricc-shadow-lg);
+}
+.tricc-cql-insert__menu [data-slot='command-item'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 12px;
+}
+.tricc-cql-insert__code {
+  color: var(--tricc-text-muted);
+  font-size: 11px;
+}
+.tricc-cql-insert__help {
+  flex-basis: 100%;
+  color: var(--tricc-text-muted);
+  font-size: 11px;
+}
+
+.tricc-cql-dialog.tricc-cql-dialog {
+  width: 92vw;
+  max-width: 92vw;
+  height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+.tricc-cql-dialog__title {
+  font-size: 16px;
+}
+.tricc-cql-src__scopes {
+  display: flex;
+  gap: 4px;
+  padding: 2px 2px 4px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--tricc-border);
+}
+.tricc-cql-src__complete .tricc-cql-src__scopes button {
+  width: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.tricc-cql-src__complete .tricc-cql-src__scopes button[aria-pressed='true'] {
+  background: var(--tricc-primary-soft);
+  color: var(--tricc-primary-text);
+  font-weight: 600;
+}
+.tricc-cql-src__none {
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+}
+.tricc-cql-editor__icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 6px;
+  background: var(--tricc-surface);
+  color: var(--tricc-text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tricc-cql-editor__icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

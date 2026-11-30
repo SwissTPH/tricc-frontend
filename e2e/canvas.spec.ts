@@ -345,6 +345,8 @@ test('a select shows each answer, and a link from an answer follows it', async (
   const label = page.getByTestId('edge-label-e-n-select_one-n-note')
   await expect(label).toHaveText('Fever and a rash tod…')
   await expect(label).toHaveAttribute('title', 'Fever and a rash today')
+  await expect(page.getByTestId('field-branch-condition-display')).toHaveText("Answer('rash')")
+  await page.getByTestId('field-branch-condition-edit').click()
   await expect(page.getByTestId('field-branch-condition')).toHaveValue("Answer('rash')")
   await expect(page.getByTestId('edge-answer')).toHaveText('Follows Fever and a rash today.')
   await page.getByTestId('tab-connection').click()
@@ -531,6 +533,8 @@ test('branch semantics are chosen, never typed', async ({ page }) => {
   await expect(page.getByTestId('edge-label-e-start-n-select_yesno')).toHaveText('Yes')
 
   await page.getByTestId('field-branch-kind').selectOption('condition')
+  await expect(page.getByTestId('field-branch-condition-display')).toHaveText('true')
+  await page.getByTestId('field-branch-condition-edit').click()
   await expect(page.getByTestId('field-branch-condition')).toBeVisible()
 })
 

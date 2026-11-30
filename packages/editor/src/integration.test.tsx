@@ -327,7 +327,7 @@ describe('validation surfaces in the UI', () => {
     expect(screen.queryByTestId('issue-expression.open-handoff')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('tab-details'))
     expect(screen.getByTestId('field-relevance-expression-display')).toHaveTextContent(
-      'AgeInMonths',
+      'age in months < 12',
     )
     expect(screen.queryByText(/not rewritten into CQL/)).not.toBeInTheDocument()
   })
