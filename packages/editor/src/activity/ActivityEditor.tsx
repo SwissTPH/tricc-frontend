@@ -1967,7 +1967,18 @@ function ActivitySummary({
         {activity.applicability?.expression && (
           <>
             <dt>Applies when</dt>
-            <dd>{activity.applicability.expression}</dd>
+            <dd>
+              <CqlExpressionField
+                id="activity-summary-applicability"
+                testId="activity-summary-applicability"
+                label="Applies when"
+                hideLabel
+                value={activity.applicability.expression}
+                readOnly
+                activityId={activityId}
+                onChange={() => {}}
+              />
+            </dd>
           </>
         )}
       </dl>
