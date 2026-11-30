@@ -6,7 +6,7 @@ export type BranchChoiceValue = 'yes' | 'no' | 'continue'
 /**
  * Connect-time branch for a yes/no question or a decision diamond.
  *
- * The edge does not exist until a choice is made. Follow is the word on the button;
+ * The edge does not exist until a choice is made. Continue is the word on the button;
  * the stored value is `continue`, because `follow` is a deprecated spelling.
  */
 export function BranchChoiceDialog({
@@ -83,7 +83,7 @@ export function BranchChoiceDialog({
             data-testid="branch-choice-follow"
             onClick={() => onChoose('continue')}
           >
-            Follow
+            Continue
           </button>
         </div>
         <Button

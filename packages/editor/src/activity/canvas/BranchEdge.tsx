@@ -20,7 +20,7 @@ export type TriccFlowEdge = Edge<
 /**
  * Edge branch semantics, shown as a chosen label rather than free text.
  *
- * `follow` / `suivre` are read but never written. The canvas says Follow; the stored
+ * `follow` / `suivre` are read but never written. The canvas says Continue; the stored
  * value is `continue`, and save rewrites the deprecated spellings.
  */
 export function branchKindOf(value: string | undefined): BranchKind {
@@ -43,7 +43,7 @@ export function branchLabel(value: string | undefined): string {
     case 'no':
       return 'No'
     case 'continue':
-      return 'Follow'
+      return 'Continue'
     case 'score':
       return `Score ${value}`
     case 'condition':

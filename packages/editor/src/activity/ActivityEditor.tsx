@@ -1562,7 +1562,7 @@ const BRANCH_CHOICES: { kind: BranchKind; label: string; value: string | undefin
   { kind: 'unconditional', label: 'Unconditional', value: undefined },
   { kind: 'yes', label: 'Yes', value: 'yes' },
   { kind: 'no', label: 'No', value: 'no' },
-  { kind: 'continue', label: 'Follow', value: 'continue' },
+  { kind: 'continue', label: 'Continue', value: 'continue' },
 ]
 
 /**
