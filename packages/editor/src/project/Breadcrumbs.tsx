@@ -3,6 +3,14 @@ import { resolve } from '@tricc/core'
 import { useProjectSnapshot } from '../runtime/context.js'
 import { HomeIcon } from '../components/Dialog.js'
 
+/** A crumb after the project for a view open in place of an activity. */
+export interface ExtraCrumb {
+  label: string
+  /** Makes the crumb a link. The last crumb is the current page and is never one. */
+  onClick?: () => void
+  testId?: string
+}
+
 /**
  * Where the author is: home, the project, then the activities they reached by following
  * gotos. The host owns the trail; activities no longer in the project are left out.
@@ -16,8 +24,11 @@ export function Breadcrumbs({
 }: {
   /** Activity ids, outermost first. The last one is open. */
   trail: string[]
-  /** A view open in place of an activity, such as the data dictionary. */
-  extra?: string
+  /**
+   * A view open in place of an activity, such as the data dictionary, or a path in it (the
+   * decision tables, then the open table). The last one is the current page.
+   */
+  extra?: string | ExtraCrumb[]
   /** Shows a home crumb first. Hosts whose top bar already links home leave it out. */
   onHome?: () => void
   onProject: () => void
@@ -29,7 +40,8 @@ export function Breadcrumbs({
   const crumbs = trail
     .map((id, index) => ({ id, index, activity: project.activities[id] }))
     .filter((c) => c.activity !== undefined)
-  const atProject = crumbs.length === 0 && !extra
+  const extras: ExtraCrumb[] = typeof extra === 'string' ? [{ label: extra }] : (extra ?? [])
+  const atProject = crumbs.length === 0 && extras.length === 0
   return (
     <nav aria-label="Breadcrumb" className="tricc-crumbs" data-testid="breadcrumbs">
       <ol>
@@ -63,7 +75,7 @@ export function Breadcrumbs({
               <button
                 type="button"
                 data-testid={`crumb-${c.id}`}
-                aria-current={!extra && i === crumbs.length - 1 ? 'page' : undefined}
+                aria-current={extras.length === 0 && i === crumbs.length - 1 ? 'page' : undefined}
                 onClick={() => onCrumb(c.index)}
               >
                 {resolve(c.activity!.title, lang, lang) ?? c.id}
@@ -71,13 +83,19 @@ export function Breadcrumbs({
             </li>
           </Fragment>
         ))}
-        {extra && (
-          <li>
-            <span aria-current="page" data-testid="crumb-extra">
-              {extra}
-            </span>
+        {extras.map((c, i) => (
+          <li key={`extra-${i}`}>
+            {i === extras.length - 1 ? (
+              <span aria-current="page" data-testid="crumb-extra">
+                {c.label}
+              </span>
+            ) : (
+              <button type="button" data-testid={c.testId} onClick={c.onClick}>
+                {c.label}
+              </button>
+            )}
           </li>
-        )}
+        ))}
       </ol>
     </nav>
   )

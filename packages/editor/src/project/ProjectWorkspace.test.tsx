@@ -145,6 +145,56 @@ describe('ProjectWorkspace', () => {
     expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('goes back from an open table to the list by the breadcrumbs and the Tables tab', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    project.decisionTables = {
+      dose: {
+        id: 'dose',
+        hitPolicy: 'first',
+        inputs: [{ name: 'weight', type: 'decimal' }],
+        outputs: [{ name: 'dose', type: 'decimal' }],
+        rules: [['>= 20', '2.5']],
+      },
+    }
+    const runtime = createTriccRuntime(
+      memoryAdapters({
+        persistence: new MemoryPersistence(),
+        catalog: new MemoryCatalog(),
+        identity: new MemoryIdentity(),
+      }),
+    )
+    const open = await runtime.create('Test guideline', project)
+    render(
+      <TriccRuntimeProvider runtime={runtime}>
+        <ProjectWorkspace
+          project={open}
+          frame={({ crumbs, body }) => (
+            <div>
+              <header>{crumbs}</header>
+              <main>{body}</main>
+            </div>
+          )}
+        />
+      </TriccRuntimeProvider>,
+    )
+
+    await user.click(screen.getByTestId('tab-tables'))
+    await user.click(screen.getByTestId('table-row-dose'))
+    expect(screen.getByTestId('table-editor')).toBeInTheDocument()
+    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('dose')
+
+    await user.click(screen.getByTestId('crumb-tables'))
+    expect(screen.queryByTestId('table-editor')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tables-list')).toBeInTheDocument()
+    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Decision tables')
+
+    await user.click(screen.getByTestId('table-row-dose'))
+    await user.click(screen.getByTestId('tab-tables'))
+    expect(screen.queryByTestId('table-editor')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tables-list')).toBeInTheDocument()
+  })
+
   it('opens the building blocks and names them in the breadcrumbs', async () => {
     const user = userEvent.setup()
     const { runtime, open } = await openProject()
