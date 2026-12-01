@@ -373,3 +373,34 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     expect(screen.getByTestId('table-input-0-retrieval-#age_years')).toBeInTheDocument()
   })
 })
+
+describe('retrievals in the logic library (phase 4)', () => {
+  it('creates a retrieval on the Logic tab, stored in the logic library with its label', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    delete project.codeSystems[RET]
+    const h = await harness(project)
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-logic'))
+    await user.click(screen.getByTestId('retrieval-add'))
+    expect(screen.getByTestId('retrieval-dialog')).toHaveTextContent('New retrieval')
+    const code = screen.getByTestId('retrieval-code')
+    await user.clear(code)
+    await user.type(code, 'Age')
+    expect(screen.getByTestId('retrieval-dialog-error')).toHaveTextContent('retrieval code')
+    await user.clear(code)
+    await user.type(code, '#age_months')
+    await user.type(screen.getByTestId('retrieval-label'), 'Age in months')
+    await user.click(screen.getByTestId('retrieval-function'))
+    await user.click(await screen.findByTestId('retrieval-function-option-AgeInMonths'))
+    await user.click(screen.getByTestId('retrieval-save'))
+
+    const saved = snapshot(h)
+    expect(saved.libraries[LOGIC_LIBRARY]).toContain(
+      '/*\n * @retrieval.context: patient\n * @retrieval.function: AgeInMonths\n */\ndefine "#age_months":\n  AgeInMonths',
+    )
+    expect(calculateCodeSystem(saved)?.concepts['#age_months']?.display).toBe('Age in months')
+    expect(screen.getByTestId('retrieval-row-#age_months')).toHaveTextContent('Age in months')
+    expect(screen.getByTestId('nav-retrieval-#age_months')).toBeInTheDocument()
+  })
+})

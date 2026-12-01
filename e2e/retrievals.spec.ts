@@ -31,7 +31,7 @@ async function placeNode(page: Page, type: string): Promise<void> {
   await button.click()
 }
 
-test('a prefilled value moves to the retrieval dictionary, and a retrieval is made there', async ({
+test('a prefilled value moves to the logic library, and a retrieval is made there', async ({
   page,
 }) => {
   await page.getByTestId('new-project').click()
@@ -61,12 +61,18 @@ test('a prefilled value moves to the retrieval dictionary, and a retrieval is ma
   await expect(page.getByTestId('retrieval-row-#prev_weight')).toContainText('P30D')
 
   await page.getByTestId('retrieval-add').click()
-  await expect(page.getByTestId('concept-dialog')).toContainText('New retrieval')
-  await page.getByTestId('concept-code').fill('#age_months')
-  await page.getByTestId('concept-display').fill('Age in months')
+  await expect(page.getByTestId('retrieval-dialog')).toContainText('New retrieval')
+  await page.getByTestId('retrieval-code').fill('#age_months')
+  await page.getByTestId('retrieval-label').fill('Age in months')
   await page.getByTestId('retrieval-function').click()
   await page.getByTestId('retrieval-function-option-AgeInMonths').click()
-  await page.getByTestId('concept-dialog-save').click()
-  await expect(page.getByTestId('concept-dialog')).toHaveCount(0)
+  await page.getByTestId('retrieval-save').click()
+  await expect(page.getByTestId('retrieval-dialog')).toHaveCount(0)
   await expect(page.getByTestId('retrieval-row-#age_months')).toContainText('Age in months')
+  // Both are in the logic library, which opens as text.
+  await page.getByTestId('nav-library-logic').click()
+  await expect(page.getByTestId('library-text-display')).toContainText(
+    '@retrieval.function: AgeInMonths',
+  )
+  await expect(page.getByTestId('library-text-display')).toContainText('Age in months')
 })

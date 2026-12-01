@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import {
   createProject,
   createTriccRuntime,
+  projectRetrievals,
   retrieveCodeSystem,
   type OpenProject,
   type Project,
@@ -18,6 +19,7 @@ import {
 import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js'
 import { ActivityEditor } from '../activity/ActivityEditor.js'
 import { DictionaryView } from './DictionaryView.js'
+import { RetrievalDialog } from '../logic/RetrievalDialog.js'
 
 /**
  * The retrieval dictionary and prefilled values in the editor
@@ -120,7 +122,7 @@ describe('prefilled value inspector', () => {
     expect(screen.queryByTestId('field-period')).not.toBeInTheDocument()
   })
 
-  it('moves the prefilled value to the retrieval dictionary', async () => {
+  it('moves the prefilled value to the logic library', async () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWith(h, <ActivityEditor activityId="triage" />)
@@ -130,10 +132,12 @@ describe('prefilled value inspector', () => {
     const project = h.open.document.snapshot()
     expect(project.activities['triage']!.nodes['prev']).toBeUndefined()
     expect(node(h, 'calc')?.calculate?.expression).toBe('"weight" - "#prev_weight"')
-    expect(retrieveCodeSystem(project)?.concepts['#prev_weight']).toMatchObject({
-      display: 'Previous weight',
-      retrieval: { context: 'history' },
-    })
+    // Retrievals are stored in the logic library (feature/20261201-calculate-functions.md §4).
+    expect(retrieveCodeSystem(project)).toBeUndefined()
+    expect(project.libraries['logic']).toContain('define "#prev_weight":')
+    expect(projectRetrievals(project)).toMatchObject([
+      { code: '#prev_weight', label: 'Previous weight', retrieval: { context: 'history' } },
+    ])
     expect(screen.queryByTestId('node-prev')).not.toBeInTheDocument()
   })
 
@@ -184,34 +188,29 @@ describe('retrieval dictionary', () => {
     )
   })
 
-  it('edits a custom retrieval with an expression per language', async () => {
+  it('edits a custom retrieval of the logic library with an expression per language', async () => {
     const user = userEvent.setup()
     const h = await harness()
     h.open.document.transact((tx) => tx.moveToRetrieval('triage', 'prev'))
-    const url = retrieveCodeSystem(h.open.document.snapshot())!.url
-    renderWith(
-      h,
-      <DictionaryView
-        system={url}
-        open={{ system: url, code: '#prev_weight' }}
-        onOpen={() => {}}
-      />,
-    )
+    renderWith(h, <RetrievalDialog code="#prev_weight" onClose={() => {}} />)
 
-    expect(screen.getByTestId('retrieval-uses')).toHaveTextContent('Triage — gain (calculate)')
-    expect(screen.getByTestId('concept-delete')).toBeDisabled()
+    expect(screen.getByTestId('retrieval-used')).toHaveTextContent('Used in 1 expression')
+    expect(screen.getByTestId('retrieval-delete')).toBeDisabled()
+    expect(screen.getByTestId('retrieval-label')).toHaveValue('Previous weight')
     await user.click(screen.getByTestId('retrieval-context'))
     await user.click(await screen.findByTestId('retrieval-context-option-custom'))
     expect(screen.getByTestId('retrieval-placeholders')).toHaveTextContent('{{period}}')
     fireEvent.change(screen.getByTestId('retrieval-expression-cql'), {
       target: { value: 'Last({{code}}, {{period}})' },
     })
-    await user.click(screen.getByTestId('concept-dialog-save'))
-    expect(
-      retrieveCodeSystem(h.open.document.snapshot())!.concepts['#prev_weight']!.retrieval,
-    ).toEqual({
+    await user.click(screen.getByTestId('retrieval-save'))
+    const project = h.open.document.snapshot()
+    expect(projectRetrievals(project).find((r) => r.code === '#prev_weight')?.retrieval).toEqual({
       context: 'custom',
       expressions: [{ language: 'text/cql', expression: 'Last({{code}}, {{period}})' }],
     })
+    expect(project.libraries['logic']).toContain(
+      ' * @retrieval.context: custom\n * @retrieval.cql: Last({{code}}, {{period}})\n */\ndefine "#prev_weight":\n  null',
+    )
   })
 })

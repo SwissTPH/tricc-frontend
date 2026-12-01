@@ -48,6 +48,7 @@ import {
   type FunctionSave,
   type LibraryEntry,
 } from '../terminology/logic-library.js'
+import type { RetrievalSave } from '../terminology/retrieval-library.js'
 import {
   expressionToY,
   localizedToY,
@@ -455,6 +456,7 @@ export class Mutations {
       this.setMeta('retrieveCodeSystem', move.createCodeSystem.url)
     }
     if (move.concept) this.upsertConcept(move.system, move.concept)
+    if (move.save) this.saveRetrieval(move.save)
     for (const { activityId: a, node } of move.nodes) this.updateNodeOnly(a, node)
     for (const { activityId: a, edge } of move.edges) this.updateEdge(a, edge)
     for (const { activityId: a, expression } of move.applicability)
@@ -693,6 +695,33 @@ export class Mutations {
     if (plan.createCodeSystem) this.addCodeSystem(plan.createCodeSystem)
     if (plan.previousConcept) this.removeConcept(plan.system, plan.previousConcept)
     this.upsertConcept(plan.system, plan.concept)
+  }
+
+  /**
+   * Save a retrieval into the logic library (`planRetrievalSave`): its `define "#code"`, then
+   * its label concept in the calculate dictionary.
+   */
+  saveRetrieval(plan: RetrievalSave): void {
+    if (plan.previous) {
+      this.removeLibraryEntry(plan.library, plan.previous, 'define')
+      if (this.hasConcept(plan.system, plan.previous))
+        this.removeConcept(plan.system, plan.previous)
+    }
+    this.setLibraryEntry(plan.library, plan.code, plan.text, 'define')
+    if (plan.createCodeSystem) this.addCodeSystem(plan.createCodeSystem)
+    if (plan.concept) this.upsertConcept(plan.system, plan.concept)
+    else if (this.hasConcept(plan.system, plan.code)) this.removeConcept(plan.system, plan.code)
+  }
+
+  /** Remove a library retrieval and its label concept. */
+  removeRetrieval(library: string, code: string, labelSystem?: string): void {
+    this.removeLibraryEntry(library, code, 'define')
+    if (labelSystem && this.hasConcept(labelSystem, code)) this.removeConcept(labelSystem, code)
+  }
+
+  private hasConcept(systemUrl: string, code: string): boolean {
+    const cs = this.doc.getMap<Y.Map<unknown>>('codeSystems').get(systemUrl)
+    return !!(cs?.get('concepts') as Y.Map<unknown> | undefined)?.has(code)
   }
 
   /** Remove one entry of a library; nothing when it is not there. */

@@ -509,8 +509,9 @@ function validateTerminology(project: Project): Issue[] {
         }
         seen.add(key)
       }
-      // A retrieval's value type comes from its function or the concept it reads.
-      if (!c.dataType && !c.retrieval) {
+      // A retrieval's value type comes from its function or the concept it reads; a `#code`
+      // concept is the label of a logic-library retrieval.
+      if (!c.dataType && !c.retrieval && !code.startsWith('#')) {
         issues.push(
           issue(
             'concept.no-datatype',

@@ -4,6 +4,7 @@ import {
   isCalculated,
   lookupConcept,
   nodeConceptKey,
+  projectRetrievals,
   resolve,
   retrieveCodeSystem,
   type Project,
@@ -69,9 +70,10 @@ export function expressionNames(
       map.set(concept.code, {
         code: concept.code,
         label,
-        source: concept.retrieval ? 'retrieval' : 'concept',
+        source: concept.retrieval || concept.code.startsWith('#') ? 'retrieval' : 'concept',
         kind:
-          concept.retrieval || system === ret
+          // A library retrieval's label is a calculate concept with its `#code`.
+          concept.retrieval || system === ret || concept.code.startsWith('#')
             ? 'prefilled'
             : system === calc
               ? 'calculated'
@@ -83,6 +85,17 @@ export function expressionNames(
         nodeId: existing?.nodeId,
       })
     }
+  }
+
+  // Retrievals of the logic library without a label concept are still names.
+  for (const r of projectRetrievals(project)) {
+    if (map.has(r.code)) continue
+    map.set(r.code, {
+      code: r.code,
+      label: r.label ?? r.code,
+      source: 'retrieval',
+      kind: 'prefilled',
+    })
   }
 
   return map

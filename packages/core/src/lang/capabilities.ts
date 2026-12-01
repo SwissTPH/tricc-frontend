@@ -11,7 +11,7 @@ import {
   statementWrites,
   type ResolvedStatement,
 } from '../capabilities/statement.js'
-import { retrieveCodeSystem } from '../terminology/dictionaries.js'
+import { projectRetrievals } from '../terminology/retrieval-library.js'
 import { FUNCTIONS, cqlUses, isExpressionArg, type CqlUse } from './cql.js'
 import { nodeExpressions } from './validate.js'
 import lock from './lang.lock.json' with { type: 'json' }
@@ -81,7 +81,7 @@ export function checkCapabilities(project: Project): Issue[] {
         ),
       )
   const all = uses(project)
-  const retrievals = retrieveCodeSystem(project)
+  const retrievals = new Map(projectRetrievals(project).map((r) => [r.code, r.retrieval]))
   for (const statement of active) {
     const label = statementLabel(statement)
     const seen = new Set<string>()
@@ -124,7 +124,7 @@ export function checkCapabilities(project: Project): Issue[] {
           )
       }
       for (const code of use.retrievals) {
-        const ctx = retrievals?.concepts[code]?.retrieval?.context
+        const ctx = retrievals.get(code)?.context
         if (!ctx || statement.retrieval_contexts.has(ctx)) continue
         report(
           `${node.id}:${code}`,

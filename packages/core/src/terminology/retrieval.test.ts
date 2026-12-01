@@ -14,6 +14,7 @@ import {
   retrievalsForIntervention,
 } from './retrieval.js'
 import { planMoveToRetrieval } from './retrieval-migration.js'
+import { projectRetrievals } from './retrieval-library.js'
 import { defaultCodeSystem, populateSourceKey } from './usage.js'
 
 const DEFAULT = 'http://tricc.org/CodeSystem/tricc'
@@ -110,10 +111,27 @@ describe('retrieval dictionary', () => {
 
     const files = writeProject(project)
     expect(String(files['tricc.yaml'])).toContain(`retrieve_code_system: ${RETRIEVE}`)
-    const back = readProject(files).project
-    expect(back.retrieveCodeSystem).toBe(RETRIEVE)
-    expect(back.codeSystems[RETRIEVE]!.concepts).toEqual(project.codeSystems[RETRIEVE]!.concepts)
-    expect(writeProject(back)).toEqual(files)
+    // Read again, the dictionary moves into the logic library, once
+    // (feature/20261201-calculate-functions.md §4); the retrievals read back the same.
+    const read = readProject(files)
+    expect(read.migratedFrom).toBe('retrievals-library')
+    const back = read.project
+    expect(back.retrieveCodeSystem).toBeUndefined()
+    expect(back.codeSystems[RETRIEVE]).toBeUndefined()
+    const before = project.codeSystems[RETRIEVE]!
+    expect(
+      Object.fromEntries(projectRetrievals(back).map((r) => [r.code, [r.label, r.retrieval]])),
+    ).toEqual(
+      Object.fromEntries(
+        before.conceptOrder.map((c) => [
+          c,
+          [before.concepts[c]!.display, before.concepts[c]!.retrieval],
+        ]),
+      ),
+    )
+    const again = writeProject(back)
+    expect(readProject(again).migratedFrom).toBeUndefined()
+    expect(writeProject(readProject(again).project)).toEqual(again)
   })
 
   it('survives the shared document', () => {
@@ -272,11 +290,24 @@ describe('move to the retrieval dictionary', () => {
     })
     const project = doc.snapshot()
     expect(code).toBe('#prev_weight')
-    expect(project.retrieveCodeSystem).toBe(RETRIEVE)
-    expect(project.codeSystems[RETRIEVE]!.concepts['#prev_weight']).toMatchObject({
-      display: 'Previous weight',
-      retrieval: { context: 'history', reads: { system: DEFAULT, code: 'weight' }, period: 'P30D' },
-    })
+    // No retrieval dictionary: the retrieval goes to the logic library, its label to the
+    // calculate dictionary (feature/20261201-calculate-functions.md §4).
+    expect(project.retrieveCodeSystem).toBeUndefined()
+    expect(project.libraries['logic']).toContain(
+      '/*\n * @retrieval.context: history\n * @retrieval.reads: weight\n * @retrieval.period: P30D\n */\ndefine "#prev_weight":',
+    )
+    expect(projectRetrievals(project)).toMatchObject([
+      {
+        code: '#prev_weight',
+        label: 'Previous weight',
+        source: 'library',
+        retrieval: {
+          context: 'history',
+          reads: { system: DEFAULT, code: 'weight' },
+          period: 'P30D',
+        },
+      },
+    ])
     const activity = project.activities['triage-danger-signs']!
     expect(activity.nodes['n-prev']).toBeUndefined()
     expect(activity.nodes['n-score']!.calculate?.expression).toBe('"convulsions" + "#prev_weight"')
@@ -298,6 +329,7 @@ describe('move to the retrieval dictionary', () => {
       code: '#prev_weight',
     })
     expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev').concept).toBeUndefined()
+    expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev').save).toBeUndefined()
     activity.nodes['n-prev'] = populate({ source: 'weight', period: 'P7D' })
     expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev').code).toBe('#prev_weight_2')
   })

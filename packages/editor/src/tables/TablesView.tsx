@@ -3,8 +3,7 @@ import {
   HIT_POLICIES,
   TABLE_COLUMN_TYPES,
   evaluateTable,
-  projectRetrievalCodes,
-  retrieveCodeSystem,
+  projectRetrievals,
   unitName,
   tableProblems,
   tableUsage,
@@ -1012,10 +1011,11 @@ function ColumnRetrievals({
   onChange: (next: TableColumn) => void
 }) {
   const listed = column.retrievals ?? []
-  const cs = retrieveCodeSystem(project)
-  const options = [...projectRetrievalCodes(project)]
-    .filter((code) => !listed.includes(code))
-    .map((code) => ({ id: code, label: cs?.concepts[code]?.display ?? code, hint: code }))
+  const all = projectRetrievals(project)
+  const labelOf = (code: string) => all.find((r) => r.code === code)?.label
+  const options = all
+    .filter((r) => !listed.includes(r.code))
+    .map((r) => ({ id: r.code, label: r.label ?? r.code, hint: r.code }))
   const set = (retrievals: string[]) => {
     const { retrievals: _r, ...rest } = column
     onChange(retrievals.length ? { ...rest, retrievals } : rest)
@@ -1029,9 +1029,7 @@ function ColumnRetrievals({
           className="tricc-table-grid__concept"
           data-testid={`${testId}-retrieval-${code}`}
         >
-          <code title={cs?.concepts[code]?.display ?? 'Not a retrieval of the project'}>
-            {code}
-          </code>
+          <code title={labelOf(code) ?? 'Not a retrieval of the project'}>{code}</code>
           {!disabled && (
             <button
               type="button"

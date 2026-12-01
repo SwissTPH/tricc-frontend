@@ -9,7 +9,7 @@ import {
   planFunctionSave,
   projectFunctions,
   projectLibraries,
-  projectRetrievalCodes,
+  projectRetrievals,
   replaceEntry,
   retrieveCodeSystem,
   validateFunctions,
@@ -530,7 +530,8 @@ function fallbackOptions(project: Project): TypeaheadOption[] {
   for (const cs of Object.values(project.codeSystems)) {
     if (cs === skip) continue
     for (const code of cs.conceptOrder) {
-      if (seen.has(code)) continue
+      // `#code`: a retrieval's label, not a value to fall back to.
+      if (seen.has(code) || code.startsWith('#')) continue
       seen.add(code)
       out.push({ id: code, label: cs.concepts[code]?.display ?? code, hint: code })
     }
@@ -546,11 +547,10 @@ function fallbackOptions(project: Project): TypeaheadOption[] {
 }
 
 function retrievalChoices(project: Project): TypeaheadOption[] {
-  const cs = retrieveCodeSystem(project)
-  return [...projectRetrievalCodes(project)].map((code) => ({
-    id: code,
-    label: cs?.concepts[code]?.display ?? code,
-    hint: code,
+  return projectRetrievals(project).map((r) => ({
+    id: r.code,
+    label: r.label ?? r.code,
+    hint: r.code,
   }))
 }
 

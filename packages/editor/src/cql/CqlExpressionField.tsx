@@ -5,7 +5,7 @@ import {
   expressionTableIssues,
   isBlock,
   paramLabel,
-  retrieveCodeSystem,
+  projectRetrievals,
 } from '@tricc/core'
 import { useProjectSnapshot } from '../runtime/context.js'
 import { expressionNames } from './names.js'
@@ -81,11 +81,7 @@ export function CqlExpressionField({
     [project, effective],
   )
   const retrievals = useMemo(() => {
-    const cs = retrieveCodeSystem(project)
-    return (cs?.conceptOrder ?? []).map((code) => ({
-      code,
-      label: cs!.concepts[code]?.display ?? code,
-    }))
+    return projectRetrievals(project).map((r) => ({ code: r.code, label: r.label ?? r.code }))
   }, [project])
   const tables = useMemo(
     () => Object.values(project.decisionTables ?? {}).sort((a, b) => a.id.localeCompare(b.id)),

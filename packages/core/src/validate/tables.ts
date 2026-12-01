@@ -1,6 +1,6 @@
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
-import { projectRetrievalCodes } from '../terminology/logic-library.js'
+import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
 import {
   bindTableCall,
   boundArguments,

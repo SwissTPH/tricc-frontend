@@ -18,6 +18,7 @@ import { decodeActivity, decodeCodeSystem, encodeActivity, encodeCodeSystem } fr
 import { moveTextsToConcepts } from '../../terminology/texts-to-concepts.js'
 import { isBlock } from '../../model/activity-kind.js'
 import { migrateInlineInstances } from '../inline-instance.js'
+import { moveRetrievalsToLibrary } from '../../terminology/retrieval-library.js'
 import { applyParamSync } from '../../params/sync.js'
 import {
   calculateCodeSystem,
@@ -306,6 +307,9 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   const params = applyParamSync(loaded)
   // A goto's `instance: -1` becomes Show as: Inline, with a discussion on the node.
   const inlined = migrateInlineInstances(loaded)
+  // The retrieval dictionary moves into the logic library, once
+  // (feature/20261201-calculate-functions.md §4).
+  const retrievals = moveRetrievalsToLibrary(loaded)
   const result: ReadResult = { project: loaded }
   // Opening a diagram is unsaved until activity YAML is written, so the next
   // save points tricc.yaml at those files and the edit is not lost.
@@ -327,6 +331,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   // An image file whose name is not a valid id is saved under its id, once.
   else if (renamedImages) result.migratedFrom = 'image-names'
   else if (inlined > 0) result.migratedFrom = 'inline-instance'
+  else if (retrievals.length > 0) result.migratedFrom = 'retrievals-library'
   return result
 }
 

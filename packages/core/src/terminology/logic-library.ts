@@ -1,11 +1,6 @@
 import type { CodeSystem, Concept, Project } from '../model/types.js'
 import type { CallProblem } from '../lang/call-binding.js'
-import {
-  calculateCodeSystem,
-  emptyCodeSystem,
-  projectDictionaries,
-  retrieveCodeSystem,
-} from './dictionaries.js'
+import { calculateCodeSystem, emptyCodeSystem, projectDictionaries } from './dictionaries.js'
 
 /**
  * The project's CQL libraries read as entries (feature/20261201-calculate-functions.md §1).
@@ -827,15 +822,6 @@ export function callersOf(functions: readonly ProjectFunction[], code: string): 
 export function functionConcept(project: Project, code: string): Concept | undefined {
   const cs: CodeSystem | undefined = calculateCodeSystem(project)
   return cs?.concepts[code]
-}
-
-/** The retrieval codes the project defines: the retrieval dictionary and `define "#code"`. */
-export function projectRetrievalCodes(project: Project): Set<string> {
-  const codes = new Set(retrieveCodeSystem(project)?.conceptOrder ?? [])
-  for (const lib of projectLibraries(project))
-    for (const e of lib.entries)
-      if (e.kind === 'define' && e.code.startsWith('#')) codes.add(e.code)
-  return codes
 }
 
 /** What saving a function writes (feature §1): the library entry and its calculate concept. */

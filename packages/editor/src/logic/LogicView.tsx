@@ -3,14 +3,14 @@ import {
   calculateCodeSystem,
   effectiveFunction,
   functionUses,
-  projectDictionaries,
   projectFunctions,
+  projectRetrievals,
   projectLibraries,
   RETRIEVAL_CONTEXT_LABELS,
   retrievalUsage,
   retrieveCodeSystem,
-  type Concept,
   type Project,
+  type Retrieval,
 } from '@tricc/core'
 import { useCanWrite, useProjectSnapshot } from '../runtime/context.js'
 import { ConceptDialog, type ConceptTarget } from '../terminology/ConceptDialog.js'
@@ -18,6 +18,7 @@ import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { FunctionView } from './FunctionView.js'
 import { LibraryTextView } from './LibraryTextView.js'
+import { RetrievalDialog } from './RetrievalDialog.js'
 
 /** What the Logic tab has open in the main area. */
 export type LogicItem =
@@ -89,13 +90,19 @@ function LogicLists({
   const q = query.trim().toLowerCase()
   const matches = (...texts: (string | undefined)[]) =>
     !q || texts.some((t) => t?.toLowerCase().includes(q))
-  const retrieveUrl = projectDictionaries(project).find((d) => d.kind === 'retrieve')!.url
+  // An older project still has a retrieval dictionary: its entries keep the concept form.
+  const dictionary = retrieveCodeSystem(project)
+  const inDictionary =
+    open?.kind === 'retrieval' &&
+    retrievals.find((r) => r.code === open.code)?.source === 'dictionary'
   const target: ConceptTarget | undefined =
-    open?.kind === 'new-retrieval'
-      ? { draft: { system: retrieveUrl, code: '#' } }
-      : open?.kind === 'retrieval'
-        ? { key: { system: retrieveCodeSystem(project)?.url ?? retrieveUrl, code: open.code } }
+    open?.kind === 'new-retrieval' && dictionary
+      ? { draft: { system: dictionary.url, code: '#' } }
+      : open?.kind === 'retrieval' && inDictionary && dictionary
+        ? { key: { system: dictionary.url, code: open.code } }
         : undefined
+  const libraryRetrieval =
+    !target && (open?.kind === 'retrieval' || open?.kind === 'new-retrieval') ? open : undefined
 
   return (
     <section className="tricc-logic" data-testid="logic-view" aria-labelledby="logic-heading">
@@ -255,6 +262,13 @@ function LogicLists({
         </>
       )}
 
+      {libraryRetrieval && (
+        <RetrievalDialog
+          key={libraryRetrieval.kind === 'retrieval' ? libraryRetrieval.code : '+new'}
+          {...(libraryRetrieval.kind === 'retrieval' ? { code: libraryRetrieval.code } : {})}
+          onClose={() => onOpen(undefined)}
+        />
+      )}
       {target && (
         <ConceptDialog
           translations
@@ -273,25 +287,22 @@ interface RetrievalRow {
   display: string
   reads: string
   uses: number
+  source: 'library' | 'dictionary'
 }
 
-/** The retrievals of the project (the retrieval dictionary until phase 4). */
+/** The retrievals of the project: the logic library's, then a retrieval dictionary's. */
 export function retrievalRows(project: Project): RetrievalRow[] {
-  const cs = retrieveCodeSystem(project)
-  return (cs?.conceptOrder ?? [])
-    .map((code) => cs!.concepts[code])
-    .filter((c): c is Concept => !!c)
-    .map((c) => ({
-      code: c.code,
-      display: c.display ?? '',
-      reads: readsText(c),
-      uses: retrievalUsage(project, c.code).length,
-    }))
+  return projectRetrievals(project).map((r) => ({
+    code: r.code,
+    display: r.label ?? '',
+    reads: readsText(r.retrieval),
+    uses: retrievalUsage(project, r.code).length,
+    source: r.source,
+  }))
 }
 
 /** A retrieval in one line: where, what, which concept, how far back. */
-export function readsText(concept: Concept): string {
-  const r = concept.retrieval
+export function readsText(r: Retrieval | undefined): string {
   if (!r) return '—'
   const fn = effectiveFunction(r)
   const parts = [RETRIEVAL_CONTEXT_LABELS[r.context]]

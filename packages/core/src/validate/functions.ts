@@ -3,10 +3,10 @@ import {
   findFunction,
   projectFunctions,
   projectLibraries,
-  projectRetrievalCodes,
   recursionPath,
   type ProjectFunction,
 } from '../terminology/logic-library.js'
+import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
 import { projectExpressions } from '../terminology/retrieval.js'
 import {
   bindFunctionCall,

@@ -1,5 +1,6 @@
 import type { Project } from '../model/types.js'
-import { retrieveCodeSystem } from '../terminology/dictionaries.js'
+import { calculateCodeSystem, retrieveCodeSystem } from '../terminology/dictionaries.js'
+import { projectRetrievals } from '../terminology/retrieval-library.js'
 import {
   RETRIEVAL_CODE,
   contextUsesPeriod,
@@ -16,7 +17,9 @@ import { issue, type Issue } from './types.js'
 export function validateRetrievals(project: Project): Issue[] {
   const issues: Issue[] = []
   const cs = retrieveCodeSystem(project)
-  const codes = new Set(cs?.conceptOrder ?? [])
+  const all = projectRetrievals(project)
+  const codes = new Set(all.map((r) => r.code))
+  const calc = calculateCodeSystem(project)
 
   for (const site of projectExpressions(project)) {
     for (const code of retrievalRefs(site.text)) {
@@ -25,7 +28,7 @@ export function validateRetrievals(project: Project): Issue[] {
         issue(
           'retrieval.unknown',
           'error',
-          `"${code}" is not in the retrieval dictionary, so the form has no value for it. Add it to the retrieval dictionary or correct the reference.`,
+          `"${code}" is not a retrieval of the project, so the form has no value for it. Add it on the Logic tab or correct the reference.`,
           {
             ...(site.activityId ? { activityId: site.activityId } : {}),
             ...(site.nodeId ? { nodeId: site.nodeId } : {}),
@@ -42,6 +45,8 @@ export function validateRetrievals(project: Project): Issue[] {
     if (other === cs) continue
     for (const code of other.conceptOrder) {
       if (!code.startsWith('#')) continue
+      // The label of a library retrieval is a calculate concept with its code.
+      if (other === calc && all.some((r) => r.code === code && r.source === 'library')) continue
       issues.push(
         issue(
           'retrieval.code-outside',
@@ -52,14 +57,16 @@ export function validateRetrievals(project: Project): Issue[] {
       )
     }
   }
-  if (!cs) return issues
-
   const used = new Set(projectExpressions(project).flatMap((s) => retrievalRefs(s.text)))
-  for (const code of cs.conceptOrder) {
-    const concept = cs.concepts[code]
-    if (!concept) continue
-    const at = { conceptCode: code, codeSystem: cs.url }
-    const r = concept.retrieval
+  for (const pr of all) {
+    const code = pr.code
+    const at =
+      pr.source === 'library'
+        ? { library: pr.library!, conceptCode: code }
+        : { conceptCode: code, codeSystem: cs!.url }
+    for (const p of pr.problems) issues.push(issue(p.code, 'error', p.message, at))
+    const concept = pr.source === 'dictionary' ? cs!.concepts[code] : undefined
+    const r = pr.source === 'library' ? pr.retrieval : concept?.retrieval
     if (!RETRIEVAL_CODE.test(code)) {
       issues.push(
         issue(

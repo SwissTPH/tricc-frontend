@@ -12,6 +12,7 @@ import { emptyCodeSystem, projectDictionaries } from './dictionaries.js'
 import { contextUsesPeriod, retrievalCodeFor } from './retrieval.js'
 import { lookupConcept, nodeConceptKey, populateSourceKey } from './usage.js'
 import { resolve } from '../format/schema/localized.js'
+import { planRetrievalSave, projectRetrievals, type RetrievalSave } from './retrieval-library.js'
 
 /**
  * Move a prefilled value (populate node) to the retrieval dictionary
@@ -32,6 +33,11 @@ export interface RetrievalMove {
   interventions: Intervention[]
   /** Edges that bridge the removed node: each predecessor to each successor. */
   bridges: TriccEdge[]
+  /**
+   * The project keeps its retrievals in the logic library (no retrieval dictionary): the entry
+   * to write there, and its label (feature/20261201-calculate-functions.md §4).
+   */
+  save?: RetrievalSave
 }
 
 /** The retrieval a populate node stands for. */
@@ -105,15 +111,22 @@ export function planMoveToRetrieval(
   const name = node.name
 
   const dictionary = projectDictionaries(project).find((d) => d.kind === 'retrieve')!
+  // Without a retrieval dictionary, retrievals live in the logic library.
+  const inLibrary = !dictionary.codeSystem
   const cs = dictionary.codeSystem ?? emptyCodeSystem(dictionary)
   const retrieval = retrievalFromNode(project, node)
+  const existing = new Map(
+    inLibrary
+      ? projectRetrievals(project).map((r) => [r.code, r.retrieval] as const)
+      : Object.values(cs.concepts).map((c) => [c.code, c.retrieval] as const),
+  )
 
   // Reuse an entry with the same definition; otherwise the first free code.
   const base = retrievalCodeFor(name)
   let code = base
   let reuse = false
-  for (let i = 2; cs.concepts[code]; i++) {
-    if (sameRetrieval(cs.concepts[code]!.retrieval, retrieval)) {
+  for (let i = 2; existing.has(code); i++) {
+    if (sameRetrieval(existing.get(code), retrieval)) {
       reuse = true
       break
     }
@@ -129,16 +142,20 @@ export function planMoveToRetrieval(
     interventions: [],
     bridges: [],
   }
-  if (!dictionary.codeSystem) move.createCodeSystem = cs
   if (!reuse) {
     const lang = project.languages.default
     const label =
       resolve(node.label, lang, lang) ??
       lookupConcept(project, nodeConceptKey(project, node))?.display
-    const concept: Concept = { system: cs.url, code, designations: [], retrieval }
-    if (label) concept.display = label
-    move.concept = concept
+    if (inLibrary) {
+      move.save = planRetrievalSave(project, { code, ...(label ? { label } : {}), retrieval })
+    } else {
+      const concept: Concept = { system: cs.url, code, designations: [], retrieval }
+      if (label) concept.display = label
+      move.concept = concept
+    }
   }
+  if (!inLibrary && !dictionary.codeSystem) move.createCodeSystem = cs
 
   for (const a of Object.values(project.activities)) {
     // Another node with the same name in an activity is what its references mean there.
