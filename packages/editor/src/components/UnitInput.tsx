@@ -7,6 +7,9 @@ import { Input, type InputProps } from './ui/input.js'
  * code or by name, as an author types them (`month`, `months`, `millilitre`, `celsius`), and
  * fills in the UCUM code picked (`mo`).
  *
+ * The field shows the unit's name (`month`) with its code beside it; the code is what is saved.
+ * Focusing the field selects the name, so typing searches again.
+ *
  * The value is committed when an option is picked, on Enter and on leaving the field, not on
  * every key. Enter keeps a valid code typed in full (`mg/kg/d`) and otherwise picks the
  * highlighted unit. When `check` is on, a committed unit that is not UCUM shows why, with
@@ -33,7 +36,13 @@ export function UnitInput({
   const [draft, setDraft] = useState<string | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
-  const text = draft ?? value
+  /** The name shown for the saved code; the code itself when it is not UCUM. */
+  const shown = useMemo(() => {
+    const v = value.trim() ? validateUnit(value) : undefined
+    return v?.valid ? v.name : value
+  }, [value])
+  const labelled = draft === undefined && shown !== value
+  const text = draft ?? shown
   const options = useMemo<UnitSuggestion[]>(
     () => (open ? suggestUnits(draft ?? '', 12) : []),
     [open, draft],
@@ -68,7 +77,8 @@ export function UnitInput({
       }
       case 'Enter': {
         e.preventDefault()
-        const typed = text.trim()
+        if (draft === undefined && !open) return
+        const typed = (draft ?? value).trim()
         const valid = typed !== '' && validateUnit(typed).valid
         const picked = open ? options[highlight] : undefined
         // A valid code typed in full stays, unless the author moved to another option.
@@ -90,30 +100,44 @@ export function UnitInput({
 
   return (
     <span className="tricc-unit-input" ref={rootRef}>
-      <Input
-        {...rest}
-        className={className}
-        data-testid={testId}
-        role="combobox"
-        aria-expanded={open && options.length > 0}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={open && options[highlight] ? `${listId}-${highlight}` : undefined}
-        aria-invalid={invalid ? true : undefined}
-        autoComplete="off"
-        value={text}
-        onChange={(e) => {
-          setDraft(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => !locked && setOpen(true)}
-        onBlur={(e) => {
-          if (rootRef.current?.contains(e.relatedTarget as Node)) return
-          if (draft !== undefined) commit(draft.trim())
-          else setOpen(false)
-        }}
-        onKeyDown={onKeyDown}
-      />
+      <span className="tricc-unit-input__box">
+        <Input
+          {...rest}
+          className={[className, labelled ? 'tricc-unit-input__field--labelled' : '']
+            .filter(Boolean)
+            .join(' ')}
+          data-testid={testId}
+          data-value={value}
+          role="combobox"
+          aria-expanded={open && options.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && options[highlight] ? `${listId}-${highlight}` : undefined}
+          aria-invalid={invalid ? true : undefined}
+          autoComplete="off"
+          value={text}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={(e) => {
+            if (locked) return
+            e.currentTarget.select()
+            setOpen(true)
+          }}
+          onBlur={(e) => {
+            if (rootRef.current?.contains(e.relatedTarget as Node)) return
+            if (draft !== undefined) commit(draft.trim())
+            else setOpen(false)
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {labelled && (
+          <code className="tricc-unit-input__code" data-testid={`${testId}-code`} aria-hidden>
+            {value}
+          </code>
+        )}
+      </span>
       {open && !locked && options.length > 0 && (
         <ul
           id={listId}

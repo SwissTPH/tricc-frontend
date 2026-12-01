@@ -3086,6 +3086,29 @@ ol.tricc-segment-rows > li::before {
   min-width: 0;
 }
 
+/* The saved code beside the unit name shown in the field. */
+.tricc-unit-input__box {
+  position: relative;
+  display: block;
+}
+.tricc-unit-input__field--labelled {
+  padding-right: 4.5em;
+}
+.tricc-unit-input__code {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 6px;
+  max-width: 4em;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--tricc-text-muted);
+  pointer-events: none;
+}
+
 /* Name first, code after it on the same line; wide enough for "mean Gregorian month". */
 .tricc-unit-input__list {
   min-width: 220px;

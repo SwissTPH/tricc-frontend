@@ -24,7 +24,8 @@ describe('UnitInput', () => {
     render(<Field initial="Kg" />)
     expect(screen.getByTestId('u-warning')).toHaveTextContent('not a UCUM unit')
     await user.click(screen.getByTestId('u-suggestion-kg'))
-    expect(screen.getByTestId('u')).toHaveValue('kg')
+    expect(screen.getByTestId('u')).toHaveValue('kilogram')
+    expect(screen.getByTestId('u-code')).toHaveTextContent('kg')
     expect(screen.queryByTestId('u-warning')).toBeNull()
   })
 
@@ -35,7 +36,10 @@ describe('UnitInput', () => {
     expect(screen.getByTestId('u-list').firstElementChild).toHaveTextContent('month')
     expect(screen.getByTestId('saved')).toHaveTextContent('')
     await user.click(screen.getByTestId('u-option-mo'))
-    expect(screen.getByTestId('u')).toHaveValue('mo')
+    // The field shows the name picked, with its code beside it; the code is saved.
+    expect(screen.getByTestId('u')).toHaveValue('month')
+    expect(screen.getByTestId('u')).toHaveAttribute('data-value', 'mo')
+    expect(screen.getByTestId('u-code')).toHaveTextContent('mo')
     expect(screen.getByTestId('saved')).toHaveTextContent('mo')
     expect(screen.queryByTestId('u-list')).toBeNull()
   })
@@ -60,6 +64,9 @@ describe('UnitInput', () => {
     await user.type(screen.getByTestId('u'), 'month')
     await user.tab()
     expect(screen.getByTestId('saved')).toHaveTextContent('month')
+    // Not a UCUM code: shown as typed, with no code beside it.
+    expect(screen.getByTestId('u')).toHaveValue('month')
+    expect(screen.queryByTestId('u-code')).toBeNull()
     expect(screen.queryByTestId('u-warning')).toBeNull()
   })
 })
