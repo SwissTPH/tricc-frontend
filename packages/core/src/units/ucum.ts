@@ -148,26 +148,129 @@ export const COMMON_UNITS: readonly string[] = [
 ]
 
 /**
- * Units for a completion list: the common ones whose code or name starts with the text, then
- * the library's synonyms search (`milligram` → `mg`, `mg/dL`…).
+ * Words authors type for a unit, mapped to its UCUM code: the library's synonyms do not know
+ * them (`celsius`, `mmhg`, `tablet`) or rank them poorly.
+ */
+const ALIASES: Readonly<Record<string, readonly string[]>> = {
+  celsius: ['Cel'],
+  centigrade: ['Cel'],
+  fahrenheit: ['[degF]'],
+  mmhg: ['mm[Hg]'],
+  'mm hg': ['mm[Hg]'],
+  mercury: ['mm[Hg]'],
+  bpm: ['/min'],
+  beat: ['/min'],
+  breath: ['/min'],
+  'per minute': ['/min'],
+  tablet: ['{tablet}'],
+  tab: ['{tablet}'],
+  capsule: ['{capsule}'],
+  sachet: ['{sachet}'],
+  puff: ['{puff}'],
+  drop: ['[drp]'],
+  percent: ['%'],
+  iu: ['[IU]'],
+  'international unit': ['[IU]'],
+  kilo: ['kg'],
+  kilogram: ['kg'],
+  gram: ['g'],
+  milligram: ['mg'],
+  microgram: ['ug'],
+  liter: ['L'],
+  milliliter: ['mL'],
+  meter: ['m'],
+  centimeter: ['cm'],
+  millimeter: ['mm'],
+  year: ['a'],
+  yr: ['a'],
+  month: ['mo'],
+  week: ['wk'],
+  day: ['d'],
+  hour: ['h'],
+  hr: ['h'],
+  minute: ['min'],
+  second: ['s'],
+  sec: ['s'],
+}
+
+/**
+ * What an author may type for a unit name, as the library spells it: lower case, US spelling
+ * (`litre` → `liter`), and the singular (`months` → `month`).
+ */
+function variants(text: string): string[] {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/litre/g, 'liter')
+    .replace(/metre/g, 'meter')
+  const out = [t]
+  const singular = t.replace(/(?<=\w{2})s\b/g, '')
+  if (singular !== t) out.push(singular)
+  return out
+}
+
+/** Whether `name` (`month`, `Liters`) is what the author typed, ignoring case and plural. */
+function sameName(name: string, words: string[]): boolean {
+  return variants(name).some((n) => words.includes(n))
+}
+
+/**
+ * Units for a completion list, best first. Searched by code (`mo`) and by name, as an author
+ * would type it (`month`, `months`, `millilitre`, `celsius`, `tablet`); a valid code typed in
+ * full comes first, then a unit whose name is the word typed, then the common units.
  */
 export function suggestUnits(text: string, limit = 12): UnitSuggestion[] {
-  const t = text.trim().toLowerCase()
-  const out: UnitSuggestion[] = []
-  const push = (s: UnitSuggestion): void => {
-    if (out.length < limit && !out.some((x) => x.code === s.code)) out.push(s)
+  const raw = text.trim()
+  if (!raw) return COMMON_UNITS.slice(0, limit).map((code) => ({ code, name: unitName(code) }))
+  const words = variants(raw)
+  const candidates = new Map<string, string>()
+  const add = (code: string, name?: string): void => {
+    if (candidates.has(code)) return
+    if (name !== undefined) candidates.set(code, name)
+    else {
+      const v = validateUnit(code)
+      if (v.valid) candidates.set(code, v.name)
+    }
   }
-  for (const code of COMMON_UNITS) {
-    const name = unitName(code)
-    if (!t || code.toLowerCase().startsWith(t) || name.toLowerCase().startsWith(t))
-      push({ code, name })
+  add(raw)
+  add(caseFix(raw))
+  for (const code of COMMON_UNITS) add(code)
+  for (const [alias, codes] of Object.entries(ALIASES)) {
+    if (words.some((w) => w.length >= 2 && alias.startsWith(w))) codes.forEach((c) => add(c))
   }
-  if (t) {
-    const exact = validateUnit(text.trim())
-    if (exact.valid) push({ code: exact.code, name: exact.name })
-    for (const s of searchUnits(t, limit)) push(s)
+  for (const w of words) for (const s of searchUnits(w, 30)) add(s.code, s.name)
+
+  const common = new Set(COMMON_UNITS)
+  const score = (code: string, name: string): number => {
+    const lowerName = name.toLowerCase()
+    if (code === raw) return 0
+    if (sameName(name, words)) return 1
+    if (Object.entries(ALIASES).some(([a, cs]) => cs.includes(code) && words.includes(a))) return 1
+    if (code.toLowerCase() === raw.toLowerCase()) return 2
+    if (code.toLowerCase().startsWith(raw.toLowerCase())) return 3
+    if (words.some((w) => lowerName.startsWith(w))) return 3
+    if (
+      Object.entries(ALIASES).some(
+        ([a, cs]) => cs.includes(code) && words.some((w) => a.startsWith(w)),
+      )
+    )
+      return 4
+    if (words.some((w) => lowerName.includes(w))) return 5
+    return 9
   }
-  return out
+  return [...candidates]
+    .map(([code, name]) => ({ code, name, s: score(code, name) }))
+    .filter((c) => c.s < 9)
+    .sort(
+      (a, b) =>
+        a.s - b.s ||
+        Number(common.has(b.code)) - Number(common.has(a.code)) ||
+        a.code.length - b.code.length ||
+        a.code.localeCompare(b.code),
+    )
+    .slice(0, limit)
+    .map(({ code, name }) => ({ code, name }))
 }
 
 function searchUnits(text: string, limit: number): UnitSuggestion[] {

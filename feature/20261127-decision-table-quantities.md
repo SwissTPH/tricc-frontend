@@ -169,6 +169,12 @@ Example: the diazepam table with units on the columns.
     `components/UnitInput.tsx`; the CQL editor (`cql/complete.ts`, `cql/InsertMenu.tsx`,
     `cql/CqlDialog.tsx`) shows each table's result type with its unit and lists the table
     problems in the large window too.
+- **Unit search**: every unit field (table column, concept, quantity question) is one
+  `UnitInput` combobox. It searches by code or by name as authors type it: case, plural and
+  British spelling are ignored (`Months`, `millilitre`), and a few words the library does not
+  know are aliased (`celsius`, `mmhg`, `tablet`, `bpm`). It lists name and code, and fills in
+  the code picked. The value is committed on a pick, Enter or blur; Enter keeps a valid code
+  typed in full (`mg/kg/d`) and otherwise picks the highlighted unit (`month` → `mo`).
 - **Library**: editor `@lhncbc/ucum-lhc` 8.0.1, `tricc_oo` `ucumvert` 0.3.3, both pinned
   exactly, both rounding conversions to 12 significant digits (`1 a` gives exactly `12 mo`).
   They agree on every shared vector (`__vectors__/units.json`).

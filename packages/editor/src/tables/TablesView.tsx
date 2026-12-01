@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
 import {
-  COMMON_UNITS,
   HIT_POLICIES,
   TABLE_COLUMN_TYPES,
   evaluateTable,
@@ -20,6 +19,7 @@ import {
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { ConfirmDelete } from '../components/Dialog.js'
 import { Typeahead, type TypeaheadOption } from '../components/Typeahead.js'
+import { UnitInput } from '../components/UnitInput.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { TABLE_FILE_ACCEPT, downloadTable, readTableFile, type TableFormat } from './files.js'
@@ -843,23 +843,18 @@ function ColumnHeader({
       </select>
       {column.type === 'quantity' && (
         <>
-          <CommitInput
+          <UnitInput
+            size="sm"
             testId={`${testId}-unit`}
             value={column.unit ?? ''}
             disabled={disabled}
-            label={`${column.name} unit (UCUM)`}
-            placeholder="Unit (kg, mo, mL)"
-            list="tricc-table-units"
-            problem={unitProblem}
-            onCommit={(unit) => onChange({ ...column, unit: unit.trim() })}
+            aria-label={`${column.name} unit (UCUM)`}
+            placeholder="Unit: kg, month, mL…"
+            className={unitProblem ? 'tricc-table-grid__invalid' : undefined}
+            title={unitProblem?.message}
+            check={false}
+            onChange={(unit) => onChange({ ...column, unit: unit.trim() })}
           />
-          <datalist id="tricc-table-units">
-            {COMMON_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {unitName(u)}
-              </option>
-            ))}
-          </datalist>
           {unitProblem && (
             <span className="tricc-tables__error" data-testid={`${testId}-unit-problem`}>
               {unitProblem.message}
@@ -953,7 +948,6 @@ function CommitInput({
   problem,
   label,
   placeholder,
-  list,
 }: {
   value: string
   onCommit: (value: string) => void
@@ -962,7 +956,6 @@ function CommitInput({
   problem?: TableProblem | undefined
   label?: string
   placeholder?: string
-  list?: string
 }) {
   const [draft, setDraft] = useState<string | undefined>(undefined)
   const commit = () => {
@@ -975,7 +968,6 @@ function CommitInput({
       data-testid={testId}
       aria-label={label}
       placeholder={placeholder}
-      list={list}
       aria-invalid={problem ? true : undefined}
       title={problem?.message}
       className={problem ? 'tricc-table-grid__invalid' : undefined}

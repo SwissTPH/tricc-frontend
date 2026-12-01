@@ -192,8 +192,14 @@ describe('decision tables view', () => {
     })
     expect(screen.getByTestId('table-input-0-unit-problem')).toHaveTextContent('without a unit')
     const unit = screen.getByTestId('table-input-0-unit')
-    await user.type(unit, 'Kg{Enter}')
+    // Leaving the field keeps what was typed; Enter would pick the suggested kg.
+    await user.type(unit, 'Kg')
+    await user.tab()
     expect(screen.getByTestId('table-input-0-unit-problem')).toHaveTextContent('Did you mean kg')
+    // Searched by name: "months" gives mo.
+    await user.clear(unit)
+    await user.type(unit, 'months{Enter}')
+    expect(table(h)?.inputs[0]?.unit).toBe('mo')
     await user.clear(unit)
     await user.type(unit, 'kg{Enter}')
     expect(table(h)?.inputs[0]?.unit).toBe('kg')
