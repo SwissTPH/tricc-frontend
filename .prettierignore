@@ -4,3 +4,4 @@ packages/core/src/lang/**
 packages/core/src/capabilities/statement.schema.json
 # Vendored from global-almanach, kept byte-identical
 packages/core/src/decision-table/__fixtures__/drugs.cjs
+packages/core/src/terminology/__fixtures__/calculate_functions/

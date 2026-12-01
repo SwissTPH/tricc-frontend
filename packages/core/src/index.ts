@@ -102,6 +102,7 @@ export { LOCAL_ORIGIN } from './document/codec.js'
 // Validation
 export * from './validate/index.js'
 export * from './decision-table/index.js'
+export * from './lang/call-binding.js'
 export * from './units/ucum.js'
 export * from './units/quantities.js'
 

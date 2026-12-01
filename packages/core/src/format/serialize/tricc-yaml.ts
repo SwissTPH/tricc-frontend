@@ -70,7 +70,7 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   if (terms.length > 0) o['terminology'] = terms
   const libs = Object.keys(project.libraries)
     .sort()
-    .map((name) => libraryPath(name))
+    .map((name) => project.libraryPaths?.[name] ?? libraryPath(name))
   if (libs.length > 0) o['libraries'] = libs
   if (project.contexts.length > 0) o['contexts'] = project.contexts.map((c) => ({ ...c }))
   put(o, 'default_code_system', project.defaultCodeSystem)
@@ -686,6 +686,16 @@ export function triccConfigText(files: ProjectFiles): string | undefined {
 }
 
 /** The `decision_tables` entries of `tricc.yaml`: paths or globs relative to it. */
+export function triccLibraryGlobs(text: string): string[] {
+  try {
+    const raw = fromYaml(text) as Record<string, unknown> | null
+    const list = raw && typeof raw === 'object' ? raw['libraries'] : undefined
+    return Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export function triccTableGlobs(text: string): string[] {
   try {
     const raw = fromYaml(text) as Record<string, unknown> | null

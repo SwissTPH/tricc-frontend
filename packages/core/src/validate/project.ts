@@ -6,6 +6,7 @@ import { validateActivity, MACHINE_NAME } from './activity.js'
 import { validateParams } from './params.js'
 import { validateRetrievals } from './retrievals.js'
 import { validateTables } from './tables.js'
+import { validateFunctions } from './functions.js'
 import { issue, type Issue } from './types.js'
 import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
 import {
@@ -56,6 +57,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateParams(project, options.lang))
   issues.push(...validateRetrievals(project))
   issues.push(...validateTables(project))
+  issues.push(...validateFunctions(project))
   issues.push(...validateUnits(project))
   if (options.lang) {
     issues.push(...options.lang.validateExpressions(project))

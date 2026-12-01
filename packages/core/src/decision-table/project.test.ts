@@ -160,13 +160,13 @@ describe('decision table validation', () => {
     expect(rules(project(`DMN('nope', 1)`))).toEqual(['E_DMN_TABLE_UNKNOWN', 'dmn.unused'])
     expect(rules(project(`DMN(t, 1)`))).toEqual(['E_DMN_TABLE_NOT_STATIC', 'dmn.unused'])
     expect(rules(project(`DMN('diazepam.volume')`))).toEqual(['E_DMN_TABLE_UNKNOWN'])
-    expect(rules(project(`DMN('diazepam', 1, 2, 3)`))).toEqual(['E_DMN_ARITY'])
+    expect(rules(project(`DMN('diazepam', 1, 2, 3)`))).toEqual(['E_CALL_ARITY'])
   })
 
   it('needs a value or a concept for every input', () => {
     const p = project(`DMN('diazepam', 12)`)
     delete p.decisionTables!['diazepam']!.inputs[1]!.concept
-    expect(rules(p)).toEqual(['E_DMN_ARITY'])
+    expect(rules(p)).toEqual(['E_CALL_ARITY'])
   })
 
   it('checks alias inputs against the table', () => {

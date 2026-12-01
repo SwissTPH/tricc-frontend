@@ -41,6 +41,14 @@ import { coerceArg, planParamRename } from '../params/rename.js'
 import { calculateCodeSystem } from '../terminology/dictionaries.js'
 import { planMoveToRetrieval } from '../terminology/retrieval-migration.js'
 import {
+  libraryNameFor,
+  newLibraryText,
+  removeEntry,
+  replaceEntry,
+  type FunctionSave,
+  type LibraryEntry,
+} from '../terminology/logic-library.js'
+import {
   expressionToY,
   localizedToY,
   newText,
@@ -665,6 +673,39 @@ export class Mutations {
     }
   }
 
+  /**
+   * Write one entry of a library (feature/20261201-calculate-functions.md §1): only the
+   * characters that differ inside that entry's range change, so two authors editing two entries
+   * do not conflict. A library that does not exist yet is created with its `library` line.
+   *
+   * @throws Error when the library does not scan; it is never rewritten.
+   */
+  setLibraryEntry(library: string, code: string, text: string, kind?: LibraryEntry['kind']): void {
+    const libs = this.doc.getMap<Y.Text>('libraries')
+    const existing = libs.get(library)
+    const current = existing?.toString() ?? newLibraryText(libraryNameFor(library))
+    const next = replaceEntry(library, current, code, text, kind)
+    if (!existing) libs.set(library, newText(next))
+    else applyTextDiff(existing, current, next)
+  }
+
+  /** Save a function from its page (`planFunctionSave`): the entry, then its concept. */
+  saveFunction(plan: FunctionSave): void {
+    if (plan.previous) this.removeLibraryEntry(plan.library, plan.previous, 'function')
+    this.setLibraryEntry(plan.library, plan.code, plan.text, 'function')
+    if (plan.createCodeSystem) this.addCodeSystem(plan.createCodeSystem)
+    if (plan.previousConcept) this.removeConcept(plan.system, plan.previousConcept)
+    this.upsertConcept(plan.system, plan.concept)
+  }
+
+  /** Remove one entry of a library; nothing when it is not there. */
+  removeLibraryEntry(library: string, code: string, kind?: LibraryEntry['kind']): void {
+    const existing = this.doc.getMap<Y.Text>('libraries').get(library)
+    if (!existing) return
+    const current = existing.toString()
+    applyTextDiff(existing, current, removeEntry(library, current, code, kind))
+  }
+
   removeLibrary(name: string): void {
     this.doc.getMap<Y.Text>('libraries').delete(name)
   }
@@ -707,6 +748,21 @@ export class Mutations {
   setProjectOwner(owner: ProjectOwner | undefined): void {
     setPlain(this.doc.getMap<unknown>('meta'), 'owner', owner)
   }
+}
+
+/** Replace the differing middle of `current` by that of `next`: common prefix and suffix stay. */
+function applyTextDiff(text: Y.Text, current: string, next: string): void {
+  if (current === next) return
+  let start = 0
+  const max = Math.min(current.length, next.length)
+  while (start < max && current[start] === next[start]) start++
+  let end = 0
+  while (end < max - start && current[current.length - 1 - end] === next[next.length - 1 - end])
+    end++
+  const removed = current.length - start - end
+  if (removed > 0) text.delete(start, removed)
+  const inserted = next.slice(start, next.length - end)
+  if (inserted) text.insert(start, inserted)
 }
 
 function isCallType(type: unknown): boolean {

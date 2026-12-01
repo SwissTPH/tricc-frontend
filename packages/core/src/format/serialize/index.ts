@@ -31,6 +31,7 @@ import {
   peekTriccLanguages,
   readTriccYamlMeta,
   triccConfigText,
+  triccLibraryGlobs,
   triccTableGlobs,
   triccTerminologyGlobs,
   matchGlob,
@@ -111,7 +112,7 @@ export function writeProject(project: Project): ProjectFiles {
     )
   }
   for (const name of Object.keys(project.libraries).sort()) {
-    files[libraryPath(name)] = project.libraries[name] as string
+    files[project.libraryPaths?.[name] ?? libraryPath(name)] = project.libraries[name] as string
   }
   for (const id of Object.keys(project.decisionTables ?? {}).sort()) {
     const table = project.decisionTables?.[id]
@@ -262,6 +263,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   )
   readListedTerminology(loaded, files, triccTerminologyGlobs(triccRaw))
   readTables(loaded, files, triccTableGlobs(triccRaw))
+  readListedLibraries(loaded, files, triccLibraryGlobs(triccRaw))
   const meta = readTriccYamlMeta(triccRaw, files, idByPath, new Set(Object.keys(loaded.activities)))
   loaded.id = meta.id
   loaded.languages = meta.languages
@@ -451,6 +453,26 @@ function readTables(project: Project, files: ProjectFiles, globs: string[]): voi
     tables[table.id] = table
   }
   if (Object.keys(tables).length > 0) project.decisionTables = tables
+}
+
+/**
+ * Libraries `tricc.yaml` lists outside `cql/` (the engine's `libraries: [libraries/*.cql]`):
+ * read under their file name, and written back to the same path.
+ */
+function readListedLibraries(project: Project, files: ProjectFiles, globs: string[]): void {
+  const patterns = globs.map((g) => g.trim().replace(/^\.\//, '')).filter(Boolean)
+  for (const path of Object.keys(files).sort()) {
+    if (!path.endsWith('.cql') || LIBRARY_RE.test(path)) continue
+    if (!patterns.some((p) => matchGlob(p, path))) continue
+    const name = path.slice(path.lastIndexOf('/') + 1, -'.cql'.length)
+    if (project.libraries[name] !== undefined) {
+      throw new Error(
+        `Two library files are named "${name}.cql". Rename one: a library is known by its file name.`,
+      )
+    }
+    project.libraries[name] = fileText(files[path]) ?? ''
+    ;(project.libraryPaths ??= {})[name] = path
+  }
 }
 
 function globToRegExp(glob: string): RegExp {

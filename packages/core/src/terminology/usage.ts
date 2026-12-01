@@ -3,6 +3,9 @@ import { designationText } from '../text/designation.js'
 import { imageRefs } from '../text/render.js'
 import { isCalculated } from '../format/schema/node-types.js'
 import { calculateCodeSystem } from './dictionaries.js'
+import { findFunction, projectFunctions } from './logic-library.js'
+import { projectExpressions, type ExpressionSite } from './retrieval.js'
+import { findCalls, type CallSite } from '../lang/call-binding.js'
 
 /**
  * Where concepts are used.
@@ -128,4 +131,36 @@ export function imageUsage(project: Project): Map<string, ConceptKey[]> {
     }
   }
   return usage
+}
+
+// --- function calls (feature/20261201-calculate-functions.md §2) ----------------
+
+/** Where a project function is called: an expression of the project, or another function's body. */
+export interface FunctionUse {
+  /** The expression, when the call is in an activity, an edge or an intervention. */
+  site?: ExpressionSite
+  /** The function whose body holds the call. */
+  inFunction?: string
+  call: CallSite
+}
+
+/** Every call to every project function, in project expressions and in function bodies. */
+export function functionUses(project: Project): Map<string, FunctionUse[]> {
+  const functions = projectFunctions(project)
+  const names = functions.map((f) => f.code)
+  const out = new Map<string, FunctionUse[]>(names.map((n) => [n, []]))
+  const add = (call: CallSite, use: Omit<FunctionUse, 'call'>) =>
+    out.get(findFunction(functions, call.name)?.code ?? call.name)?.push({ ...use, call })
+  for (const site of projectExpressions(project))
+    for (const call of findCalls(site.text, names)) add(call, { site })
+  for (const fn of functions)
+    for (const call of findCalls(fn.body, names)) add(call, { inFunction: fn.code })
+  return out
+}
+
+/** Where one function is called. */
+export function functionUsage(project: Project, code: string): FunctionUse[] {
+  const uses = functionUses(project)
+  const key = [...uses.keys()].find((k) => k.toLowerCase() === code.toLowerCase())
+  return key ? uses.get(key)! : []
 }

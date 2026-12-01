@@ -507,6 +507,11 @@ export interface Project {
   aliases?: Record<string, FunctionAlias>
   /** Keyed by library name; value is the CQL source. */
   libraries: Record<string, string>
+  /**
+   * Where a library was read from, when not `cql/<name>.cql` (a `tricc.yaml` `libraries` entry
+   * such as `libraries/*.cql`). It is written back there.
+   */
+  libraryPaths?: Record<string, string>
   /** Keyed by activity id. */
   activities: Record<string, Activity>
   mediaPath?: string
@@ -561,6 +566,11 @@ export interface TableColumn {
    * a quantity column, absent on the others (feature/20261127-decision-table-quantities.md).
    */
   unit?: string
+  /**
+   * Inputs only: the retrievals (`#code`) a call that leaves the argument out may read, in order,
+   * after the concept and an earlier call (feature/20261201-calculate-functions.md §1).
+   */
+  retrievals?: string[]
 }
 
 /** A decision table (feature/20261120-decision-table-editor.md, tricc decision-tables). */
