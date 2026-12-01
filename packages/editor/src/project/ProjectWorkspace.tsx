@@ -166,7 +166,8 @@ export function ProjectWorkspace({
     setDictionary(view === 'dictionary')
     setMedia(view === 'media')
     setTables(view === 'tables')
-    if (view !== 'tables') setTableId(undefined)
+    // Each view opens on its list, as the Activities tab does: the Tables tab leaves an open table.
+    setTableId(undefined)
     setBlocks(view === 'blocks')
     setLibrary(view === 'segments' ? 'process' : view === 'activities' ? 'activity' : null)
     setConcept(undefined)
@@ -183,7 +184,14 @@ export function ProjectWorkspace({
             ? 'Media'
             : tables
               ? tableId
-                ? `Decision tables › ${tableId}`
+                ? [
+                    {
+                      label: 'Decision tables',
+                      testId: 'crumb-tables',
+                      onClick: () => setTableId(undefined),
+                    },
+                    { label: tableId },
+                  ]
                 : 'Decision tables'
               : blocks
                 ? TERMS.blocks
@@ -217,7 +225,6 @@ export function ProjectWorkspace({
         dictionarySystem={dictionary ? dictionarySystem : undefined}
         onOpenDictionary={(system) => {
           setMedia(false)
-          setTables(false)
           setTables(false)
           setBlocks(false)
           setLibrary(null)
