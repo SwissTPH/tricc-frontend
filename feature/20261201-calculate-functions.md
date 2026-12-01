@@ -1,0 +1,232 @@
+# Calculate functions and a Logic tab over the project's logic library
+
+| Field             | Value |
+| ----------------- | ----- |
+| **Status** | Approved (2026-12-01, RFC #79) |
+| **RFC** | [#79](https://github.com/SwissTPH/tricc-frontend/issues/79) |
+| **Branch target** | `feature/calculate-functions` → `develop` |
+| **Packages**      | `@tricc/core`, `@tricc/editor`, `tricc_oo` (retrievals in a library, phase 4) |
+| **Related**       | Mirror (phase 3) of `tricc/feature/20261125-calculate-functions.md` (SwissTPH/tricc#101, implementation in SwissTPH/tricc#110, not merged yet). `20261109-project-retrievals.md` (retrievals move from the retrieval dictionary to the logic library, phase 4). `20261120-decision-table-editor.md` and RFC #59 (same call binding; table inputs gain retrievals; `E_DMN_ARITY` becomes `E_CALL_ARITY`). `20261128-cql-editor-and-readable-view.md` (Insert menu, completion, readable view). `20261125-expression-languages.md` (catalogue functions stay apart from project functions). Retrievals read from a library: new `tricc_oo` input, mirror into `../tricc_oo/feature/` on approval. |
+
+Valid status values: `Draft` → `Approved` → `Implemented` → `Superseded`.
+
+---
+
+## Part I — Business description
+
+### The problem
+
+The build engine can now take a calculation written once as a **function**, such as
+`IsAdult(age, declared)`, and called wherever it is needed. When a call leaves a value out, the
+engine fills it in at the place of the call: from a concept already collected, from an earlier
+call of the same function, or from a record (a retrieval). This fixes the loops that appear
+when several drawn versions of the same calculation wait for each other.
+
+None of this can be done in the editor. Authors cannot create a function, list its parameters,
+say where a missing value comes from, or see it in the Insert menu. Retrievals are in the
+Dictionary tab next to concepts, although they say how a value is obtained, not what it means.
+
+### What changes for an author
+
+- A new **Logic** tab in the left panel holds two lists: **Functions** and **Retrievals**.
+  Retrievals move there from the Dictionary tab. The Dictionary tab keeps only concepts
+  (terminology).
+- What the Logic tab shows is saved in the project's **logic library**, a CQL file. The author
+  edits it through forms; the file is also what the build and other tools read, and it can be
+  opened as text.
+- **+ Function** opens a function page:
+  - name, label and what it returns (yes/no, number, text, date…);
+  - its parameters, each with a name, a type, a **fallback concept** ("if not given, use the
+    latest value of…") and the **retrievals allowed** for it ("else read it from the record");
+  - the formula, in the same CQL editor as a calculate, with its readable view; the parameters
+    can be inserted like concepts, and other functions can be called, as in any expression.
+    A function may not end up calling itself.
+- A function already written in another CQL library of the project opens on the same page and
+  can be edited the same way; it stays in its own file.
+- Retrievals keep the same form as today (where, what, which concept, how far back). Once the
+  engine reads them from a library (phase 4), they are saved in the logic library too, and the
+  project's existing retrievals are moved there once.
+- In any expression, the Insert menu and completion offer the project's functions next to the
+  built-in ones. A call is shown in the readable view as the function's label with its values,
+  for example "is adult (age estimated)".
+- Clicking a call, in a calculate or in another function, shows each parameter and where its
+  value will come from: given in the call, "no value" (`null`), or left out → fallback concept,
+  earlier call, retrieval, nothing. From there, **Open function** goes to the function's page.
+- A decision table input can also list the retrievals allowed for it, next to its concept.
+- Mistakes are shown in plain words: a call with too many values, an unknown parameter name,
+  a value given twice, a fallback or retrieval that does not exist, a function defined twice.
+- The function page lists where the function is called.
+
+### Out of scope
+
+- Running a build from the editor, so the per-build "data needs" report written by the engine
+  is not shown yet; the call view shows what the author declared, not the build's result.
+- Turning existing drawn calculations into functions.
+- A function calling itself, directly or through other functions (the engine rejects it).
+- Prerequisites (`requires`, tricc#104).
+- Moving decision tables into the Logic tab (see Open questions).
+
+---
+
+## Part II — Technical specification
+
+### 1. The logic library (`@tricc/core`)
+
+- `cql/logic.cql`, library `Logic`, listed in `tricc.yaml` `libraries` and held in
+  `project.libraries` (`Y.Text`, as today). Created with the first function.
+- `terminology/logic-library.ts` reads every library in `project.libraries` into
+  `LibraryEntry[]`: each `define function` and `define "#code"` with its range in the text and
+  its doc-comment tags. It writes an entry back by replacing that range only, so comments,
+  other defines and the order of the file are kept, and two authors editing two entries do not
+  conflict.
+- A function, read from its `define function F(p T, …) returns R: <body>` and tags as the
+  engine reads them (`tricc_oo/converters/cql_library.py`):
+  ```cql
+  /*
+   * @param.age: fallback=age_years retrievals=#age_years
+   * @param.declared: fallback=declared_adult
+   */
+  define function IsAdult(age Integer, declared Boolean) returns Boolean:
+    Coalesce(declared, age >= 18)
+  ```
+  ```ts
+  interface FunctionParam {
+    name: string
+    type: string
+    fallback?: string        // concept code
+    retrievals?: string[]    // '#code'
+  }
+  interface ProjectFunction {
+    code: string
+    params: FunctionParam[]
+    returns: string
+    body: string
+    library: string          // file it is defined in
+  }
+  ```
+  `projectFunctions(project)` is the one list the editor reads.
+- Label and translations stay on a concept of the calculate dictionary with the same code, as
+  the engine links them (tricc#101 §1). The editor creates that concept with the function and
+  keeps its `dataType` equal to `returns`. The dictionary-side `function-parameter` /
+  `function-body` extensions are read (a project written by another tool) and moved into the
+  library on the first edit; the editor does not write them.
+- `TableColumn` gains `retrievals?: string[]` (inputs only), read and written next to `concept`
+  in `decision-table/file.ts`.
+- Mutations (`document/mutations.ts`): `setLibraryEntry(library, code, text)`,
+  `removeLibraryEntry(library, code)`, on the library `Y.Text`.
+
+### 2. Calls
+
+- `decision-table/calls.ts` already splits `DMN('t', …, Tuple{…})`; the split moves to
+  `lang/call-binding.ts` and serves both `DMN(...)` and project function calls: positional
+  arguments, then a trailing `Tuple{ name: value }`, `null` kept as "no value".
+- `bindingPlan(call, fn)` returns, per parameter, `passed | null | fallback(concept) |
+  earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as possible, not
+  resolved: only the build knows the walk order.
+- `usage.ts` counts function calls in every expression, for "Called in" and for search (#39).
+
+### 3. Editor (`@tricc/editor`)
+
+- `project/ActivityNavigator.tsx`: tab `logic` ("Logic") between Dictionary and Media, with two
+  sections, Functions and Retrievals, each with a count and a filter, and an "Open as text"
+  action per library (the `CqlEditor` over the whole file). The `retrieve` dictionary is no
+  longer listed under Dictionary.
+- `logic/FunctionView.tsx` (new folder `logic/`; `terminology/RetrievalFields.tsx` moves
+  there): name, label, return type, a parameters table (name, type, fallback concept picker,
+  retrievals multi-pick), the body in the same `CqlEditor` as calculates (parameters offered in
+  completion and Insert as a "Parameters" group; project functions offered as in any
+  expression, minus the function itself and those that call it), "Called in" (calculates and
+  other functions). Saving writes the `define` and its tags.
+- `cql/InsertMenu.tsx`: a "Project functions" group above the catalogue functions;
+  `functionCallText` gets the parameter names from `projectFunctions`. `cql/readable.ts` labels a
+  project function call with the concept's display; `CqlReadable` opens a call popover with the
+  `bindingPlan` rows and an **Open function** link (`onOpenFunction(code)`, routed like
+  `onOpenDictionary`). Same popover in a calculate and in a function body.
+- `tables/`: the input column settings get a retrievals multi-pick next to the concept.
+
+### 4. Retrievals in the logic library (phase 4, needs `tricc_oo`)
+
+- A retrieval becomes `define "#code": <expression>` with tags for what the form edits today:
+  ```cql
+  /*
+   * @retrieval.context: encounter
+   * @retrieval.reads: weight
+   * @retrieval.period: P1D
+   */
+  define "#weight_today": Latest(...)
+  ```
+  The body is the expression the engine generates today for FHIR (written by the editor from
+  the form, read-only there) or, for `custom`, the author's CQL. Tag names to agree with tricc.
+- `tricc_oo`: `cql_library` reads these defines into `project.retrievals`, as the retrieval
+  dictionary does now; the dictionary stays readable for older projects. Mirror into
+  `../tricc_oo/feature/` on approval.
+- `terminology/retrieval-migration.ts` gains a step that moves the retrieval dictionary into
+  the logic library, keeping the concepts' labels in the calculate dictionary.
+
+### 5. Validation and errors (`validate/functions.ts`, `validate/tables.ts`)
+
+Same codes as the engine, plain-word messages:
+
+- `E_FUNCTION_UNKNOWN`, `E_FUNCTION_TWICE`, `E_FUNCTION_SIGNATURE_MISMATCH`,
+  `W_FUNCTION_NAME_SHARED`;
+- `E_CALL_ARITY`, `E_CALL_ARG_UNKNOWN`, `E_CALL_ARG_TWICE` for functions and tables
+  (`E_DMN_ARITY` in `validate/tables.ts` renamed; `E_DMN_TABLE_*`, `E_DMN_TYPE`, `E_DMN_SHAPE`,
+  `E_DMN_CONCEPT` keep their names);
+- `E_PARAM_FALLBACK_UNKNOWN`, `E_PARAM_RETRIEVAL_UNKNOWN`, `E_PARAM_TAG_UNKNOWN`;
+- `E_FUNCTION_RECURSIVE`: a function that calls itself through the call graph of the
+  libraries, with the path (`A > B > A`). Checked in the editor; the engine stops on it only
+  at depth 16 (`tricc_oo/visitors/calls.py`, `MAX_CALL_DEPTH`), with a plain error. Propose
+  the same code to tricc;
+- a library that does not parse: the entry is shown as text with the error, never rewritten.
+
+`W_PARAM_NO_VALUE` and `E_FUNCTION_NOT_EXPORTABLE` stay build-time only.
+
+### 6. Tests
+
+- core: library read and write (an edit changes only its entry; comments and other defines
+  kept; a file that does not parse is left alone); `@param` tags; dictionary extensions read
+  and moved; `call-binding` on positional, named, `null`, mixed; `bindingPlan`; every
+  validation code (a call chain `A > B > C` passes, `A > B > A` fails); table input retrievals
+  round-trip; usage counts, including calls from function bodies.
+- editor: Logic tab lists functions and retrievals and the Dictionary tab no longer lists
+  retrievals; create a function, add parameters with fallback and retrievals, write a body
+  with a parameter and a call to another function; edit a function from another library;
+  Insert offers the project function (not the function itself in its own body); the call
+  popover and **Open function**.
+- Fixture: the `is_adult` two-activity case of `tricc/tests/data/projects/calculate_functions/`
+  loads, saves unchanged and validates clean.
+- Phase 4: the retrieval migration, and a tricc build of the migrated project gives the same
+  output as before.
+
+### 7. Phases
+
+1. Core: logic library read/write, `ProjectFunction`, `call-binding`, validation, `E_CALL_*`
+   rename.
+2. Logic tab, retrievals listed there (still stored in the retrieval dictionary), function page.
+3. Calls in the CQL editor: Insert, completion, readable label, call popover; table input
+   retrievals.
+4. Retrievals stored in the logic library, with the `tricc_oo` change and the migration.
+
+---
+
+## Open questions
+
+None.
+
+## Decisions
+
+- 2026-12-01: The tab is named **Logic**: it holds how a value is obtained (functions,
+  retrievals, later perhaps decision tables), not data. (@delcroip)
+- 2026-12-01: Functions are stored in the project's logic library (`cql/logic.cql`) and
+  edited read-write; functions in other libraries are editable in place. The dictionary keeps
+  only their label and translations. (@delcroip)
+- 2026-12-01: A function body is edited in the same CQL editor as a calculate and can call
+  other functions; only recursion is excluded. A call links to its function. (@delcroip)
+- 2026-12-01: Retrievals move to the logic library too, once `tricc_oo` reads them from there
+  (phase 4). (@delcroip)
+- 2026-12-01: Decision tables stay in the Tables tab; revisit once #59 lands. (@delcroip)
+- 2026-12-01: A non-custom retrieval is written to the library with its generated CQL body, so
+  the file is a complete library; the tags stay the source of truth for the form. (@delcroip)
+- 2026-12-01: Work starts now; the frontend PR merges after SwissTPH/tricc#110. Phase 4's
+  `tricc_oo` change builds on `feature/calculate-functions`. (@delcroip)
+- 2026-12-01: Approved for implementation, phases 1–4. (@delcroip)
