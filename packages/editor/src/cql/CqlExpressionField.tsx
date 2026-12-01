@@ -1,17 +1,27 @@
-import { useMemo, useRef, useState } from 'react'
-import { effectiveParams, expressionTableIssues, paramLabel, retrieveCodeSystem } from '@tricc/core'
-import { TableAssist, tableCallText } from './TableAssist.js'
+import { useMemo, useState } from 'react'
+import {
+  effectiveParams,
+  expressionTableIssues,
+  isBlock,
+  paramLabel,
+  retrieveCodeSystem,
+} from '@tricc/core'
 import { useProjectSnapshot } from '../runtime/context.js'
-import { expressionNames, truncateLabel, type ExpressionName } from './names.js'
+import { expressionNames } from './names.js'
 import { presentCql } from './present.js'
-import { Button } from '../components/ui/button.js'
-import { Textarea } from '../components/ui/textarea.js'
+import { useLang } from './lang.js'
+import { lintCql } from './lint.js'
+import { readableCql } from './readable.js'
+import { CqlReadable } from './CqlReadable.js'
+import { CqlEditor, EditorButton, type CqlEditorContext } from './CqlEditor.js'
+import { CqlDialog } from './CqlDialog.js'
 
 /**
- * An expression the author already wrote in CQL.
+ * An expression written in CQL (feature/20261128-cql-editor-and-readable-view.md).
  *
- * The textarea is the stored text. The line under it shows a concept or question label
- * in place of a code, with a tooltip and an About action. Nothing here rewrites the expression.
+ * Shows the readable version, folded to three lines past five, with Show all (the large window)
+ * and Edit. Editing opens the two-sided editor in place; Open large moves it to the window.
+ * The stored text is never rewritten.
  */
 export function CqlExpressionField({
   id,
@@ -20,6 +30,7 @@ export function CqlExpressionField({
   value,
   readOnly,
   rows = 3,
+  hideLabel,
   activityId,
   onReveal,
   onChange,
@@ -30,6 +41,8 @@ export function CqlExpressionField({
   value: string
   readOnly: boolean
   rows?: number
+  /** Read-only places that already name the expression (a summary row). */
+  hideLabel?: boolean
   /** Names in this activity win when the same code is used in several places. */
   activityId?: string
   /** Open the question a name points at. */
@@ -42,10 +55,19 @@ export function CqlExpressionField({
     () => expressionNames(project, lang, activityId),
     [project, lang, activityId],
   )
-  const { tokens, diagnostics } = presentCql(value)
-  const params = useMemo(
+  const parser = useLang()
+  const marks = useMemo(
+    () => lintCql(value, presentCql(value).diagnostics, parser),
+    [value, parser],
+  )
+  const effective = useMemo(
     () => (activityId ? effectiveParams(project, activityId) : []),
     [project, activityId],
+  )
+  const params = useMemo(
+    () =>
+      effective.map((p) => ({ name: p.name, label: paramLabel(project, p.declaredIn, p.param) })),
+    [project, effective],
   )
   const retrievals = useMemo(() => {
     const cs = retrieveCodeSystem(project)
@@ -54,171 +76,93 @@ export function CqlExpressionField({
       label: cs!.concepts[code]?.display ?? code,
     }))
   }, [project])
-  const [openIndex, setOpenIndex] = useState<number | null>(null)
-  const [cursor, setCursor] = useState<number | null>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const tables = Object.values(project.decisionTables ?? {}).sort((a, b) =>
-    a.id.localeCompare(b.id),
+  const tables = useMemo(
+    () => Object.values(project.decisionTables ?? {}).sort((a, b) => a.id.localeCompare(b.id)),
+    [project],
+  )
+  const readable = useMemo(
+    () =>
+      readableCql(value, {
+        names,
+        paramLabel: (name) => params.find((p) => p.name === name)?.label,
+        tables: project.decisionTables,
+        aliases: project.aliases,
+      }),
+    [value, names, params, project],
   )
   const tableIssues = useMemo(() => expressionTableIssues(project, value), [project, value])
-  const insert = (text: string) => {
-    const sep = value === '' || /\s$/.test(value) ? '' : ' '
-    onChange(`${value}${sep}${text}`)
-  }
-  const track = (el: HTMLTextAreaElement) =>
-    setCursor(el.selectionStart === el.selectionEnd ? el.selectionStart : null)
-  /** Replace `[from, cursor)` by `text` and put the cursor after it. */
-  const complete = (from: number, text: string) => {
-    const at = cursor ?? value.length
-    onChange(value.slice(0, from) + text + value.slice(at))
-    const next = from + text.length
-    setCursor(next)
-    requestAnimationFrame(() => {
-      inputRef.current?.focus()
-      inputRef.current?.setSelectionRange(next, next)
-    })
-  }
+  const activity = activityId ? project.activities[activityId] : undefined
+  const ctx: CqlEditorContext = useMemo(
+    () => ({
+      project,
+      names,
+      params,
+      retrievals,
+      tables,
+      inBlock: activity ? isBlock(activity) : false,
+      activityId,
+      onReveal,
+    }),
+    [project, names, params, retrievals, tables, activity, activityId, onReveal],
+  )
+
+  // Nothing to read in an empty editable field: open the editor straight away.
+  const [editing, setEditing] = useState(() => !readOnly && value === '')
+  const [dialog, setDialog] = useState<'read' | 'edit' | null>(null)
+  const inline = editing && !readOnly && dialog === null
 
   return (
-    <div className="tricc-cql">
-      <label htmlFor={id}>{label}</label>
-      <Textarea
-        size="sm"
-        id={id}
-        rows={rows}
-        className="tricc-cql__input"
-        data-testid={testId}
-        value={value}
-        readOnly={readOnly}
-        disabled={readOnly}
-        spellCheck={false}
-        ref={inputRef}
-        onChange={(e) => {
-          onChange(e.target.value)
-          track(e.target)
-        }}
-        onSelect={(e) => track(e.currentTarget)}
-        onBlur={() => setCursor(null)}
-      />
-      {!readOnly && (
-        <TableAssist
-          project={project}
-          text={value}
-          cursor={cursor}
+    <div className="tricc-cql" data-editing={inline || undefined}>
+      <div className="tricc-cql__head" hidden={hideLabel && readOnly}>
+        <label htmlFor={inline ? id : undefined} id={`${id}-label`}>
+          {label}
+        </label>
+        {!inline && !readOnly && (
+          <EditorButton testId={`${testId}-edit`} label="Edit" onClick={() => setEditing(true)} />
+        )}
+      </div>
+      {inline ? (
+        <CqlEditor
+          id={id}
           testId={testId}
-          onComplete={complete}
+          value={value}
+          readOnly={false}
+          rows={rows}
+          mode="edit"
+          readable={readable}
+          marks={marks}
+          ctx={ctx}
+          onChange={onChange}
+          onCancel={() => setEditing(false)}
+          actions={
+            <>
+              <EditorButton
+                testId={`${testId}-open-dialog`}
+                label="Open large"
+                onClick={() => setDialog('edit')}
+              />
+              <EditorButton
+                testId={`${testId}-done`}
+                label="Done"
+                onClick={() => setEditing(false)}
+              />
+            </>
+          }
+        />
+      ) : (
+        <CqlReadable
+          readable={readable}
+          testId={testId}
+          names={names}
+          onReveal={onReveal}
+          clamp
+          onShowAll={() => setDialog('read')}
+          onActivate={readOnly ? undefined : () => setEditing(true)}
         />
       )}
-      {tables.length > 0 && !readOnly && (
-        <select
-          className="tricc-cql__insert"
-          aria-label="Insert a decision table"
-          data-testid={`${testId}-insert-table`}
-          value=""
-          onChange={(e) => {
-            const table = tables.find((t) => t.id === e.target.value)
-            if (table) insert(tableCallText(table))
-          }}
-        >
-          <option value="">Insert a table…</option>
-          {tables.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title ? `${t.title} (${t.id})` : t.id}
-            </option>
-          ))}
-        </select>
-      )}
-      {params.length > 0 && !readOnly && (
-        <select
-          className="tricc-cql__insert"
-          aria-label="Insert a setting"
-          data-testid={`${testId}-insert-param`}
-          value=""
-          onChange={(e) => {
-            if (!e.target.value) return
-            insert(`{{${e.target.value}}}`)
-          }}
-        >
-          <option value="">Insert a setting…</option>
-          <optgroup label="Parameters">
-            {params.map((p) => (
-              <option key={p.name} value={p.name}>
-                {paramLabel(project, p.declaredIn, p.param)}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      )}
-      {retrievals.length > 0 && !readOnly && (
-        <select
-          className="tricc-cql__insert"
-          aria-label="Insert a retrieval"
-          data-testid={`${testId}-insert-retrieval`}
-          value=""
-          onChange={(e) => {
-            if (e.target.value) insert(`"${e.target.value}"`)
-          }}
-        >
-          <option value="">Insert a retrieval…</option>
-          {retrievals.map((r) => (
-            <option key={r.code} value={r.code}>
-              {r.label} ({r.code})
-            </option>
-          ))}
-        </select>
-      )}
-      {tokens.length > 0 && (
-        <p className="tricc-cql__read" data-testid={`${testId}-display`}>
-          {tokens.map((token, index) => {
-            if (token.kind === 'name' && token.label) {
-              return (
-                <NameChip
-                  key={index}
-                  testId={testId}
-                  index={index}
-                  code={token.label}
-                  info={names.get(token.label)}
-                  open={openIndex === index}
-                  onToggle={() => setOpenIndex((current) => (current === index ? null : index))}
-                  onReveal={onReveal}
-                />
-              )
-            }
-            if (token.kind === 'param') {
-              const p = params.find((e) => e.name === token.label)
-              const shown = p ? paramLabel(project, p.declaredIn, p.param) : token.label!
-              return (
-                <span
-                  key={index}
-                  className={
-                    p
-                      ? 'tricc-cql__name tricc-cql__param'
-                      : 'tricc-cql__name tricc-cql__name--unknown'
-                  }
-                  data-testid={`${testId}-param-${index}`}
-                  data-param={token.label}
-                  title={
-                    p
-                      ? `Setting ${shown} — {{${token.label}}}, set where the page is used`
-                      : `{{${token.label}}} — this page has no such setting`
-                  }
-                >
-                  {shown}
-                </span>
-              )
-            }
-            if (token.kind === 'text') return <span key={index}>{token.text}</span>
-            return (
-              <span key={index} className={`tricc-cql__${token.kind}`}>
-                {token.text}
-              </span>
-            )
-          })}
-        </p>
-      )}
-      {(diagnostics.length > 0 || tableIssues.length > 0) && (
+      {(marks.length > 0 || tableIssues.length > 0) && (
         <ul className="tricc-cql__lint" data-testid={`${testId}-lint`}>
-          {diagnostics.map((d) => (
+          {marks.map((d) => (
             <li key={d.message} data-severity={d.severity}>
               {d.message}
             </li>
@@ -230,76 +174,23 @@ export function CqlExpressionField({
           ))}
         </ul>
       )}
+      {dialog && (
+        <CqlDialog
+          id={id}
+          label={label}
+          testId={testId}
+          value={value}
+          readOnly={readOnly}
+          rows={rows}
+          mode={dialog}
+          onMode={setDialog}
+          readable={readable}
+          marks={marks}
+          ctx={ctx}
+          onChange={onChange}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   )
-}
-
-function NameChip({
-  testId,
-  index,
-  code,
-  info,
-  open,
-  onToggle,
-  onReveal,
-}: {
-  testId: string
-  index: number
-  code: string
-  info: ExpressionName | undefined
-  open: boolean
-  onToggle: () => void
-  onReveal?: (activityId: string, nodeId: string) => void
-}) {
-  const named = !!info && info.label !== code
-  const shown = named ? truncateLabel(info.label) : code
-  const tip = nameTip(code, info)
-  const canShow = !!(info?.activityId && info.nodeId && onReveal)
-
-  return (
-    <span className={named ? 'tricc-cql__name' : 'tricc-cql__name tricc-cql__name--unknown'}>
-      <span data-testid={`${testId}-term-${index}`} data-code={code} title={tip}>
-        {shown}
-      </span>
-      <button
-        type="button"
-        className="tricc-cql__about"
-        aria-expanded={open}
-        aria-label={`About ${shown}`}
-        title={tip}
-        data-testid={`${testId}-about-${index}`}
-        onClick={onToggle}
-      >
-        i
-      </button>
-      {open && (
-        <span className="tricc-cql__card" role="note" data-testid={`${testId}-card-${index}`}>
-          <strong>{info?.label ?? code}</strong>
-          <span>{code}</span>
-          {info?.definition && <span>{info.definition}</span>}
-          {info?.system && <span>{info.system}</span>}
-          {info?.source === 'retrieval' && <span>Read before the consultation</span>}
-          {info?.activityTitle && <span>Question in {info.activityTitle}</span>}
-          {!info && <span>This name has no concept label in the project.</span>}
-          {canShow && (
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              data-testid={`${testId}-show-${index}`}
-              onClick={() => onReveal!(info!.activityId!, info!.nodeId!)}
-            >
-              Show question
-            </Button>
-          )}
-        </span>
-      )}
-    </span>
-  )
-}
-
-function nameTip(code: string, info: ExpressionName | undefined): string {
-  if (info && info.label !== code) return `${info.label} — ${code}`
-  if (info?.activityTitle) return `${code} — question in ${info.activityTitle}`
-  return `${code} — no concept label in this project`
 }

@@ -345,6 +345,8 @@ test('a select shows each answer, and a link from an answer follows it', async (
   const label = page.getByTestId('edge-label-e-n-select_one-n-note')
   await expect(label).toHaveText('Fever and a rash tod…')
   await expect(label).toHaveAttribute('title', 'Fever and a rash today')
+  await expect(page.getByTestId('field-branch-condition-display')).toHaveText("Answer('rash')")
+  await page.getByTestId('field-branch-condition-edit').click()
   await expect(page.getByTestId('field-branch-condition')).toHaveValue("Answer('rash')")
   await expect(page.getByTestId('edge-answer')).toHaveText('Follows Fever and a rash today.')
   await page.getByTestId('tab-connection').click()
@@ -531,6 +533,8 @@ test('branch semantics are chosen, never typed', async ({ page }) => {
   await expect(page.getByTestId('edge-label-e-start-n-select_yesno')).toHaveText('Yes')
 
   await page.getByTestId('field-branch-kind').selectOption('condition')
+  await expect(page.getByTestId('field-branch-condition-display')).toHaveText('true')
+  await page.getByTestId('field-branch-condition-edit').click()
   await expect(page.getByTestId('field-branch-condition')).toBeVisible()
 })
 
@@ -568,11 +572,13 @@ test('an edge from a yes/no or a rhombus asks for the branch before it is create
   await connectNodes(page, 'node-n-select_yesno', 'node-n-note')
   await page.getByTestId('branch-choice-follow').click()
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('edge-label-e-n-select_yesno-n-note')).toHaveText('Follow')
+  await expect(page.getByTestId('edge-label-e-n-select_yesno-n-note')).toHaveText('Continue')
   await expect(page.getByTestId('field-branch-kind')).toHaveValue('continue')
-  await expect(page.getByTestId('field-branch-kind').locator('option:checked')).toHaveText('Follow')
+  await expect(page.getByTestId('field-branch-kind').locator('option:checked')).toHaveText(
+    'Continue',
+  )
   await page.getByTestId('tab-connection').click()
-  await expect(page.getByTestId('edge-list')).toContainText('n-select_yesno → n-note (Follow)')
+  await expect(page.getByTestId('edge-list')).toContainText('n-select_yesno → n-note (Continue)')
 
   await placeNode(page, 'rhombus')
   await placeNode(page, 'integer')

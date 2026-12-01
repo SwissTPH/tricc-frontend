@@ -12,8 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
-    "format": "prettier --write \"**/*.{ts,tsx,json,md,yaml}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,json,md,yaml}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,json,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,json,yaml}\"",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
   },

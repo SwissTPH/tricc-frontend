@@ -31,10 +31,6 @@ jobs:
       - id: rfc
         run: node .github/scripts/rfc-to-feature.mjs
 
-      - run: npx --yes prettier@3.9.6 --write "$FILE"
-        env:
-          FILE: ${{ steps.rfc.outputs.path }}
-
       - name: Open or update the PR
         env:
           GH_TOKEN: ${{ github.token }}

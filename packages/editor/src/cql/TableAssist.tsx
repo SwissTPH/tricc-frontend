@@ -14,6 +14,15 @@ export function tableCallText(table: DecisionTable): string {
   return `DMN('${table.id}'${args})`
 }
 
+/**
+ * What `DMN('<table>', …)` gives, with the unit of a quantity output: `Quantity (mL)`,
+ * `List<String>` (feature/20261127-decision-table-quantities.md §2).
+ */
+export function tableResultLabel(table: DecisionTable): string {
+  const result = callResultType({ function: 'DMN' }, table)
+  return result.unit ? `${result.type} (${result.unit})` : result.type
+}
+
 /** A table name being typed: `DMN('dia|` → the prefix and where it starts. */
 export function tableNamePrefix(
   text: string,
