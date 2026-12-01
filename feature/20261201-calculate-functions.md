@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-01, RFC #79)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Status**        | Implemented (2026-12-01, phases 1–4 on `feature/calculate-functions`; merges after SwissTPH/tricc#110 and the `tricc` phase 4 branch `feature/logic-library-retrievals`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **RFC**           | [#79](https://github.com/SwissTPH/tricc-frontend/issues/79)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Branch target** | `feature/calculate-functions` → `develop`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Packages**      | `@tricc/core`, `@tricc/editor`, `tricc_oo` (retrievals in a library, phase 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -154,19 +154,40 @@ earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as po
 - A retrieval becomes `define "#code": <expression>` with tags for what the form edits today:
   ```cql
   /*
-   * @retrieval.context: encounter
+   * @retrieval.context: history
+   * @retrieval.function: Latest
    * @retrieval.reads: weight
-   * @retrieval.period: P1D
+   * @retrieval.period: P30D
    */
-  define "#weight_today": Latest(...)
+  define "#prev_weight":
+    ValueAsDecimal(GetHistoryObservationValueSince('weight', Now() - 30 days, 1, null))
   ```
-  The body is the expression the engine generates today for FHIR (written by the editor from
-  the form, read-only there) or, for `custom`, the author's CQL. Tag names to agree with tricc.
+  Tags, agreed with tricc (`tricc/feature/20261201-logic-library-retrievals.md`):
+  `@retrieval.context`, `@retrieval.function` (the "what"; absent: the context's default),
+  `@retrieval.reads` (a code, or `system|code` when the code is in more than one dictionary),
+  `@retrieval.period`, and for `custom` `@retrieval.cql` (the CQL as written, when it has
+  `{{code}}` / `{{period}}`) and `@retrieval.xlsform`. A tag value is one line.
+  The body is the expression the engine generates today for FHIR
+  (`terminology/retrieval-library.ts` `retrievalCqlBody`, a port of
+  `populate_helper.retrieval_cql_expression`, checked against shared vectors in
+  `terminology/__vectors__/retrieval-cql.json`), or, for `custom`, the author's CQL with the
+  placeholders filled (`null` when one cannot be filled: a placeholder is not standard CQL).
+  The label and its translations are the calculate concept with the same `#code`.
 - `tricc_oo`: `cql_library` reads these defines into `project.retrievals`, as the retrieval
   dictionary does now; the dictionary stays readable for older projects. Mirror into
   `../tricc_oo/feature/` on approval.
-- `terminology/retrieval-migration.ts` gains a step that moves the retrieval dictionary into
-  the logic library, keeping the concepts' labels in the calculate dictionary.
+- `terminology/retrieval-library.ts` `planRetrievalsToLibrary` / `moveRetrievalsToLibrary`
+  move the retrieval dictionary into the logic library, keeping the concepts' labels in the
+  calculate dictionary. It runs when a project is read (`readProject`, like the other
+  migrations; the next save writes it) and leaves a project whose logic library does not scan
+  alone. `retrieval-migration.ts` (Move to retrieval, from a prefilled value node) writes into the
+  logic library when the project has no retrieval dictionary.
+- `projectRetrievals(project)` is the one list (library first, then a dictionary an older
+  project still has); names, Insert, validation, capabilities and the Logic tab read it. The
+  Logic tab edits a library retrieval in `logic/RetrievalDialog.tsx` (same fields); a dictionary
+  one keeps the concept dialog.
+- `E_RETRIEVAL_TWICE` (a code twice, or in the library and the dictionary) and
+  `E_RETRIEVAL_TAG` (an unknown `@retrieval.*` tag or context), as in tricc.
 
 ### 5. Validation and errors (`validate/functions.ts`, `validate/tables.ts`)
 
