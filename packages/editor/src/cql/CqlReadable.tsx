@@ -3,6 +3,8 @@ import type { ExpressionName } from './names.js'
 import type { ReadableCql, ReadableSegment } from './readable.js'
 import { readableLineCount } from './readable.js'
 import { FUNCTION_LABELS } from './function-labels.js'
+import { callableOf, useOpenFunction, type CallableFunction } from './project-functions.js'
+import { bindFunctionCall, planRows, type PlanRow, type PlanStep } from '@tricc/core'
 import { Button } from '../components/ui/button.js'
 
 /** Up to this many lines are shown in full; more shows `CLAMP_SHOWN` and Show all (§1.3). */
@@ -17,6 +19,7 @@ export function CqlReadable({
   readable,
   testId,
   names,
+  functions,
   onReveal,
   clamp,
   onShowAll,
@@ -27,6 +30,8 @@ export function CqlReadable({
   readable: ReadableCql
   testId: string
   names: Map<string, ExpressionName>
+  /** The project's functions: a call opens where each parameter's value comes from. */
+  functions?: readonly CallableFunction[]
   onReveal?: (activityId: string, nodeId: string) => void
   clamp?: boolean
   onShowAll?: () => void
@@ -93,6 +98,8 @@ export function CqlReadable({
                   testId={testId}
                   linked={linked}
                   info={seg.kind === 'name' ? names.get(seg.code!) : undefined}
+                  fn={seg.kind === 'call' ? callableOf(functions, seg.code!) : undefined}
+                  names={names}
                   open={openIndex === i}
                   onToggle={() => setOpenIndex((current) => (current === i ? null : i))}
                   onReveal={onReveal}
@@ -125,6 +132,8 @@ function Segment({
   testId,
   linked,
   info,
+  fn,
+  names,
   open,
   onToggle,
   onReveal,
@@ -135,6 +144,8 @@ function Segment({
   testId: string
   linked: boolean
   info: ExpressionName | undefined
+  fn?: CallableFunction
+  names: Map<string, ExpressionName>
   open: boolean
   onToggle: () => void
   onReveal?: (activityId: string, nodeId: string) => void
@@ -154,6 +165,20 @@ function Segment({
           open={open}
           onToggle={onToggle}
           onReveal={onReveal}
+          className={mark}
+          hover={hover}
+        />
+      )
+    case 'call':
+      return (
+        <CallChip
+          testId={testId}
+          index={index}
+          seg={seg}
+          fn={fn}
+          names={names}
+          open={open}
+          onToggle={onToggle}
           className={mark}
           hover={hover}
         />
@@ -293,4 +318,107 @@ function nameTip(code: string, info: ExpressionName | undefined): string {
   if (info && info.label !== code) return `${info.label} — ${code}`
   if (info?.activityTitle) return `${code} — question in ${info.activityTitle}`
   return `${code} — no concept label in this project`
+}
+
+/**
+ * A project function call in the readable view (feature/20261201-calculate-functions.md §3):
+ * its label; the card lists each parameter and where its value comes from (given in the call,
+ * no value, or left out: fallback concept, earlier call, retrieval, nothing), and opens the
+ * function. "Earlier call" is possible, not resolved: only the build knows the walk order.
+ */
+function CallChip({
+  testId,
+  index,
+  seg,
+  fn,
+  names,
+  open,
+  onToggle,
+  className,
+  hover,
+}: {
+  testId: string
+  index: number
+  seg: ReadableSegment
+  fn: CallableFunction | undefined
+  names: Map<string, ExpressionName>
+  open: boolean
+  onToggle: () => void
+  className: string
+  hover: { onMouseEnter?: () => void }
+}) {
+  const openFunction = useOpenFunction()
+  const binding = fn ? bindFunctionCall({ name: seg.code!, args: seg.args ?? [] }, fn) : undefined
+  const rows: PlanRow[] = fn && binding ? planRows(binding, fn.params) : []
+  const nameOf = (code: string) => names.get(code)?.label ?? code
+  return (
+    <span className={`tricc-cql__name tricc-cql__call${className}`} {...hover}>
+      <span data-testid={`${testId}-call-${index}`} data-function={seg.code} title={fn?.help}>
+        {seg.text}
+      </span>
+      <button
+        type="button"
+        className="tricc-cql__about"
+        aria-expanded={open}
+        aria-label={`About the call to ${seg.code}`}
+        data-testid={`${testId}-call-about-${index}`}
+        onClick={onToggle}
+      >
+        i
+      </button>
+      {open && (
+        <span className="tricc-cql__card" role="note" data-testid={`${testId}-call-card-${index}`}>
+          <strong>{fn?.label ?? seg.code}</strong>
+          <span>
+            {seg.code}({fn?.params.map((p) => p.name).join(', ')})
+            {fn?.fn.returns ? ` → ${fn.fn.returns}` : ''}
+          </span>
+          {rows.map((row) => (
+            <span
+              key={row.param.name}
+              className="tricc-cql__binding"
+              data-testid={`${testId}-call-row-${row.param.name}`}
+              data-given={row.given}
+            >
+              <code>{row.param.name}</code>:{' '}
+              {row.given === 'passed'
+                ? `given — ${row.text}`
+                : row.given === 'null'
+                  ? 'no value (null)'
+                  : `left out — ${row.steps.map((s) => stepText(s, nameOf)).join(', else ')}`}
+            </span>
+          ))}
+          {binding?.problems.map((p) => (
+            <span key={p.code + p.message} className="tricc-cql__binding" data-rule={p.code}>
+              {p.message}
+            </span>
+          ))}
+          {openFunction && (
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              data-testid={`${testId}-open-function-${index}`}
+              onClick={() => openFunction(seg.code!)}
+            >
+              Open function
+            </Button>
+          )}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function stepText(step: PlanStep, nameOf: (code: string) => string): string {
+  switch (step.kind) {
+    case 'fallback':
+      return `the latest ${nameOf(step.concept)} (${step.concept})`
+    case 'earlierCall':
+      return 'what an earlier call passed'
+    case 'retrieval':
+      return `the record (${step.code})`
+    default:
+      return 'no value'
+  }
 }

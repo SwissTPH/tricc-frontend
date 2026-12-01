@@ -1,6 +1,7 @@
 import { type Project } from '@tricc/core'
 import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
 import type { ExpressionName, NameKind } from './names.js'
+import { callableOf, type CallableFunction } from './project-functions.js'
 import { tableNamePrefix, tableResultLabel } from './TableAssist.js'
 
 /**
@@ -57,6 +58,8 @@ export interface CompletionContext {
   activityId?: string
   /** In a function body: its parameters, used by name (feature/20261201-calculate-functions.md §3). */
   bodyParams?: { name: string; type: string }[]
+  /** The project's functions offered here (in a body: not itself nor those calling it). */
+  functions?: CallableFunction[]
 }
 
 const LIMIT = 30
@@ -140,6 +143,24 @@ export function completionAt(
         insert: p.name,
         testId: `${ctx.testId}-complete-param-${p.name}`,
       }))
+    const own: CompletionItem[] = (ctx.functions ?? [])
+      .filter(
+        (f) => f.code.toLowerCase().startsWith(prefix) || f.label.toLowerCase().includes(prefix),
+      )
+      .map((f) => {
+        const call = functionCallText(
+          f.code,
+          f.params.map((p) => p.name),
+        )
+        return {
+          key: `fn-${f.code}`,
+          label: f.code,
+          detail: `${f.label} · project function`,
+          insert: call.text,
+          select: call.select,
+          testId: `${ctx.testId}-complete-fn-${f.code}`,
+        }
+      })
     const catalogue = Object.entries(FUNCTION_LABELS)
       .filter(([name, f]) => name.toLowerCase().startsWith(prefix) || f.label.includes(prefix))
       .slice(0, LIMIT)
@@ -155,7 +176,7 @@ export function completionAt(
             ctx.inBlock && f.reads ? 'Reads stored data; not allowed in a block.' : undefined,
         }
       })
-    const items = [...params, ...catalogue].slice(0, LIMIT)
+    const items = [...params, ...own, ...catalogue].slice(0, LIMIT)
     return items.length ? { kind: 'function', from: cursor - word[1]!.length, items } : undefined
   }
   return undefined
@@ -201,11 +222,15 @@ function openQuote(before: string): number | undefined {
   return open
 }
 
-/** The catalogue call the cursor is in and which argument (0-based), outside table calls. */
+/**
+ * The catalogue or project function call the cursor is in, which argument (0-based), and the
+ * parameter names and help to show; outside table calls.
+ */
 export function functionCallAt(
   text: string,
   cursor: number,
-): { name: string; arg: number } | undefined {
+  functions?: readonly CallableFunction[],
+): { name: string; arg: number; params: string[]; help: string } | undefined {
   const stack: { name?: string; arg: number }[] = []
   let quote: string | undefined
   for (let i = 0; i < cursor; i++) {
@@ -222,7 +247,13 @@ export function functionCallAt(
     else if (c === ',' && stack.length) stack[stack.length - 1]!.arg += 1
   }
   const top = stack[stack.length - 1]
-  if (!top?.name || !FUNCTION_LABELS[top.name]) return undefined
+  if (!top?.name) return undefined
+  const own = callableOf(functions, top.name)
+  if (own) {
+    return { name: own.code, arg: top.arg, params: own.params.map((p) => p.name), help: own.help }
+  }
+  const f = FUNCTION_LABELS[top.name]
+  if (!f) return undefined
   if (['DMN', 'DMNFirst', 'DMNList', 'DrugDosage'].includes(top.name)) return undefined
-  return { name: top.name, arg: top.arg }
+  return { name: top.name, arg: top.arg, params: f.params, help: f.help }
 }

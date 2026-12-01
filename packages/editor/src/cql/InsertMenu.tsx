@@ -11,6 +11,7 @@ import {
 import { Button } from '../components/ui/button.js'
 import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
 import type { ExpressionName } from './names.js'
+import type { CallableFunction } from './project-functions.js'
 import { tableCallText, tableResultLabel } from './TableAssist.js'
 
 /**
@@ -25,6 +26,7 @@ export function InsertMenu({
   params,
   retrievals,
   bodyParams,
+  functions,
   inBlock,
   onInsert,
 }: {
@@ -35,6 +37,8 @@ export function InsertMenu({
   retrievals: { code: string; label: string }[]
   /** In a function body: its parameters, inserted by name. */
   bodyParams?: { name: string; type: string }[]
+  /** The project's functions, offered above the catalogue ones. */
+  functions?: CallableFunction[]
   inBlock?: boolean
   onInsert: (text: string, select?: [number, number]) => void
 }) {
@@ -126,6 +130,30 @@ export function InsertMenu({
                       >
                         → {tableResultLabel(t)}
                       </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {functions && functions.length > 0 && (
+                <CommandGroup heading="Project functions">
+                  {functions.map((f) => (
+                    <CommandItem
+                      key={f.code}
+                      value={`project function ${f.code} ${f.label}`}
+                      title={f.help}
+                      data-testid={`${testId}-insert-project-function-${f.code}`}
+                      onSelect={() => {
+                        const call = functionCallText(
+                          f.code,
+                          f.params.map((p) => p.name),
+                        )
+                        pick(call.text, call.select)
+                      }}
+                    >
+                      <code>
+                        {f.code}({f.params.map((p) => p.name).join(', ')})
+                      </code>
+                      <span className="tricc-cql-insert__help">{f.label}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>

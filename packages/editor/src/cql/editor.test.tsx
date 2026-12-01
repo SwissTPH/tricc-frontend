@@ -262,7 +262,11 @@ describe('helpers', () => {
   })
 
   it('finds the function call and argument at the cursor', () => {
-    expect(functionCallAt('Round(1, ', 9)).toEqual({ name: 'Round', arg: 1 })
+    expect(functionCallAt('Round(1, ', 9)).toMatchObject({
+      name: 'Round',
+      arg: 1,
+      params: ['value', 'precision'],
+    })
     expect(functionCallAt("DMN('dose', ", 12)).toBeUndefined()
   })
 

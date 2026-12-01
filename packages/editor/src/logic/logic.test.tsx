@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   calculateCodeSystem,
@@ -243,5 +243,133 @@ describe('the function page', () => {
     await user.type(screen.getByTestId('function-code'), 'Loop')
     await user.type(screen.getByTestId('function-body'), 'Loop(1)')
     expect(screen.getByTestId('function-body-lint')).toHaveTextContent('calls itself (Loop > Loop)')
+  })
+})
+
+describe('calls in the CQL editor (phase 3)', () => {
+  /** The seed with IsAdult in the logic library, labelled, and a calculate that calls it. */
+  function withIsAdult(): Project {
+    const project = seed()
+    project.libraries[LOGIC_LIBRARY] = `library Logic version '1.0.0'
+
+/*
+ * @param.age: fallback=age_years retrievals=#age_years
+ */
+define function IsAdult(age Integer, declared Boolean) returns Boolean:
+  Coalesce(declared, age >= Twice(9))
+`
+    const calc = `${DD}-calculate`
+    project.codeSystems[calc] = {
+      id: 'test-guideline-calculate',
+      url: calc,
+      meta: {
+        tag: [{ system: 'http://tricc.org/fhir/CodeSystem/codesystem-role', code: 'calculate' }],
+      },
+      status: 'draft',
+      content: 'complete',
+      conceptOrder: ['IsAdult'],
+      concepts: {
+        IsAdult: {
+          system: calc,
+          code: 'IsAdult',
+          display: 'is adult',
+          designations: [],
+          dataType: 'boolean',
+        },
+      },
+    }
+    project.activities['triage']!.nodes['c']!.calculate = {
+      expression: 'IsAdult(Tuple{ declared: null })',
+    }
+    return project
+  }
+
+  it('labels a call, shows where each value comes from, and opens the function', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withIsAdult())
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-logic'))
+    await user.click(screen.getByTestId('nav-function-Twice'))
+    // "Called in" counts the call from a function body.
+    expect(screen.getByTestId('function-called-function-IsAdult')).toBeInTheDocument()
+    await user.click(screen.getByTestId('function-called-function-IsAdult'))
+    expect(screen.getByTestId('function-view')).toHaveTextContent('Function IsAdult')
+
+    // The body shows the call to Twice by label; its card opens Twice.
+    const display = screen.getByTestId('function-body-display')
+    const call = within(display).getByText('Twice')
+    expect(call).toHaveAttribute('data-function', 'Twice')
+    const index = call.getAttribute('data-testid')!.replace('function-body-call-', '')
+    await user.click(screen.getByTestId(`function-body-call-about-${index}`))
+    expect(screen.getByTestId('function-body-call-row-x')).toHaveTextContent('given — 9')
+    await user.click(screen.getByTestId(`function-body-open-function-${index}`))
+    expect(screen.getByTestId('function-view')).toHaveTextContent('Function Twice')
+  })
+
+  it('shows the binding plan of a call in a calculate', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withIsAdult())
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-activities'))
+    await user.click(screen.getByTestId('library-card-triage'))
+    fireEvent.click(await screen.findByTestId('node-c'))
+    const field = await screen.findByTestId('field-calculate-display')
+    const call = within(field).getByText('is adult')
+    const index = call.getAttribute('data-testid')!.replace('field-calculate-call-', '')
+    await user.click(screen.getByTestId(`field-calculate-call-about-${index}`))
+    expect(screen.getByTestId('field-calculate-call-row-age')).toHaveTextContent(
+      'left out — the latest Age (years) (age_years), else what an earlier call passed, else the record (#age_years), else no value',
+    )
+    expect(screen.getByTestId('field-calculate-call-row-declared')).toHaveTextContent(
+      'no value (null)',
+    )
+    await user.click(screen.getByTestId(`field-calculate-open-function-${index}`))
+    expect(screen.getByTestId('function-view')).toHaveTextContent('Function IsAdult')
+  })
+
+  it('offers project functions in Insert and completion, not the function itself in its body', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withIsAdult())
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-logic'))
+    await user.click(screen.getByTestId('nav-function-Twice'))
+    await user.click(screen.getByTestId('function-body-edit'))
+    await user.click(screen.getByTestId('function-body-insert'))
+    // Twice is the function itself, and IsAdult calls it: neither is offered.
+    expect(screen.queryByTestId('function-body-insert-project-function-Twice')).toBeNull()
+    expect(screen.queryByTestId('function-body-insert-project-function-IsAdult')).toBeNull()
+    expect(screen.getByTestId('function-body-insert-parameter-x')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('nav-function-IsAdult'))
+    await user.click(screen.getByTestId('function-body-edit'))
+    await user.click(screen.getByTestId('function-body-insert'))
+    await user.click(screen.getByTestId('function-body-insert-project-function-Twice'))
+    expect((screen.getByTestId('function-body') as HTMLTextAreaElement).value).toContain('Twice(x)')
+    const body = screen.getByTestId('function-body')
+    await user.clear(body)
+    await user.type(body, 'Twi')
+    expect(screen.getByTestId('function-body-complete-fn-Twice')).toBeInTheDocument()
+  })
+
+  it('lists retrievals on a table input next to its concept', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    project.decisionTables = {
+      t: {
+        id: 't',
+        hitPolicy: 'first',
+        inputs: [{ name: 'age', type: 'integer', concept: 'age_years' }],
+        outputs: [{ name: 'band', type: 'string' }],
+        rules: [['>= 18', 'adult']],
+      },
+    }
+    const h = await harness(project)
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-tables'))
+    await user.click(await screen.findByTestId('table-row-t'))
+    await user.type(screen.getByTestId('table-input-0-retrieval-search'), 'age')
+    await user.click(screen.getByTestId('table-input-0-retrieval-search-option-#age_years'))
+    expect(snapshot(h).decisionTables?.['t']?.inputs[0]?.retrievals).toEqual(['#age_years'])
+    expect(screen.getByTestId('table-input-0-retrieval-#age_years')).toBeInTheDocument()
   })
 })

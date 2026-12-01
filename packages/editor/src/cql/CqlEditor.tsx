@@ -5,6 +5,7 @@ import { CqlSource, type CqlSourceHandle } from './CqlSource.js'
 import { InsertMenu } from './InsertMenu.js'
 import type { CqlMark } from './lint.js'
 import type { ExpressionName } from './names.js'
+import type { CallableFunction } from './project-functions.js'
 import type { ReadableCql } from './readable.js'
 import { Button } from '../components/ui/button.js'
 
@@ -34,6 +35,8 @@ export interface CqlEditorContext {
   bodyParams?: { name: string; type: string }[]
   /** Project functions not offered: in a function body, itself and those that call it. */
   excludeFunctions?: string[]
+  /** The project functions offered and shown (without the excluded ones). */
+  functions?: CallableFunction[]
 }
 
 /**
@@ -113,6 +116,7 @@ export function CqlEditor({
         inBlock: ctx.inBlock,
         activityId: ctx.activityId,
         bodyParams: ctx.bodyParams,
+        functions: ctx.functions,
       }}
       marks={marks}
       highlight={fromReadable}
@@ -128,6 +132,7 @@ export function CqlEditor({
       readable={readable}
       testId={testId}
       names={ctx.names}
+      functions={ctx.functions}
       onReveal={ctx.onReveal}
       highlight={fromSource}
       onHover={setFromReadable}
@@ -180,6 +185,7 @@ export function CqlEditor({
             params={ctx.params}
             retrievals={ctx.retrievals}
             bodyParams={ctx.bodyParams}
+            functions={ctx.functions}
             inBlock={ctx.inBlock}
             onInsert={(text, select) => sourceRef.current?.insert(text, select)}
           />

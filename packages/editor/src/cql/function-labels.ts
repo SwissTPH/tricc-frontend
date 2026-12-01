@@ -233,8 +233,12 @@ export const FUNCTION_LABELS: Record<string, FunctionLabel> = {
 }
 
 /** The call text the Insert menu adds: `Name(arg, arg)`, and where the first argument starts. */
-export function functionCallText(name: string): { text: string; select?: [number, number] } {
-  const params = FUNCTION_LABELS[name]?.params ?? []
+export function functionCallText(
+  name: string,
+  projectParams?: readonly string[],
+): { text: string; select?: [number, number] } {
+  // A project function: its parameter names (feature/20261201-calculate-functions.md §3).
+  const params = projectParams ?? FUNCTION_LABELS[name]?.params ?? []
   const text = `${name}(${params.join(', ')})`
   if (params.length === 0) return { text }
   const start = name.length + 1

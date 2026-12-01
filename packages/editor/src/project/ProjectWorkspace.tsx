@@ -6,6 +6,7 @@ import { TERMS } from '../blocks/terms.js'
 import { MediaView } from '../media/MediaView.js'
 import { TablesView } from '../tables/TablesView.js'
 import { LogicView, type LogicItem } from '../logic/LogicView.js'
+import { OpenFunctionContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
@@ -122,6 +123,10 @@ export function ProjectWorkspace({
     setLogicItem(item)
     setLogic(true)
   }, [])
+  const openFunction = useCallback(
+    (code: string) => openLogic({ kind: 'function', code }),
+    [openLogic],
+  )
   const openConcept = useCallback(
     (key: ConceptKey) => {
       // A retrieval (`#code`) is on the Logic tab, no longer with the concepts.
@@ -256,7 +261,7 @@ export function ProjectWorkspace({
   ) : null
 
   const body = project ? (
-    <>
+    <OpenFunctionContext.Provider value={openFunction}>
       <GoToCommands onOverview={() => openActivity(undefined)} onShowView={showView} />
       <ActivityNavigator
         onSelect={openActivity}
@@ -347,7 +352,7 @@ export function ProjectWorkspace({
           onDelete={onDelete}
         />
       )}
-    </>
+    </OpenFunctionContext.Provider>
   ) : null
 
   const framed = frame({ crumbs, body, showDiscussion })

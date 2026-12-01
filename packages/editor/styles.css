@@ -3617,3 +3617,15 @@ ol.tricc-segment-rows > li::before {
 .tricc-function__error {
   color: var(--tricc-error);
 }
+.tricc-table-grid__retrievals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tricc-cql__call {
+  text-decoration: underline dotted;
+}
+.tricc-cql__binding {
+  display: block;
+  font-size: 13px;
+}

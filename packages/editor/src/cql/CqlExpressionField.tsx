@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   effectiveParams,
+  expressionFunctionIssues,
   expressionTableIssues,
   isBlock,
   paramLabel,
@@ -15,6 +16,7 @@ import { readableCql } from './readable.js'
 import { CqlReadable } from './CqlReadable.js'
 import { CqlEditor, EditorButton, type CqlEditorContext } from './CqlEditor.js'
 import { CqlDialog } from './CqlDialog.js'
+import { callableFunctions } from './project-functions.js'
 
 /**
  * An expression written in CQL (feature/20261128-cql-editor-and-readable-view.md).
@@ -89,6 +91,10 @@ export function CqlExpressionField({
     () => Object.values(project.decisionTables ?? {}).sort((a, b) => a.id.localeCompare(b.id)),
     [project],
   )
+  const functions = useMemo(
+    () => callableFunctions(project, excludeFunctions),
+    [project, excludeFunctions],
+  )
   const readable = useMemo(
     () =>
       readableCql(value, {
@@ -96,11 +102,16 @@ export function CqlExpressionField({
         paramLabel: (name) => params.find((p) => p.name === name)?.label,
         tables: project.decisionTables,
         aliases: project.aliases,
+        functions,
       }),
-    [value, names, params, project],
+    [value, names, params, project, functions],
   )
   const tableIssues = useMemo(
-    () => [...expressionTableIssues(project, value), ...(extraIssues ?? [])],
+    () => [
+      ...expressionTableIssues(project, value),
+      ...expressionFunctionIssues(project, value),
+      ...(extraIssues ?? []),
+    ],
     [project, value, extraIssues],
   )
   const activity = activityId ? project.activities[activityId] : undefined
@@ -116,6 +127,7 @@ export function CqlExpressionField({
       onReveal,
       bodyParams,
       excludeFunctions,
+      functions,
     }),
     [
       project,
@@ -128,6 +140,7 @@ export function CqlExpressionField({
       onReveal,
       bodyParams,
       excludeFunctions,
+      functions,
     ],
   )
 
@@ -179,6 +192,7 @@ export function CqlExpressionField({
           readable={readable}
           testId={testId}
           names={names}
+          functions={functions}
           onReveal={onReveal}
           clamp
           onShowAll={() => setDialog('read')}
