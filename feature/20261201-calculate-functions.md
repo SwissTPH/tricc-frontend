@@ -1,11 +1,11 @@
 # Calculate functions and a Logic tab over the project's logic library
 
-| Field             | Value |
-| ----------------- | ----- |
-| **Status** | Approved (2026-12-01, RFC #79) |
-| **RFC** | [#79](https://github.com/SwissTPH/tricc-frontend/issues/79) |
-| **Branch target** | `feature/calculate-functions` → `develop` |
-| **Packages**      | `@tricc/core`, `@tricc/editor`, `tricc_oo` (retrievals in a library, phase 4) |
+| Field             | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**        | Approved (2026-12-01, RFC #79)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **RFC**           | [#79](https://github.com/SwissTPH/tricc-frontend/issues/79)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Branch target** | `feature/calculate-functions` → `develop`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **Packages**      | `@tricc/core`, `@tricc/editor`, `tricc_oo` (retrievals in a library, phase 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **Related**       | Mirror (phase 3) of `tricc/feature/20261125-calculate-functions.md` (SwissTPH/tricc#101, implementation in SwissTPH/tricc#110, not merged yet). `20261109-project-retrievals.md` (retrievals move from the retrieval dictionary to the logic library, phase 4). `20261120-decision-table-editor.md` and RFC #59 (same call binding; table inputs gain retrievals; `E_DMN_ARITY` becomes `E_CALL_ARITY`). `20261128-cql-editor-and-readable-view.md` (Insert menu, completion, readable view). `20261125-expression-languages.md` (catalogue functions stay apart from project functions). Retrievals read from a library: new `tricc_oo` input, mirror into `../tricc_oo/feature/` on approval. |
 
 Valid status values: `Draft` → `Approved` → `Implemented` → `Superseded`.
@@ -74,6 +74,10 @@ Dictionary tab next to concepts, although they say how a value is obtained, not 
 
 - `cql/logic.cql`, library `Logic`, listed in `tricc.yaml` `libraries` and held in
   `project.libraries` (`Y.Text`, as today). Created with the first function.
+- A library `tricc.yaml` lists outside `cql/` (the engine's `libraries: [libraries/*.cql]`) is
+  read under its file name and written back to the same path (`project.libraryPaths`).
+- A `/* */` comment right before a `define` is its doc comment, blank lines between included,
+  as the engine reads it (the last hidden token before `define`).
 - `terminology/logic-library.ts` reads every library in `project.libraries` into
   `LibraryEntry[]`: each `define function` and `define "#code"` with its range in the text and
   its doc-comment tags. It writes an entry back by replacing that range only, so comments,
@@ -93,15 +97,15 @@ Dictionary tab next to concepts, although they say how a value is obtained, not 
   interface FunctionParam {
     name: string
     type: string
-    fallback?: string        // concept code
-    retrievals?: string[]    // '#code'
+    fallback?: string // concept code
+    retrievals?: string[] // '#code'
   }
   interface ProjectFunction {
     code: string
     params: FunctionParam[]
     returns: string
     body: string
-    library: string          // file it is defined in
+    library: string // file it is defined in
   }
   ```
   `projectFunctions(project)` is the one list the editor reads.
@@ -117,11 +121,12 @@ Dictionary tab next to concepts, although they say how a value is obtained, not 
 
 ### 2. Calls
 
-- `decision-table/calls.ts` already splits `DMN('t', …, Tuple{…})`; the split moves to
-  `lang/call-binding.ts` and serves both `DMN(...)` and project function calls: positional
-  arguments, then a trailing `Tuple{ name: value }`, `null` kept as "no value".
+- `lang/call-binding.ts` finds calls and binds them, for both `DMN(...)` (and aliases) and
+  project function calls: positional arguments, then a trailing `Tuple{ name: value }`, `null`
+  kept as "no value". (`decision-table/calls.ts` did not read the `Tuple{…}` before; its
+  bracket helpers move there.)
 - `bindingPlan(call, fn)` returns, per parameter, `passed | null | fallback(concept) |
-  earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as possible, not
+earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as possible, not
   resolved: only the build knows the walk order.
 - `usage.ts` counts function calls in every expression, for "Called in" and for search (#39).
 
@@ -177,7 +182,11 @@ Same codes as the engine, plain-word messages:
   libraries, with the path (`A > B > A`). Checked in the editor; the engine stops on it only
   at depth 16 (`tricc_oo/visitors/calls.py`, `MAX_CALL_DEPTH`), with a plain error. Propose
   the same code to tricc;
-- a library that does not parse: the entry is shown as text with the error, never rewritten.
+- a library that does not parse: the entry is shown as text with the error, never rewritten
+  (`E_CQL_SYNTAX`, the shared lang code). The main entry checks comments, strings, brackets and
+  the `define` headers without loading the parser;
+- a table input left out with neither a concept nor a retrieval stays an editor error
+  (`E_CALL_ARITY`), though the engine binds it to no value with `W_PARAM_NO_VALUE`.
 
 `W_PARAM_NO_VALUE` and `E_FUNCTION_NOT_EXPORTABLE` stay build-time only.
 
@@ -194,7 +203,9 @@ Same codes as the engine, plain-word messages:
   Insert offers the project function (not the function itself in its own body); the call
   popover and **Open function**.
 - Fixture: the `is_adult` two-activity case of `tricc/tests/data/projects/calculate_functions/`
-  loads, saves unchanged and validates clean.
+  loads, saves unchanged and validates clean. The copy in
+  `packages/core/src/terminology/__fixtures__/` gives each activity edge an `id`, which the
+  editor's activity format requires and the engine's YAML leaves out; the rest is byte-identical.
 - Phase 4: the retrieval migration, and a tricc build of the migrated project gives the same
   output as before.
 
