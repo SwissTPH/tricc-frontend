@@ -284,7 +284,8 @@ export function ProjectOverview({
 }
 
 /** The project-wide views the Info panel can open. */
-export type OverviewView = 'segments' | 'activities' | 'blocks' | 'dictionary' | 'media' | 'tables'
+export type OverviewView =
+  'segments' | 'activities' | 'blocks' | 'dictionary' | 'logic' | 'media' | 'tables'
 
 /** What the project holds, at a glance; each count opens its view when the host has one. */
 function ProjectInfo({

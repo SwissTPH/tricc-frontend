@@ -24,6 +24,7 @@ export function InsertMenu({
   names,
   params,
   retrievals,
+  bodyParams,
   inBlock,
   onInsert,
 }: {
@@ -32,6 +33,8 @@ export function InsertMenu({
   names: Map<string, ExpressionName>
   params: { name: string; label: string }[]
   retrievals: { code: string; label: string }[]
+  /** In a function body: its parameters, inserted by name. */
+  bodyParams?: { name: string; type: string }[]
   inBlock?: boolean
   onInsert: (text: string, select?: [number, number]) => void
 }) {
@@ -91,6 +94,21 @@ export function InsertMenu({
             <CommandInput placeholder="Search functions, tables, questions…" autoFocus />
             <CommandList>
               <CommandEmpty>Nothing matches.</CommandEmpty>
+              {bodyParams && bodyParams.length > 0 && (
+                <CommandGroup heading="Parameters">
+                  {bodyParams.map((p) => (
+                    <CommandItem
+                      key={p.name}
+                      value={`parameter ${p.name}`}
+                      data-testid={`${testId}-insert-parameter-${p.name}`}
+                      onSelect={() => pick(p.name)}
+                    >
+                      <code>{p.name}</code>
+                      <span className="tricc-cql-insert__help">{p.type}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
               {tables.length > 0 && (
                 <CommandGroup heading="Decision tables">
                   {tables.map((t) => (

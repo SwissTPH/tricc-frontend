@@ -663,11 +663,8 @@ export class Mutations {
     const libs = this.doc.getMap<Y.Text>('libraries')
     const existing = libs.get(name)
     if (existing) {
-      const current = existing.toString()
-      if (current !== source) {
-        existing.delete(0, current.length)
-        if (source) existing.insert(0, source)
-      }
+      // Only the changed middle is replaced, so an edit as text merges with others.
+      applyTextDiff(existing, existing.toString(), source)
     } else {
       libs.set(name, newText(source))
     }

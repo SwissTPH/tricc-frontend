@@ -53,7 +53,7 @@ import { SimpleSelect } from '../components/ui/select.js'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs.js'
 import { WrappingInput } from '../components/WrappingInput.js'
 import { Textarea } from '../components/ui/textarea.js'
-import { RetrievalFields } from './RetrievalFields.js'
+import { RetrievalFields } from '../logic/RetrievalFields.js'
 import { carryFlavourRenames, flavourUses, uniqueFlavour } from './flavours.js'
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/

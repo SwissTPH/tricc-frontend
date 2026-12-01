@@ -30,6 +30,10 @@ export interface CqlEditorContext {
   /** The page the expression is on: its names come first in the search. */
   activityId?: string
   onReveal?: (activityId: string, nodeId: string) => void
+  /** In a function body: its parameters, offered in completion and Insert. */
+  bodyParams?: { name: string; type: string }[]
+  /** Project functions not offered: in a function body, itself and those that call it. */
+  excludeFunctions?: string[]
 }
 
 /**
@@ -108,6 +112,7 @@ export function CqlEditor({
         params: ctx.params,
         inBlock: ctx.inBlock,
         activityId: ctx.activityId,
+        bodyParams: ctx.bodyParams,
       }}
       marks={marks}
       highlight={fromReadable}
@@ -174,6 +179,7 @@ export function CqlEditor({
             names={ctx.names}
             params={ctx.params}
             retrievals={ctx.retrievals}
+            bodyParams={ctx.bodyParams}
             inBlock={ctx.inBlock}
             onInsert={(text, select) => sourceRef.current?.insert(text, select)}
           />

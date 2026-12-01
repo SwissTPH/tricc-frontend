@@ -52,13 +52,15 @@ test('a prefilled value moves to the retrieval dictionary, and a retrieval is ma
   await page.getByTestId('populate-move-to-retrieval').click()
   await expect(page.getByTestId('node-n-populate')).toHaveCount(0)
 
+  // Retrievals are on the Logic tab (feature/20261201-calculate-functions.md), not the dictionary.
   await page.getByTestId('tab-dictionary').click()
-  await page.locator('[data-dictionary="retrieve"]').click()
-  await expect(page.getByTestId('dictionary-retrieve-note')).toBeVisible()
-  await expect(page.getByTestId('concept-row-#prev_weight')).toContainText('History')
-  await expect(page.getByTestId('concept-row-#prev_weight')).toContainText('P30D')
+  await expect(page.locator('[data-dictionary="retrieve"]')).toHaveCount(0)
+  await page.getByTestId('tab-logic').click()
+  await expect(page.getByTestId('logic-retrieve-note')).toBeVisible()
+  await expect(page.getByTestId('retrieval-row-#prev_weight')).toContainText('History')
+  await expect(page.getByTestId('retrieval-row-#prev_weight')).toContainText('P30D')
 
-  await page.getByTestId('concept-add').click()
+  await page.getByTestId('retrieval-add').click()
   await expect(page.getByTestId('concept-dialog')).toContainText('New retrieval')
   await page.getByTestId('concept-code').fill('#age_months')
   await page.getByTestId('concept-display').fill('Age in months')
@@ -66,5 +68,5 @@ test('a prefilled value moves to the retrieval dictionary, and a retrieval is ma
   await page.getByTestId('retrieval-function-option-AgeInMonths').click()
   await page.getByTestId('concept-dialog-save').click()
   await expect(page.getByTestId('concept-dialog')).toHaveCount(0)
-  await expect(page.getByTestId('concept-row-#age_months')).toContainText('Age in months')
+  await expect(page.getByTestId('retrieval-row-#age_months')).toContainText('Age in months')
 })

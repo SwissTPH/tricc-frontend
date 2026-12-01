@@ -55,6 +55,8 @@ export interface CompletionContext {
   scope?: NameScope
   /** Names of this page come first. */
   activityId?: string
+  /** In a function body: its parameters, used by name (feature/20261201-calculate-functions.md §3). */
+  bodyParams?: { name: string; type: string }[]
 }
 
 const LIMIT = 30
@@ -129,7 +131,16 @@ export function completionAt(
   const word = /(?:^|[^\w."'])([A-Za-z_][A-Za-z0-9_]*)$/.exec(before)
   if (word && word[1]!.length >= 2 && !/^\w/.test(after)) {
     const prefix = word[1]!.toLowerCase()
-    const items = Object.entries(FUNCTION_LABELS)
+    const params: CompletionItem[] = (ctx.bodyParams ?? [])
+      .filter((p) => p.name.toLowerCase().startsWith(prefix))
+      .map((p) => ({
+        key: `param-${p.name}`,
+        label: p.name,
+        detail: `parameter · ${p.type}`,
+        insert: p.name,
+        testId: `${ctx.testId}-complete-param-${p.name}`,
+      }))
+    const catalogue = Object.entries(FUNCTION_LABELS)
       .filter(([name, f]) => name.toLowerCase().startsWith(prefix) || f.label.includes(prefix))
       .slice(0, LIMIT)
       .map(([name, f]) => {
@@ -144,6 +155,7 @@ export function completionAt(
             ctx.inBlock && f.reads ? 'Reads stored data; not allowed in a block.' : undefined,
         }
       })
+    const items = [...params, ...catalogue].slice(0, LIMIT)
     return items.length ? { kind: 'function', from: cursor - word[1]!.length, items } : undefined
   }
   return undefined

@@ -3503,3 +3503,117 @@ ol.tricc-segment-rows > li::before {
   opacity: 0.4;
   cursor: default;
 }
+
+/* The Logic tab (feature/20261201-calculate-functions.md §3): functions, retrievals, libraries. */
+.tricc-logic {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tricc-logic .tricc-editor__header {
+  padding-left: 0;
+  padding-right: 0;
+}
+.tricc-logic .tricc-editor__header input[type='search'] {
+  flex: 1 1 auto;
+  max-width: 24rem;
+}
+.tricc-logic h2 {
+  font-size: 15px;
+  margin: 12px 0 4px;
+}
+.tricc-logic__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tricc-logic__libraries,
+.tricc-function__usage {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tricc-logic__text {
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  border: 1px solid var(--tricc-border);
+  border-radius: 6px;
+  padding: 8px;
+}
+.tricc-nav__logic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tricc-nav__logic ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tricc-nav__section {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 8px 0 0;
+}
+.tricc-function__grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 24rem);
+  gap: 8px 12px;
+  align-items: center;
+}
+.tricc-function__actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.tricc-function__library {
+  font-weight: normal;
+  color: var(--tricc-text-muted);
+}
+.tricc-function__params {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tricc-function__params th,
+.tricc-function__params td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--tricc-border);
+}
+.tricc-function__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.tricc-function__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--tricc-border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 13px;
+}
+.tricc-function__x {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--tricc-text-muted);
+}
+.tricc-function__error {
+  color: var(--tricc-error);
+}

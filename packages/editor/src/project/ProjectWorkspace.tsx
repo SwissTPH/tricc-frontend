@@ -5,6 +5,7 @@ import { BlocksView } from '../blocks/BlocksView.js'
 import { TERMS } from '../blocks/terms.js'
 import { MediaView } from '../media/MediaView.js'
 import { TablesView } from '../tables/TablesView.js'
+import { LogicView, type LogicItem } from '../logic/LogicView.js'
 import { OpenProjectProvider } from '../runtime/context.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
@@ -76,6 +77,9 @@ export function ProjectWorkspace({
   const [discussJump, setDiscussJump] = useState<DiscussionJump | null>(null)
   const [dictionary, setDictionary] = useState(false)
   const [media, setMedia] = useState(false)
+  /** The Logic tab's view, and what it has open (feature/20261201-calculate-functions.md §3). */
+  const [logic, setLogic] = useState(false)
+  const [logicItem, setLogicItem] = useState<LogicItem | undefined>(undefined)
   /** The decision tables view, and the table open in it. */
   const [tables, setTables] = useState(false)
   const [tableId, setTableId] = useState<string | undefined>(undefined)
@@ -88,6 +92,7 @@ export function ProjectWorkspace({
 
   const openNode = useCallback((nextActivity: string, nodeId: string) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
     setTables(false)
     setBlocks(false)
@@ -98,6 +103,7 @@ export function ProjectWorkspace({
   }, [])
   const openEdge = useCallback((nextActivity: string, edgeId: string) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
     setTables(false)
     setBlocks(false)
@@ -106,17 +112,34 @@ export function ProjectWorkspace({
     setFocus({ activityId: nextActivity, edgeId })
     setTrail((t) => nextTrail(t, nextActivity, 'reset'))
   }, [])
-  const openConcept = useCallback((key: ConceptKey) => {
-    setConcept(key)
-    setDictionarySystem(key.system)
+  const openLogic = useCallback((item?: LogicItem) => {
+    setDictionary(false)
     setMedia(false)
     setTables(false)
     setBlocks(false)
     setLibrary(null)
-    setDictionary(true)
+    setConcept(undefined)
+    setLogicItem(item)
+    setLogic(true)
   }, [])
+  const openConcept = useCallback(
+    (key: ConceptKey) => {
+      // A retrieval (`#code`) is on the Logic tab, no longer with the concepts.
+      if (key.code.startsWith('#')) return openLogic({ kind: 'retrieval', code: key.code })
+      setConcept(key)
+      setDictionarySystem(key.system)
+      setLogic(false)
+      setMedia(false)
+      setTables(false)
+      setBlocks(false)
+      setLibrary(null)
+      setDictionary(true)
+    },
+    [openLogic],
+  )
   const openActivity = useCallback((id: string | undefined) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
     setTables(false)
     setBlocks(false)
@@ -150,6 +173,7 @@ export function ProjectWorkspace({
   /** Through a goto: the activity is added to the breadcrumb. */
   const followActivity = useCallback((next: string) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
     setTables(false)
     setBlocks(false)
@@ -164,6 +188,8 @@ export function ProjectWorkspace({
   }, [])
   const showView = useCallback((view: OverviewView | null) => {
     setDictionary(view === 'dictionary')
+    setLogic(view === 'logic')
+    setLogicItem(undefined)
     setMedia(view === 'media')
     setTables(view === 'tables')
     // Each view opens on its list, as the Activities tab does: the Tables tab leaves an open table.
@@ -173,33 +199,47 @@ export function ProjectWorkspace({
     setConcept(undefined)
   }, [])
 
-  const sideView = dictionary || media || tables || blocks || library !== null
+  const sideView = dictionary || logic || media || tables || blocks || library !== null
   const crumbs = project ? (
     <Breadcrumbs
       trail={sideView ? [] : trail}
       extra={
         dictionary
           ? 'Data dictionary'
-          : media
-            ? 'Media'
-            : tables
-              ? tableId
-                ? [
-                    {
-                      label: 'Decision tables',
-                      testId: 'crumb-tables',
-                      onClick: () => setTableId(undefined),
-                    },
-                    { label: tableId },
-                  ]
-                : 'Decision tables'
-              : blocks
-                ? TERMS.blocks
-                : library === 'process'
-                  ? 'Segments'
-                  : library === 'activity'
-                    ? 'Activities'
-                    : undefined
+          : logic
+            ? logicItem && logicItem.kind !== 'retrieval' && logicItem.kind !== 'new-retrieval'
+              ? [
+                  { label: 'Logic', testId: 'crumb-logic', onClick: () => setLogicItem(undefined) },
+                  {
+                    label:
+                      logicItem.kind === 'function'
+                        ? logicItem.code
+                        : logicItem.kind === 'library'
+                          ? logicItem.key
+                          : 'New function',
+                  },
+                ]
+              : 'Logic'
+            : media
+              ? 'Media'
+              : tables
+                ? tableId
+                  ? [
+                      {
+                        label: 'Decision tables',
+                        testId: 'crumb-tables',
+                        onClick: () => setTableId(undefined),
+                      },
+                      { label: tableId },
+                    ]
+                  : 'Decision tables'
+                : blocks
+                  ? TERMS.blocks
+                  : library === 'process'
+                    ? 'Segments'
+                    : library === 'activity'
+                      ? 'Activities'
+                      : undefined
       }
       {...(onHome ? { onHome } : {})}
       onProject={() => {
@@ -224,6 +264,7 @@ export function ProjectWorkspace({
         dictionaryOpen={dictionary}
         dictionarySystem={dictionary ? dictionarySystem : undefined}
         onOpenDictionary={(system) => {
+          setLogic(false)
           setMedia(false)
           setTables(false)
           setBlocks(false)
@@ -234,9 +275,13 @@ export function ProjectWorkspace({
         }}
         onOpenConcept={openConcept}
         onOpenNode={openNode}
+        logicOpen={logic}
+        logicItem={logic ? logicItem : undefined}
+        onOpenLogic={openLogic}
         mediaOpen={media}
         onOpenMedia={() => {
           setDictionary(false)
+          setLogic(false)
           setBlocks(false)
           setLibrary(null)
           setMedia(true)
@@ -258,6 +303,13 @@ export function ProjectWorkspace({
         <MediaView onOpenConcept={openConcept} />
       ) : tables ? (
         <TablesView open={tableId} onOpen={setTableId} onOpenNode={openNode} />
+      ) : logic ? (
+        <LogicView
+          open={logicItem}
+          onOpen={setLogicItem}
+          onOpenNode={openNode}
+          onOpenActivity={openActivity}
+        />
       ) : dictionary ? (
         <DictionaryView
           system={dictionarySystem}
@@ -348,6 +400,13 @@ function GoToCommands({
       label: 'Go to data dictionary',
       keywords: ['concepts', 'terminology'],
       run: () => onShowView('dictionary'),
+    },
+    {
+      id: 'nav.logic',
+      group: 'Go to',
+      label: 'Go to logic',
+      keywords: ['functions', 'retrievals', 'library', 'cql'],
+      run: () => onShowView('logic'),
     },
     {
       id: 'nav.media',

@@ -9,6 +9,7 @@ import {
   effectiveParams,
   mergeImages,
   projectDictionaries,
+  projectFunctions,
   readActivityFile,
   resolve,
   type ConceptKey,
@@ -24,6 +25,7 @@ import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { Icon } from '../theme/Icon.js'
 import { TERMS } from '../blocks/terms.js'
+import { retrievalRows, type LogicItem } from '../logic/LogicView.js'
 import {
   EMPTY_SEGMENT,
   NewSegmentFields,
@@ -72,6 +74,9 @@ export function ActivityNavigator({
   onOpenBlocks,
   libraryOpen,
   onOpenLibrary,
+  logicOpen,
+  logicItem,
+  onOpenLogic,
 }: {
   selected: string | undefined
   onSelect: (id: string | undefined) => void
@@ -104,6 +109,14 @@ export function ActivityNavigator({
   libraryOpen?: 'process' | 'activity'
   /** Shows the Segments or Activities grid in the main area, from its tab. */
   onOpenLibrary?: (kind: 'process' | 'activity') => void
+  /** Whether the Logic tab's view fills the main area, and what it has open. */
+  logicOpen?: boolean
+  logicItem?: LogicItem
+  /**
+   * Shows the Logic tab (feature/20261201-calculate-functions.md §3): functions and retrievals.
+   * Choosing one opens it in the main area; the tab itself opens the lists.
+   */
+  onOpenLogic?: (item?: LogicItem) => void
 }) {
   const project = useProjectSnapshot()
   const canWrite = useCanWrite()
@@ -112,7 +125,11 @@ export function ActivityNavigator({
   const [draft, setDraft] = useState<LibraryDraft | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [tab, setTab] = useState<LibraryTab | 'dictionary' | 'media' | 'tables'>('activity')
+  const [tab, setTab] = useState<LibraryTab | 'dictionary' | 'logic' | 'media' | 'tables'>(
+    'activity',
+  )
+  const [functionQuery, setFunctionQuery] = useState('')
+  const [retrievalQuery, setRetrievalQuery] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [blockQuery, setBlockQuery] = useState('')
   const [overflows, setOverflows] = useState(false)
@@ -154,7 +171,11 @@ export function ActivityNavigator({
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
   }, [closeSearch, openPalette])
-  const dictionaries = projectDictionaries(project)
+  // Retrievals are listed on the Logic tab, not with the concepts.
+  const dictionaries = projectDictionaries(project).filter((d) => d.kind !== 'retrieve')
+  const functions = projectFunctions(project)
+  const retrievals = retrievalRows(project)
+  const libraries = Object.keys(project.libraries).sort()
 
   const ids = Object.keys(project.activities).sort()
   const processActivities = ids.filter((id) => activityKind(project.activities[id]!) === 'process')
@@ -166,8 +187,8 @@ export function ActivityNavigator({
       if (n.type === 'block' && n.link) blockUses.set(n.link, (blockUses.get(n.link) ?? 0) + 1)
     }
   }
-  const conceptCount = Object.values(project.codeSystems).reduce(
-    (n, cs) => n + cs.conceptOrder.length,
+  const conceptCount = dictionaries.reduce(
+    (n, d) => n + (d.codeSystem?.conceptOrder.length ?? 0),
     0,
   )
   const selectedActivity = selected ? project.activities[selected] : undefined
@@ -184,17 +205,21 @@ export function ActivityNavigator({
   // The dictionary and media tabs follow the main area: open there, selected here.
   useEffect(() => {
     if (dictionaryOpen) setTab('dictionary')
+    else if (logicOpen) setTab('logic')
     else if (mediaOpen) setTab('media')
     else if (tablesOpen) setTab('tables')
     else if (blocksOpen) setTab('block')
     else if (libraryOpen) setTab(libraryOpen)
     else
       setTab((current) =>
-        current === 'dictionary' || current === 'media' || current === 'tables'
+        current === 'dictionary' ||
+        current === 'logic' ||
+        current === 'media' ||
+        current === 'tables'
           ? (selectedKind ?? 'activity')
           : current,
       )
-  }, [dictionaryOpen, mediaOpen, tablesOpen, blocksOpen, libraryOpen, selectedKind])
+  }, [dictionaryOpen, logicOpen, mediaOpen, tablesOpen, blocksOpen, libraryOpen, selectedKind])
 
   const label = (id: string) => resolve(project.activities[id]?.title, lang, lang) ?? id
   const taken = new Set(ids)
@@ -453,6 +478,26 @@ export function ActivityNavigator({
               <span className="tricc-nav__count">{conceptCount}</span>
             </button>
           )}
+          {onOpenLogic && (
+            <button
+              type="button"
+              role="tab"
+              id="tab-logic"
+              aria-selected={tab === 'logic'}
+              aria-controls="logic-panel"
+              data-testid="tab-logic"
+              title="Functions and retrievals: how values are obtained"
+              onClick={() => {
+                setTab('logic')
+                onOpenLogic()
+              }}
+            >
+              Logic
+              <span className="tricc-nav__count" data-testid="tab-logic-count">
+                {functions.length + retrievals.length}
+              </span>
+            </button>
+          )}
           {onOpenMedia && (
             <button
               type="button"
@@ -507,7 +552,7 @@ export function ActivityNavigator({
             onClick={() => openPalette('search')}
           />
         </span>
-        {tab !== 'dictionary' && tab !== 'media' && tab !== 'tables' && (
+        {tab !== 'dictionary' && tab !== 'logic' && tab !== 'media' && tab !== 'tables' && (
           <>
             {canWrite && (
               <span className="tricc-nav__create">
@@ -573,6 +618,110 @@ export function ActivityNavigator({
           Decision tables: doses and other values looked up from inputs. Expressions call them with
           DMN('name', …).
         </p>
+      ) : tab === 'logic' ? (
+        <section
+          id="logic-panel"
+          role="tabpanel"
+          aria-labelledby="tab-logic"
+          className="tricc-nav__logic"
+        >
+          <h3 className="tricc-nav__section">
+            Functions <span className="tricc-nav__count">{functions.length}</span>
+          </h3>
+          <Input
+            size="sm"
+            type="search"
+            data-testid="logic-function-filter"
+            aria-label="Filter functions"
+            placeholder="Filter"
+            value={functionQuery}
+            onChange={(e) => setFunctionQuery(e.target.value)}
+          />
+          <ul data-testid="logic-function-list">
+            {functions
+              .filter((f) => f.code.toLowerCase().includes(functionQuery.trim().toLowerCase()))
+              .map((f) => (
+                <li key={f.code}>
+                  <button
+                    type="button"
+                    className="tricc-chip"
+                    data-testid={`nav-function-${f.code}`}
+                    aria-current={logicItem?.kind === 'function' && logicItem.code === f.code}
+                    onClick={() => onOpenLogic?.({ kind: 'function', code: f.code })}
+                  >
+                    {f.code}
+                    <span className="tricc-nav__process">{f.params.length}</span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {canWrite && (
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              data-testid="nav-function-add"
+              onClick={() => onOpenLogic?.({ kind: 'new-function' })}
+            >
+              + Function
+            </Button>
+          )}
+          <h3 className="tricc-nav__section">
+            Retrievals <span className="tricc-nav__count">{retrievals.length}</span>
+          </h3>
+          <Input
+            size="sm"
+            type="search"
+            data-testid="logic-retrieval-filter"
+            aria-label="Filter retrievals"
+            placeholder="Filter"
+            value={retrievalQuery}
+            onChange={(e) => setRetrievalQuery(e.target.value)}
+          />
+          <ul data-testid="logic-retrieval-list">
+            {retrievals
+              .filter((r) =>
+                `${r.code} ${r.display}`
+                  .toLowerCase()
+                  .includes(retrievalQuery.trim().toLowerCase()),
+              )
+              .map((r) => (
+                <li key={r.code}>
+                  <button
+                    type="button"
+                    className="tricc-chip"
+                    data-testid={`nav-retrieval-${r.code}`}
+                    title={r.display}
+                    aria-current={logicItem?.kind === 'retrieval' && logicItem.code === r.code}
+                    onClick={() => onOpenLogic?.({ kind: 'retrieval', code: r.code })}
+                  >
+                    {r.code}
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {libraries.length > 0 && (
+            <>
+              <h3 className="tricc-nav__section">Libraries</h3>
+              <ul data-testid="logic-library-list">
+                {libraries.map((key) => (
+                  <li key={key}>
+                    <button
+                      type="button"
+                      className="tricc-chip"
+                      data-testid={`nav-library-${key}`}
+                      title={`Open ${key} as text`}
+                      aria-current={logicItem?.kind === 'library' && logicItem.key === key}
+                      onClick={() => onOpenLogic?.({ kind: 'library', key })}
+                    >
+                      {key} · Open as text
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       ) : tab === 'media' ? (
         <p id="media-panel" role="tabpanel" aria-labelledby="tab-media" className="tricc-nav__note">
           The pictures of the project. Texts show them; add, rename or replace them here.
