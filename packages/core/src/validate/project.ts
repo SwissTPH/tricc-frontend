@@ -7,6 +7,7 @@ import { validateParams } from './params.js'
 import { validateRetrievals } from './retrievals.js'
 import { validateTables } from './tables.js'
 import { issue, type Issue } from './types.js'
+import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
 import {
   FLAVOUR_CODE,
   conceptFlavours,
@@ -55,9 +56,56 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateParams(project, options.lang))
   issues.push(...validateRetrievals(project))
   issues.push(...validateTables(project))
+  issues.push(...validateUnits(project))
   if (options.lang) {
     issues.push(...options.lang.validateExpressions(project))
     if (options.lang.checkCapabilities) issues.push(...options.lang.checkCapabilities(project))
+  }
+  return issues
+}
+
+/**
+ * Quantity units in UCUM (feature/20261127-decision-table-quantities.md §2): a quantity
+ * concept's `unit`, and a quantity question's `unit_code` when its system is UCUM (or not
+ * set). A warning with suggestions: an export still writes the unit as given.
+ */
+export function validateUnits(project: Project): Issue[] {
+  const issues: Issue[] = []
+  const hint = (code: string): string => {
+    const check = validateUnit(code)
+    return check.valid ? '' : check.message
+  }
+  for (const cs of Object.values(project.codeSystems)) {
+    for (const code of cs.conceptOrder) {
+      const c = cs.concepts[code]
+      if (!c || c.dataType !== 'quantity' || !c.unit) continue
+      const message = hint(c.unit)
+      if (message) {
+        issues.push(
+          issue('concept.unit-ucum', 'warning', `"${code}": ${message}`, {
+            conceptCode: code,
+            codeSystem: cs.id,
+            field: 'unit',
+          }),
+        )
+      }
+    }
+  }
+  for (const id of Object.keys(project.activities).sort()) {
+    for (const node of Object.values(project.activities[id]!.nodes)) {
+      if (node.type !== 'quantity' || !node.unit_code) continue
+      if (node.unit_system && node.unit_system !== UCUM_SYSTEM) continue
+      const message = hint(node.unit_code)
+      if (message) {
+        issues.push(
+          issue('node.unit-ucum', 'warning', `"${node.name ?? node.id}": ${message}`, {
+            activityId: id,
+            nodeId: node.id,
+            field: 'unit_code',
+          }),
+        )
+      }
+    }
   }
   return issues
 }

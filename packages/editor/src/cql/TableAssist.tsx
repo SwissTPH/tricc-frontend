@@ -1,7 +1,7 @@
 import {
   TABLE_FUNCTIONS,
   boundArguments,
-  callPolicy,
+  callResultType,
   effectiveAliases,
   tableCalls,
   type DecisionTable,
@@ -12,6 +12,15 @@ import {
 export function tableCallText(table: DecisionTable): string {
   const args = table.inputs.map((c) => `, "${c.concept ?? c.name}"`).join('')
   return `DMN('${table.id}'${args})`
+}
+
+/**
+ * What `DMN('<table>', …)` gives, with the unit of a quantity output: `Quantity (mL)`,
+ * `List<String>` (feature/20261127-decision-table-quantities.md §2).
+ */
+export function tableResultLabel(table: DecisionTable): string {
+  const result = callResultType({ function: 'DMN' }, table)
+  return result.unit ? `${result.type} (${result.unit})` : result.type
 }
 
 /** A table name being typed: `DMN('dia|` → the prefix and where it starts. */
@@ -96,7 +105,8 @@ export function TableAssist({
   const current = call.alias
     ? table.inputs.findIndex((c) => c.name === call.alias!.args[argIndex])
     : argIndex - 1
-  const list = callPolicy(call, table) === 'rule_order'
+  const result = callResultType(call, table)
+  const list = result.list
   const outputs = call.output ? [call.output] : table.outputs.slice(0, 1).map((o) => o.name)
   return (
     <p className="tricc-cql__signature" data-testid={`${testId}-signature`}>
@@ -113,6 +123,11 @@ export function TableAssist({
       → {list ? 'a list of ' : ''}
       {outputs.join(', ')}
       {list ? ' (every matching row)' : ' (first matching row)'}
+      {': '}
+      <code data-testid={`${testId}-result-type`}>
+        {result.type}
+        {result.unit ? ` (${result.unit})` : ''}
+      </code>
     </p>
   )
 }

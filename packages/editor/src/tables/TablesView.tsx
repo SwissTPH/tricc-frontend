@@ -3,6 +3,7 @@ import {
   HIT_POLICIES,
   TABLE_COLUMN_TYPES,
   evaluateTable,
+  unitName,
   tableProblems,
   tableUsage,
   validateTables,
@@ -18,6 +19,7 @@ import {
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { ConfirmDelete } from '../components/Dialog.js'
 import { Typeahead, type TypeaheadOption } from '../components/Typeahead.js'
+import { UnitInput } from '../components/UnitInput.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { TABLE_FILE_ACCEPT, downloadTable, readTableFile, type TableFormat } from './files.js'
@@ -43,6 +45,7 @@ const TYPE_TEXT: Record<TableColumnType, string> = {
   integer: 'Whole number',
   decimal: 'Number',
   boolean: 'Yes/no',
+  quantity: 'Quantity',
 }
 
 /**
@@ -278,7 +281,7 @@ function TableEditor({
   const set = (next: DecisionTable) => mutate((tx) => tx.setDecisionTable(next))
 
   const inputValues: InputValue[] = table.inputs.map((col) =>
-    parseTestValue(testValues[col.name] ?? '', col.type),
+    parseTestValue(testValues[col.name] ?? '', col),
   )
   const tested = Object.values(testValues).some((v) => v !== '')
   const result = tested ? evaluateTable(table, inputValues) : undefined
@@ -350,6 +353,8 @@ function TableEditor({
   const problemAt = (row: number, column: number) =>
     problems.find((p) => p.row === row && p.column === column)
   const rowProblem = (row: number) => problems.find((p) => p.row === row && p.column === undefined)
+  const columnProblem = (column: number) =>
+    problems.find((p) => p.row === undefined && p.column === column && p.code === 'E_DMN_UNIT')
 
   return (
     <section
@@ -474,6 +479,7 @@ function TableEditor({
                       disabled={!canWrite}
                       conceptOptions={conceptOptions}
                       project={project}
+                      unitProblem={columnProblem(i)}
                       onChange={(next) => updateColumn(i, next)}
                       onRemove={() => removeColumn(i)}
                       {...(i > 0 ? { onLeft: () => moveInput(i, -1) } : {})}
@@ -494,6 +500,7 @@ function TableEditor({
                       disabled={!canWrite}
                       conceptOptions={conceptOptions}
                       project={project}
+                      unitProblem={columnProblem(inputs + j)}
                       onChange={(next) => updateColumn(inputs + j, next)}
                       onRemove={() => removeColumn(inputs + j)}
                       testId={`table-output-${j}`}
@@ -660,7 +667,7 @@ function TableEditor({
           <div className="tricc-table-editor__fields">
             {table.inputs.map((col) => (
               <label key={col.name}>
-                {col.name}
+                {columnLabel(col)}
                 {col.type === 'boolean' ? (
                   <select
                     data-testid={`table-test-${col.name}`}
@@ -675,8 +682,19 @@ function TableEditor({
                   <Input
                     size="sm"
                     data-testid={`table-test-${col.name}`}
-                    placeholder="not entered"
-                    inputMode={col.type === 'string' ? undefined : 'decimal'}
+                    placeholder={
+                      col.type === 'quantity' && col.unit
+                        ? `not entered (11.5 or 11.5 ${col.unit})`
+                        : 'not entered'
+                    }
+                    title={
+                      col.type === 'quantity'
+                        ? `A number in ${col.unit ?? 'the column unit'}, or a number and its UCUM unit (11500 g): it is converted.`
+                        : undefined
+                    }
+                    inputMode={
+                      col.type === 'string' || col.type === 'quantity' ? undefined : 'decimal'
+                    }
                     value={testValues[col.name] ?? ''}
                     onChange={(e) => setTestValues({ ...testValues, [col.name]: e.target.value })}
                   />
@@ -767,6 +785,7 @@ function ColumnHeader({
   disabled,
   conceptOptions,
   project,
+  unitProblem,
   onChange,
   onRemove,
   onLeft,
@@ -778,6 +797,7 @@ function ColumnHeader({
   disabled: boolean
   conceptOptions: TypeaheadOption[]
   project: Project
+  unitProblem?: TableProblem | undefined
   onChange: (next: TableColumn) => void
   onRemove: () => void
   onLeft?: () => void
@@ -795,12 +815,25 @@ function ColumnHeader({
         label={`${kind} name`}
         onCommit={(name) => name && onChange({ ...column, name })}
       />
+      {column.type === 'quantity' && (
+        <span
+          className="tricc-table-grid__unit"
+          data-testid={`${testId}-unit-label`}
+          title={column.unit ? unitName(column.unit) : 'No unit yet'}
+        >
+          {columnLabel(column)}
+        </span>
+      )}
       <select
         data-testid={`${testId}-type`}
         aria-label={`${column.name} type`}
         value={column.type}
         disabled={disabled}
-        onChange={(e) => onChange({ ...column, type: e.target.value as TableColumnType })}
+        onChange={(e) =>
+          onChange(
+            withType(column, e.target.value as TableColumnType, conceptUnit(project, column)),
+          )
+        }
       >
         {TABLE_COLUMN_TYPES.map((t) => (
           <option key={t} value={t}>
@@ -808,6 +841,27 @@ function ColumnHeader({
           </option>
         ))}
       </select>
+      {column.type === 'quantity' && (
+        <>
+          <UnitInput
+            size="sm"
+            testId={`${testId}-unit`}
+            value={column.unit ?? ''}
+            disabled={disabled}
+            aria-label={`${column.name} unit (UCUM)`}
+            placeholder="Unit: kg, month, mL…"
+            className={unitProblem ? 'tricc-table-grid__invalid' : undefined}
+            title={unitProblem?.message}
+            check={false}
+            onChange={(unit) => onChange({ ...column, unit: unit.trim() })}
+          />
+          {unitProblem && (
+            <span className="tricc-tables__error" data-testid={`${testId}-unit-problem`}>
+              {unitProblem.message}
+            </span>
+          )}
+        </>
+      )}
       {kind === 'input' &&
         (column.concept ? (
           <span className="tricc-table-grid__concept" data-testid={`${testId}-concept`}>
@@ -842,11 +896,8 @@ function ColumnHeader({
               initialSuggestions={0}
               onSelect={(code) => {
                 const picked = findConcept(project, code)
-                onChange({
-                  ...column,
-                  concept: code,
-                  type: columnTypeOf(picked?.dataType) ?? column.type,
-                })
+                const type = columnTypeOf(picked?.dataType) ?? column.type
+                onChange(withType({ ...column, concept: code }, type, picked?.unit))
               }}
             />
           )
@@ -896,6 +947,7 @@ function CommitInput({
   testId,
   problem,
   label,
+  placeholder,
 }: {
   value: string
   onCommit: (value: string) => void
@@ -903,6 +955,7 @@ function CommitInput({
   testId: string
   problem?: TableProblem | undefined
   label?: string
+  placeholder?: string
 }) {
   const [draft, setDraft] = useState<string | undefined>(undefined)
   const commit = () => {
@@ -914,6 +967,7 @@ function CommitInput({
       size="sm"
       data-testid={testId}
       aria-label={label}
+      placeholder={placeholder}
       aria-invalid={problem ? true : undefined}
       title={problem?.message}
       className={problem ? 'tricc-table-grid__invalid' : undefined}
@@ -961,35 +1015,77 @@ export function columnTypeOf(dataType: string | undefined): TableColumnType | un
     dataType === 'integer' ||
     dataType === 'decimal' ||
     dataType === 'boolean' ||
-    dataType === 'string'
+    dataType === 'string' ||
+    dataType === 'quantity'
   )
     return dataType
   return undefined
 }
 
-function parseTestValue(text: string, type: TableColumnType): InputValue {
+/** `weight (kg)` for a quantity column, else its name. */
+export function columnLabel(column: TableColumn): string {
+  return column.type === 'quantity' ? `${column.name} (${column.unit || '?'})` : column.name
+}
+
+/**
+ * The column with another type: a quantity keeps its unit or takes the concept's; any other
+ * type drops the unit.
+ */
+function withType(
+  column: TableColumn,
+  type: TableColumnType,
+  fromConcept: string | undefined,
+): TableColumn {
+  const { unit, ...rest } = column
+  if (type !== 'quantity') return { ...rest, type }
+  return { ...rest, type, unit: unit || fromConcept || '' }
+}
+
+/** The unit of the column's concept: a dictionary concept's, or a question's UCUM code. */
+function conceptUnit(project: Project, column: TableColumn): string | undefined {
+  if (!column.concept) return undefined
+  const concept = findConcept(project, column.concept)
+  if (concept?.unit) return concept.unit
+  for (const a of Object.values(project.activities)) {
+    for (const n of Object.values(a.nodes)) {
+      if (n.name === column.concept && (n.unit_code || n.unit)) return n.unit_code ?? n.unit
+    }
+  }
+  return undefined
+}
+
+/** A test value: a number, or for a quantity column a number and a unit (`11500 g`). */
+export function parseTestValue(text: string, column: TableColumn): InputValue {
   const t = text.trim()
   if (t === '') return null
-  if (type === 'boolean') return t === 'true'
-  if (type === 'string') return text
-  const n = Number(t.replace(',', '.'))
-  return Number.isFinite(n) ? n : null
+  if (column.type === 'boolean') return t === 'true'
+  if (column.type === 'string') return text
+  const m = /^(-?\d+(?:[.,]\d+)?)\s*(.*)$/.exec(t)
+  if (!m) return null
+  const n = Number(m[1]!.replace(',', '.'))
+  const unit = m[2]!.trim()
+  if (unit && column.type === 'quantity') return { value: n, unit }
+  return unit ? null : n
 }
 
 function show(values: (CellValue | undefined)[], table: DecisionTable): string {
   return values
-    .map(
-      (v, i) =>
-        (table.outputs.length > 1 ? `${table.outputs[i]?.name} = ` : '') +
-        (v === undefined ? '?' : String(v) === '' ? '(empty)' : String(v)),
-    )
+    .map((v, i) => {
+      const col = table.outputs[i]
+      const name = table.outputs.length > 1 ? `${col?.name} = ` : ''
+      if (v === undefined) return `${name}?`
+      if (String(v) === '') return `${name}(empty)`
+      const unit = col?.type === 'quantity' && col.unit ? ` ${col.unit}` : ''
+      return `${name}${String(v)}${unit}`
+    })
     .join(', ')
 }
 
 function describeResult(table: DecisionTable, result: ReturnType<typeof evaluateTable>): string {
   const rows = (list: number[]) => list.map((r) => r + 1).join(', ')
-  if (result.matches.length === 0) return 'No row matches: the result is empty.'
-  const matched = `Matching rows: ${rows(result.matches)}.`
+  const unread = result.inputProblems.map((p) => `${p.message} `).join('')
+  if (result.matches.length === 0) return `${unread}No row matches: the result is empty.`
+  const matched = `${unread}Matching rows: ${rows(result.matches)}.`
   if (result.policy === 'rule_order') {
     const list = result.value as (CellValue | undefined)[][]
     return `${matched} List: ${list.map((v) => `[${show(v, table)}]`).join(', ')}.`

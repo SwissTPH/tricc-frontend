@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useState } from 'react'
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   createProject,
@@ -35,6 +35,13 @@ function seed(): Project {
       ],
       outputs: [{ name: 'dose', type: 'string' }],
       rules: [['>= 3', '-', '0.4']],
+    },
+    dose_ml: {
+      id: 'dose_ml',
+      hitPolicy: 'first',
+      inputs: [{ name: 'weight', type: 'quantity', unit: 'kg' }],
+      outputs: [{ name: 'dose', type: 'quantity', unit: 'mL' }],
+      rules: [['>= 3', '0.4']],
     },
     dexamethasone: {
       id: 'dexamethasone',
@@ -129,6 +136,40 @@ describe('table calls in an expression field', () => {
     const signature = screen.getByTestId('f-signature')
     expect(signature).toHaveTextContent(`DMN('diazepam', weight, age) → dose (first matching row)`)
     expect(signature.querySelector('strong')).toHaveTextContent('age')
+    expect(screen.getByTestId('f-result-type')).toHaveTextContent('String')
+  })
+
+  it('types a quantity output as Quantity and checks argument units in place', async () => {
+    const h = await harness()
+    renderWith(h, <Field initial={`DMN('dose_ml', 37 'Cel')`} />)
+    fireEvent.click(screen.getByTestId('f-edit'))
+    const field = screen.getByTestId('f') as HTMLTextAreaElement
+    field.focus()
+    field.setSelectionRange(16, 16)
+    fireEvent.select(field)
+    expect(screen.getByTestId('f-result-type')).toHaveTextContent('Quantity (mL)')
+    const lint = screen.getByTestId('f-lint')
+    expect(lint.querySelector('[data-rule="E_DMN_UNIT"]')).toHaveTextContent('measure different')
+    // The large window lists the same unit problem.
+    fireEvent.click(screen.getByTestId('f-open-dialog'))
+    const window = screen.getByTestId('f-window')
+    expect(
+      within(window).getByTestId('f-dialog-lint').querySelector('[data-rule="E_DMN_UNIT"]'),
+    ).toHaveTextContent('measure different')
+  })
+
+  it('gives each table its result type and unit in completion and the insert menu', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWith(h, <Field />)
+    await user.type(screen.getByTestId('f'), "DMN('dose")
+    expect(screen.getByTestId('f-table-dose_ml')).toHaveTextContent('→ Quantity (mL)')
+    await user.clear(screen.getByTestId('f'))
+    await user.click(screen.getByTestId('f-insert'))
+    expect(screen.getByTestId('f-insert-table-dose_ml-type')).toHaveTextContent('→ Quantity (mL)')
+    expect(screen.getByTestId('f-insert-table-dexamethasone-type')).toHaveTextContent(
+      '→ List<String>',
+    )
   })
 
   it('inserts a table call', async () => {

@@ -179,6 +179,46 @@ describe('decision tables view', () => {
     expect(screen.getByTestId('table-problems')).toHaveTextContent('can both match')
   })
 
+  it('makes a column a quantity with a unit, shown in the header and the test panel', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWith(h, 'diazepam')
+    await user.selectOptions(screen.getByTestId('table-input-0-type'), 'quantity')
+    expect(table(h)?.inputs[0]).toEqual({
+      name: 'weight',
+      concept: 'weight',
+      type: 'quantity',
+      unit: '',
+    })
+    expect(screen.getByTestId('table-input-0-unit-problem')).toHaveTextContent('without a unit')
+    const unit = screen.getByTestId('table-input-0-unit')
+    // Leaving the field keeps what was typed; Enter would pick the suggested kg.
+    await user.type(unit, 'Kg')
+    await user.tab()
+    expect(screen.getByTestId('table-input-0-unit-problem')).toHaveTextContent('Did you mean kg')
+    // Searched by name: "months" gives mo.
+    await user.clear(unit)
+    await user.type(unit, 'months{Enter}')
+    expect(table(h)?.inputs[0]?.unit).toBe('mo')
+    await user.clear(unit)
+    await user.type(unit, 'kg{Enter}')
+    expect(table(h)?.inputs[0]?.unit).toBe('kg')
+    expect(screen.getByTestId('table-input-0-unit-label')).toHaveTextContent('weight (kg)')
+    expect(screen.queryByTestId('table-input-0-unit-problem')).toBeNull()
+
+    await user.selectOptions(screen.getByTestId('table-output-0-type'), 'quantity')
+    const dose = screen.getByTestId('table-output-0-unit')
+    await user.type(dose, 'mL{Enter}')
+    await user.type(screen.getByTestId('table-test-weight'), '11500 g')
+    expect(screen.getByTestId('table-test-result')).toHaveTextContent('Row 2 gives 1.2 mL.')
+    await user.clear(screen.getByTestId('table-test-weight'))
+    await user.type(screen.getByTestId('table-test-weight'), '37 Cel')
+    expect(screen.getByTestId('table-test-result')).toHaveTextContent('cannot be read')
+
+    await user.selectOptions(screen.getByTestId('table-input-0-type'), 'decimal')
+    expect(table(h)?.inputs[0]).toEqual({ name: 'weight', concept: 'weight', type: 'decimal' })
+  })
+
   it('adds, moves and removes columns, keeping the rows in step', async () => {
     const user = userEvent.setup()
     const h = await harness()

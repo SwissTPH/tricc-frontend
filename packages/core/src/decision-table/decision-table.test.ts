@@ -9,7 +9,12 @@ import { boundArguments, tableCalls } from './calls.js'
 import cells from '../lang/feel/cells.json' with { type: 'json' }
 import vectors from './__vectors__/tables.json' with { type: 'json' }
 
-function tableFromVector(raw: (typeof vectors.tables)['diazepam']): DecisionTable {
+type VectorTable = (typeof vectors.tables)['diazepam'] & {
+  inputs: { unit?: string }[]
+  outputs: { unit?: string }[]
+}
+
+function tableFromVector(raw: VectorTable): DecisionTable {
   return {
     id: raw.id,
     title: raw.title,
@@ -40,14 +45,44 @@ describe('cells (shared vectors)', () => {
 describe('tables (shared vectors)', () => {
   for (const c of vectors.cases) {
     it(`${c.table} ${JSON.stringify(c.inputs)}`, () => {
-      const table = tableFromVector(vectors.tables[c.table as 'diazepam'])
-      const first = evaluateTable(table, c.inputs, 'first')
+      const table = tableFromVector(vectors.tables[c.table as 'diazepam'] as VectorTable)
+      const inputs = c.inputs as InputValue[]
+      const first = evaluateTable(table, inputs, 'first')
       expect(first.matches).toEqual(c.matches)
       expect((first.value as unknown[])[0] ?? null).toBe(c.first)
-      const list = evaluateTable(table, c.inputs, 'rule_order')
+      expect(first.inputProblems.map((p) => p.column)).toEqual(
+        (c as { unit_errors?: number[] }).unit_errors ?? [],
+      )
+      const list = evaluateTable(table, inputs, 'rule_order')
       expect((list.value as unknown[][]).map((v) => v[0])).toEqual(c.list)
     })
   }
+})
+
+describe('quantities', () => {
+  const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
+  const dose = (inputs: InputValue[]) => (evaluateTable(quantity, inputs).value as unknown[])[0]
+
+  it('converts the arguments to the column unit (spec §3)', () => {
+    expect(dose([{ value: 11500, unit: 'g' }, null])).toBe(1.2)
+    expect(dose([{ value: 11.5, unit: 'kg' }, null])).toBe(1.2)
+    expect(dose([null, { value: 1, unit: 'a' }])).toBe(1.2)
+    const cel = evaluateTable(quantity, [{ value: 37, unit: 'Cel' }, null])
+    expect(cel.inputProblems).toEqual([expect.objectContaining({ code: 'E_DMN_UNIT', column: 0 })])
+    expect(cel.matches).toEqual([])
+  })
+
+  it('floors a whole-number column after conversion', () => {
+    const t: DecisionTable = {
+      id: 't',
+      hitPolicy: 'first',
+      inputs: [{ name: 'n', type: 'integer' }],
+      outputs: [{ name: 'o', type: 'string' }],
+      rules: [['= 2', 'two']],
+    }
+    expect(evaluateTable(t, [2.9]).matches).toEqual([0])
+    expect(evaluateTable(t, [{ value: 2.9, unit: 'kg' }]).matches).toEqual([0])
+  })
 })
 
 describe('hit policies', () => {
@@ -165,6 +200,34 @@ rules:                        # one cell per input, then the outputs
   - ["-",        "[2..5)",   "0.4"]
 `
     expect(decodeTableFile(authored, 'tables/diazepam.yaml')).toEqual(diazepam)
+  })
+
+  it('writes unit after type, and leaves tables without units unchanged', () => {
+    const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
+    const text = encodeTableFile(quantity)
+    expect(text).toContain(
+      '  - name: weight\n    concept: CHE.B6.DE07\n    type: quantity\n    unit: kg\n',
+    )
+    expect(text).toContain('  - name: dose\n    type: quantity\n    unit: mL\n')
+    expect(decodeTableFile(text, 't.yaml')).toEqual(quantity)
+    expect(encodeTableFile(decodeTableFile(text, 't.yaml'))).toBe(text)
+    expect(encodeTableFile(diazepam)).not.toContain('unit:')
+  })
+
+  it('checks quantity column units', () => {
+    const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
+    expect(tableProblems(quantity)).toEqual([])
+    const bad: DecisionTable = {
+      ...quantity,
+      inputs: [
+        { name: 'weight', type: 'quantity', unit: 'Kg' },
+        { name: 'age', type: 'quantity' },
+      ],
+      outputs: [{ name: 'dose', type: 'string', unit: 'mL' }],
+    }
+    const problems = tableProblems(bad).filter((p) => p.code === 'E_DMN_UNIT')
+    expect(problems.map((p) => p.column)).toEqual([0, 1, 2])
+    expect(problems[0]!.message).toMatch(/Did you mean kg/)
   })
 
   it('explains what is wrong with a file', () => {

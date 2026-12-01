@@ -1,12 +1,12 @@
 # Quantities and units in decision tables
 
-| Field             | Value                                                                                                                                                                                                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Status**        | Approved (2026-11-27, RFC #70)                                                                                                                                                                                                                                           |
-| **RFC**           | [#70](https://github.com/SwissTPH/tricc-frontend/issues/70)                                                                                                                                                                                                              |
-| **Branch target** | `feature/decision-table-quantities` → `develop`                                                                                                                                                                                                                          |
-| **Scope**         | `@tricc/core` (table model, evaluation, interchange, UCUM units), `@tricc/editor` (grid, test panel, concept unit field, `cql/TableAssist.tsx`), `tricc_oo` (cross-repo)                                                                                                 |
-| **Related**       | `20261120-decision-table-editor.md` (the table format this extends), `tricc/feature/20261123-decision-tables.md` (format and export; mirror into `tricc/feature/` on approval), `20260825-cql-authoring.md` (quantity typing), `20260825-terminology.md` (concept units) |
+| Field             | Value                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**        | Implemented (2026-11-30, RFC #70)                                                                                                                                                                                                                                                                                          |
+| **RFC**           | [#70](https://github.com/SwissTPH/tricc-frontend/issues/70)                                                                                                                                                                                                                                                                |
+| **Branch target** | `feature/decision-table-quantities` → `develop`                                                                                                                                                                                                                                                                            |
+| **Scope**         | `@tricc/core` (table model, evaluation, interchange, UCUM units), `@tricc/editor` (grid, test panel, concept unit field, `cql/TableAssist.tsx`), `tricc_oo` (cross-repo)                                                                                                                                                   |
+| **Related**       | `20261120-decision-table-editor.md` (the table format this extends), `tricc/feature/20261123-decision-tables.md` (format and export), `tricc/feature/20261127-decision-table-quantities.md` (the `tricc_oo` mirror of this spec), `20260825-cql-authoring.md` (quantity typing), `20260825-terminology.md` (concept units) |
 
 Valid status values: `Draft` → `Approved` → `Implemented` → `Superseded`.
 
@@ -125,8 +125,23 @@ Example: the diazepam table with units on the columns.
 
 - Core: round trip of a table with quantity columns is byte-identical; tables without units are
   unchanged.
-- Core: diazepam with `weight` in kg: 11500 g → 1.2 mL; 11.5 kg → 1.2 mL; 1 a and no weight →
-  as 12 mo → 1.2 mL; a `Cel` argument to the weight column → `E_DMN_UNIT`.
+- Core: the shared `tables.json` table `diazepam_quantity` (weight `kg`, age `mo`, dose `mL`,
+  hit policy `first`, the diazepam rows above plus the age rows `>= 36` → 1.7, `[12..36)` → 1.2,
+  `[5..12)` → 0.75, `[2..5)` → 0.4). Inputs are (weight, age):
+
+  | Inputs               | Matching rows | First | Note                                   |
+  | -------------------- | ------------- | ----- | -------------------------------------- |
+  | `11500 g`, none      | 3             | 1.2   | converted to 11.5 kg                   |
+  | `11.5 kg`, none      | 3             | 1.2   |                                        |
+  | `11.5` (plain), none | 3             | 1.2   | read in the column unit                |
+  | none, `1 a`          | 7             | 1.2   | 12 mo                                  |
+  | none, `3 a`          | 6             | 1.7   | 36 mo                                  |
+  | none, `365 d`        | 8             | 0.75  | 11.99 mo (Julian months, see §5)       |
+  | `20000 g`, `40 mo`   | 1, 6          | 2.5   | list: 2.5, 1.7                         |
+  | `37 Cel`, `24 mo`    | 7             | 1.2   | `unit_errors: [0]`: weight not entered |
+
+  A `Cel` argument to the weight column in a call is `E_DMN_UNIT` (`validate/tables.ts`).
+
 - Core: `units/ucum.ts` validation and conversion vectors, shared with `tricc_oo`
   (`__vectors__/units.json`); `tables.json` extended with quantity cases.
 - Editor: Playwright: set a column to quantity with a unit, see it in the header; the test
@@ -142,6 +157,55 @@ Example: the diazepam table with units on the columns.
 5. One-time update of the Global project tables (`tables/*.yaml`): set `type: quantity` and the
    unit on the weight, age and dose columns, done by an agent run and reviewed as one PR in the
    project repo; check it with `scripts/check-tricc-project.mjs`. No editor migration feature.
+
+### 5. Implementation notes
+
+- **Code**:
+  - core: `units/ucum.ts` (`validateUnit`, `convert`, `sameKind`, `suggestUnits`, `unitName`,
+    `roundUnit`, `COMMON_UNITS`, `UCUM_SYSTEM`) and `units/quantities.ts` (`argumentUnit`,
+    `nameUnit`, `nodeUnit`); `decision-table/{cell,evaluate,file,calls,interchange}.ts`;
+    `validate/tables.ts`; `validate/project.ts` (`validateUnits`);
+  - editor: `tables/TablesView.tsx`, `cql/TableAssist.tsx` (`tableResultLabel`),
+    `components/UnitInput.tsx`; the CQL editor (`cql/complete.ts`, `cql/InsertMenu.tsx`,
+    `cql/CqlDialog.tsx`) shows each table's result type with its unit and lists the table
+    problems in the large window too.
+- **Unit search**: every unit field (table column, concept, quantity question) is one
+  `UnitInput` combobox. It searches by code or by name as authors type it: case, plural and
+  British spelling are ignored (`Months`, `millilitre`), and a few words the library does not
+  know are aliased (`celsius`, `mmhg`, `tablet`, `bpm`). It lists name and code; the field then
+  shows the unit's name (`month`) with the code beside it, and saves the code. The value is committed on a pick, Enter or blur; Enter keeps a valid code
+  typed in full (`mg/kg/d`) and otherwise picks the highlighted unit (`month` → `mo`).
+- **Library**: editor `@lhncbc/ucum-lhc` 8.0.1, `tricc_oo` `ucumvert` 0.3.3, both pinned
+  exactly, both rounding conversions to 12 significant digits (`1 a` gives exactly `12 mo`).
+  They agree on every shared vector (`__vectors__/units.json`).
+- **Cells**: the shared FEEL cell parser (`@tricc/core/lang`, expression-languages §1.5) knows
+  four column types; `cell.ts` parses a quantity column's cells as decimals.
+- **Months are UCUM Julian months** (`mo` = a/12 = 30.4375 d): `365 d` is 11.99 mo, so it falls
+  in `[5..12)`, not `>= 12`. This matters only when an age in months is computed by converting
+  an age in days (a `365 'd'` literal, or an age-in-days question with a unit). Tables called
+  with `age_in_months` (a computed whole number) are not affected.
+- **New rule ids**: `concept.unit-ucum` and `node.unit-ucum` (warnings, with suggestions);
+  `E_DMN_TYPE` for a `Quantity` result compared with a plain number.
+- **DMN XML**: `typeRef="number"` plus `<extensionElements><tricc:unit>kg</tricc:unit>`, with
+  `xmlns:tricc="https://tricc.org/dmn/extension"` on `definitions`; without the extension the
+  column reads back as decimal.
+- **Deviations from §1–§2**:
+  1. A quantity column is not floored; the `integer` floor applies only to an `integer` column
+     after converting a quantity argument.
+  2. `dmn.unit_assumed` is editor-only: the export silently reads a plain number in the column
+     unit.
+  3. A `Quantity` result compared with a plain number is `E_DMN_TYPE` in the editor; `tricc_oo`
+     does not refuse it.
+  4. Concept units are checked only for `dataType: quantity` concepts (`unit`), and for a
+     quantity question's `unit_code` only when `unit_system` is UCUM or empty.
+- **Global** (phase 5, project repo): weight → `quantity kg` and age → `quantity mo` in all 33
+  tables; dose → `quantity mL` in `diazepam`, `amoxicillin`, `artesunate_im`, `gentamicin_yi`,
+  `iron`, `ceftriaxone_yi`, and `quantity {tab}` in `arthemeter_lumefantrine_som`. No Global
+  table has a title, so the dose unit comes from the form text that shows the dose. The other
+  dose columns stay text: they hold `-` / `--` / empty "no dose" cells, tablet fractions
+  (`1/2`), units or instructions in the cell ("5ml (2.5ml in each thigh)"), or the table is not
+  called (`amoxi_clavula_l_h_d_4_1`, `amoxi_clavula_tab`, `zinc`, `vit_a`). A numeric output
+  cell cannot be empty in either engine.
 
 ---
 

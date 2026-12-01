@@ -2940,6 +2940,11 @@ ol.tricc-segment-rows > li::before {
   color: var(--tricc-text-muted);
   text-transform: uppercase;
 }
+.tricc-table-grid__unit {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tricc-text-muted);
+}
 .tricc-table-grid__concept {
   display: flex;
   align-items: center;
@@ -3072,6 +3077,56 @@ ol.tricc-segment-rows > li::before {
   gap: 4px;
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* UCUM unit fields (feature/20261127-decision-table-quantities.md) */
+.tricc-unit-input {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+/* The saved code beside the unit name shown in the field. */
+.tricc-unit-input__box {
+  position: relative;
+  display: block;
+}
+.tricc-unit-input__field--labelled {
+  padding-right: 4.5em;
+}
+.tricc-unit-input__code {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 6px;
+  max-width: 4em;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--tricc-text-muted);
+  pointer-events: none;
+}
+
+/* Name first, code after it on the same line; wide enough for "mean Gregorian month". */
+.tricc-unit-input__list {
+  min-width: 220px;
+}
+.tricc-unit-input__list li {
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tricc-unit-input__warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 4px;
+  font-size: 11px;
+  color: var(--tricc-text-muted);
 }
 
 /* ---------------------------------------- CQL editor and readable view

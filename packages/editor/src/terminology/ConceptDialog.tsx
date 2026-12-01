@@ -48,6 +48,7 @@ import { withPictureFirst } from '../media/attach.js'
 import { Button } from '../components/ui/button.js'
 import { Icon } from '../theme/Icon.js'
 import { Input } from '../components/ui/input.js'
+import { UnitInput } from '../components/UnitInput.js'
 import { SimpleSelect } from '../components/ui/select.js'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs.js'
 import { WrappingInput } from '../components/WrappingInput.js'
@@ -550,13 +551,14 @@ export function ConceptDialog({
                   />
 
                   <label htmlFor="concept-unit">Unit</label>
-                  <Input
+                  <UnitInput
                     id="concept-unit"
-                    data-testid="concept-unit"
+                    testId="concept-unit"
                     placeholder="For example kg, Cel or /min"
                     value={draft.unit ?? ''}
                     disabled={locked}
-                    onChange={(e) => set({ unit: e.target.value })}
+                    check={draft.dataType === 'quantity'}
+                    onChange={(unit) => set({ unit })}
                   />
                 </>
               )}

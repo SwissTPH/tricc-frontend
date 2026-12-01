@@ -826,7 +826,9 @@ test('a quantity keeps its unit', async ({ page }) => {
   await page.getByTestId('node-n-quantity').click()
   await expect(page.getByTestId('field-unit')).toHaveValue('kg')
   await expect(page.getByTestId('field-unit-system')).toHaveValue('http://unitsofmeasure.org')
-  await expect(page.getByTestId('field-unit-code')).toHaveValue('kg')
+  // The unit field shows the UCUM name; the code is what is saved.
+  await expect(page.getByTestId('field-unit-code')).toHaveValue('kilogram')
+  await expect(page.getByTestId('field-unit-code')).toHaveAttribute('data-value', 'kg')
   await expect(page.getByTestId('field-min')).toHaveValue('0')
   await expect(page.getByTestId('field-max')).toHaveValue('200')
 })

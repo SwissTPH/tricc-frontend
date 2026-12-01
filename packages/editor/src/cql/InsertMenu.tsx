@@ -11,7 +11,7 @@ import {
 import { Button } from '../components/ui/button.js'
 import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
 import type { ExpressionName } from './names.js'
-import { tableCallText } from './TableAssist.js'
+import { tableCallText, tableResultLabel } from './TableAssist.js'
 
 /**
  * One Insert button for the CQL side (feature/20261128-cql-editor-and-readable-view.md §1.6):
@@ -102,6 +102,12 @@ export function InsertMenu({
                     >
                       <span>{t.title || t.id}</span>
                       <code className="tricc-cql-insert__code">{t.id}</code>
+                      <span
+                        className="tricc-cql-insert__help"
+                        data-testid={`${testId}-insert-table-${t.id}-type`}
+                      >
+                        → {tableResultLabel(t)}
+                      </span>
                     </CommandItem>
                   ))}
                 </CommandGroup>

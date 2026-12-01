@@ -1,7 +1,7 @@
 import { type Project } from '@tricc/core'
 import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
 import type { ExpressionName, NameKind } from './names.js'
-import { tableNamePrefix } from './TableAssist.js'
+import { tableNamePrefix, tableResultLabel } from './TableAssist.js'
 
 /**
  * Completion at the cursor of the CQL side (feature/20261128-cql-editor-and-readable-view.md
@@ -76,7 +76,7 @@ export function completionAt(
       .map((t) => ({
         key: t.id,
         label: t.id,
-        detail: t.title,
+        detail: [t.title, `→ ${tableResultLabel(t)}`].filter(Boolean).join(' '),
         insert: closed ? t.id : `${t.id}'`,
         testId: `${ctx.testId}-table-${t.id}`,
       }))

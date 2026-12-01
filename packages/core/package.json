@@ -29,6 +29,7 @@
     "lang:check": "node ../../scripts/sync-lang.mjs --check && node ../../scripts/generate-lang-parsers.mjs --check"
   },
   "dependencies": {
+    "@lhncbc/ucum-lhc": "8.0.1",
     "antlr4": "4.13.2",
     "fflate": "^0.8.2",
     "linkedom": "^0.18.12",
