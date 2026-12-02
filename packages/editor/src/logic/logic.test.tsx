@@ -10,6 +10,7 @@ import {
   type OpenProject,
   type Project,
   type TriccRuntime,
+  validateProject,
 } from '@tricc/core'
 import {
   MemoryCatalog,
@@ -180,7 +181,7 @@ describe('the function page', () => {
     await user.clear(name)
     await user.type(name, 'age')
     await user.type(screen.getByTestId('function-param-0-fallback-pick'), 'age_y')
-    await user.click(screen.getByTestId('function-param-0-fallback-pick-option-age_years'))
+    await user.click(screen.getByTestId(`function-param-0-fallback-pick-option-${DD}|age_years`))
     expect(screen.getByTestId('function-param-0-fallback')).toHaveTextContent('age_years')
     await user.type(screen.getByTestId('function-param-0-retrieval-pick'), 'age')
     await user.click(screen.getByTestId('function-param-0-retrieval-pick-option-#age_years'))
@@ -205,6 +206,48 @@ describe('the function page', () => {
     expect(screen.getByTestId('crumb-extra')).toHaveTextContent('IsAdult')
     // The other library is unchanged.
     expect(project.libraries['helpers']).toBe(seed().libraries['helpers'])
+  })
+
+  it('writes system|code for a fallback the code alone could not name', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    const other = 'https://tricc.org/CodeSystem/anthro'
+    project.codeSystems[other] = {
+      id: 'anthro',
+      url: other,
+      status: 'draft',
+      content: 'complete',
+      conceptOrder: ['muac', 'weight'],
+      concepts: {
+        muac: { system: other, code: 'muac', display: 'MUAC', designations: [] },
+        weight: { system: other, code: 'weight', display: 'Weight (anthro)', designations: [] },
+      },
+    }
+    const h = await harness(project)
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-logic'))
+    await user.click(screen.getByTestId('function-add'))
+    await user.type(screen.getByTestId('function-code'), 'Small')
+    for (const [i, pick, option] of [
+      [0, 'MUAC', `${other}|muac`],
+      [1, 'Weight (anthro)', `${other}|weight`],
+      [2, 'Age (years)', `${DD}|age_years`],
+    ] as const) {
+      await user.click(screen.getByTestId('function-param-add'))
+      const name = screen.getByTestId(`function-param-${i}-name`)
+      await user.clear(name)
+      await user.type(name, `p${i}`)
+      await user.type(screen.getByTestId(`function-param-${i}-fallback-pick`), pick)
+      await user.click(screen.getByTestId(`function-param-${i}-fallback-pick-option-${option}`))
+    }
+    expect(screen.getByTestId('function-param-0-fallback')).toHaveTextContent(`MUAC ${other}|muac`)
+    await user.click(screen.getByTestId('function-save'))
+    // muac is only in a dictionary that is neither the default nor the calculate one; weight is
+    // in two dictionaries; age_years only in the default one.
+    expect(snapshot(h).libraries[LOGIC_LIBRARY]).toContain(
+      ` * @param.p0: fallback=${other}|muac\n * @param.p1: fallback=${other}|weight\n * @param.p2: fallback=age_years\n`,
+    )
+    expect(validateProject(snapshot(h)).filter((i) => i.rule.startsWith('E_PARAM'))).toEqual([])
   })
 
   it('edits a function of another library in place and lists where it is called', async () => {
@@ -402,5 +445,23 @@ describe('retrievals in the logic library (phase 4)', () => {
     expect(calculateCodeSystem(saved)?.concepts['#age_months']?.display).toBe('Age in months')
     expect(screen.getByTestId('retrieval-row-#age_months')).toHaveTextContent('Age in months')
     expect(screen.getByTestId('nav-retrieval-#age_months')).toBeInTheDocument()
+  })
+
+  it('writes a new retrieval to the logic library also when a retrieval dictionary exists', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWorkspace(h)
+    await user.click(screen.getByTestId('tab-logic'))
+    await user.click(screen.getByTestId('retrieval-add'))
+    expect(screen.getByTestId('retrieval-dialog')).toHaveTextContent('New retrieval')
+    const code = screen.getByTestId('retrieval-code')
+    await user.clear(code)
+    await user.type(code, '#age_months')
+    await user.click(screen.getByTestId('retrieval-function'))
+    await user.click(await screen.findByTestId('retrieval-function-option-AgeInMonths'))
+    await user.click(screen.getByTestId('retrieval-save'))
+    const saved = snapshot(h)
+    expect(saved.libraries[LOGIC_LIBRARY]).toContain('define "#age_months":\n  AgeInMonths')
+    expect(saved.codeSystems[RET]!.conceptOrder).toEqual(['#age_years'])
   })
 })

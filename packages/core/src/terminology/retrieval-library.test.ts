@@ -157,6 +157,41 @@ describe('a retrieval dictionary', () => {
   })
 })
 
+describe('system|code in @retrieval.reads', () => {
+  const DEMO = 'http://example.org/fhir/CodeSystem/demo'
+
+  it('writes the code alone in the default dictionary, else system|code', () => {
+    const project = withReads()
+    const reads = { system: defaultCodeSystem(project)!.url, code: 'weight' }
+    expect(retrievalEntryText(project, '#w', { context: 'encounter', reads })).toContain(
+      '@retrieval.reads: weight\n',
+    )
+    // The same code in a second dictionary: the code alone could name either one.
+    const other = 'http://example.org/fhir/CodeSystem/other'
+    project.codeSystems[other] = {
+      ...structuredClone(defaultCodeSystem(project)!),
+      url: other,
+      id: 'other',
+      name: 'other',
+    }
+    expect(retrievalEntryText(project, '#w', { context: 'encounter', reads })).toContain(
+      `@retrieval.reads: ${reads.system}|weight\n`,
+    )
+  })
+
+  it('reads system|code with the system as url, id or name', () => {
+    const { project } = readProject(fixtureFiles())
+    for (const system of [DEMO, 'demo']) {
+      project.libraries[LOGIC_LIBRARY] =
+        `/*\n * @retrieval.context: history\n * @retrieval.function: Latest\n * @retrieval.reads: ${system}|weight\n */\ndefine "#w": null\n`
+      expect(projectRetrievals(project).find((r) => r.code === '#w')?.retrieval.reads).toEqual({
+        system: DEMO,
+        code: 'weight',
+      })
+    }
+  })
+})
+
 describe('label concepts', () => {
   it('a #code label concept needs no data type', () => {
     const doc = ProjectDocument.fromProject(withReads())

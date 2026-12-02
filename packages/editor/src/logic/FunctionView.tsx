@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react'
 import {
+  bareCodeIsEnough,
   calculateCodeSystem,
   callersOf,
+  conceptRefSystem,
+  conceptRefText,
   findFunction,
   FUNCTION_TYPES,
   functionUsage,
   libraryEntries,
+  parseConceptRef,
   planFunctionSave,
   projectFunctions,
   projectLibraries,
@@ -96,6 +100,7 @@ export function FunctionView({
         if (k !== i) return p
         const next: FunctionParam = { ...p, ...patch }
         if (!next.fallback) delete next.fallback
+        if (!next.fallback || !next.fallbackSystem) delete next.fallbackSystem
         if (!next.retrievals?.length) delete next.retrievals
         return next
       }),
@@ -268,15 +273,20 @@ export function FunctionView({
                     className="tricc-function__chip"
                     data-testid={`function-param-${i}-fallback`}
                   >
-                    {conceptOptions.find((o) => o.id === p.fallback)?.label ?? p.fallback}{' '}
-                    <code>{p.fallback}</code>
+                    {conceptOptions.find((o) => o.id === fallbackId(project, p))?.label ??
+                      p.fallback}{' '}
+                    <code>
+                      {p.fallbackSystem ? `${p.fallbackSystem}|${p.fallback}` : p.fallback}
+                    </code>
                     {!readOnly && (
                       <button
                         type="button"
                         className="tricc-function__x"
                         aria-label={`Clear the fallback of ${p.name}`}
                         data-testid={`function-param-${i}-fallback-clear`}
-                        onClick={() => setParam(i, { fallback: undefined })}
+                        onClick={() =>
+                          setParam(i, { fallback: undefined, fallbackSystem: undefined })
+                        }
                       >
                         ×
                       </button>
@@ -290,7 +300,9 @@ export function FunctionView({
                     disabled={readOnly}
                     placeholder="No fallback"
                     emptyMessage="No concept or question has that name."
-                    onSelect={(id) => setParam(i, { fallback: id })}
+                    onSelect={(id) =>
+                      setParam(i, { fallbackSystem: undefined, ...fallbackOf(project, id) })
+                    }
                   />
                 )}
               </td>
@@ -523,6 +535,10 @@ function nextParamName(params: FunctionParam[]): string {
 }
 
 /** A fallback is a concept code or the name of a question or calculation (engine §2.3). */
+/**
+ * The concepts and named nodes a parameter may fall back to. A concept's id is
+ * `system|code`, a node's its name; `fallbackOf` turns the id into what the tag holds.
+ */
 function fallbackOptions(project: Project): TypeaheadOption[] {
   const skip = retrieveCodeSystem(project)
   const seen = new Set<string>()
@@ -531,9 +547,13 @@ function fallbackOptions(project: Project): TypeaheadOption[] {
     if (cs === skip) continue
     for (const code of cs.conceptOrder) {
       // `#code`: a retrieval's label, not a value to fall back to.
-      if (seen.has(code) || code.startsWith('#')) continue
+      if (code.startsWith('#')) continue
       seen.add(code)
-      out.push({ id: code, label: cs.concepts[code]?.display ?? code, hint: code })
+      out.push({
+        id: `${cs.url}|${code}`,
+        label: cs.concepts[code]?.display ?? code,
+        hint: conceptRefText(project, { system: cs.url, code }),
+      })
     }
   }
   for (const a of Object.values(project.activities)) {
@@ -544,6 +564,29 @@ function fallbackOptions(project: Project): TypeaheadOption[] {
     }
   }
   return out
+}
+
+/**
+ * A picked fallback: the code, and its dictionary only when the code alone could name another
+ * concept (not in the default or calculate dictionary, or in more than one dictionary).
+ */
+function fallbackOf(
+  project: Project,
+  id: string,
+): Pick<FunctionParam, 'fallback' | 'fallbackSystem'> {
+  const ref = parseConceptRef(id)
+  if (!ref.system || bareCodeIsEnough(project, ref.system, ref.code)) return { fallback: ref.code }
+  return { fallback: ref.code, fallbackSystem: ref.system }
+}
+
+/** The option id of a parameter's fallback. */
+function fallbackId(project: Project, p: FunctionParam): string | undefined {
+  if (!p.fallback) return undefined
+  const cs = conceptRefSystem(project, {
+    ...(p.fallbackSystem ? { system: p.fallbackSystem } : {}),
+    code: p.fallback,
+  })
+  return cs?.concepts[p.fallback] ? `${cs.url}|${p.fallback}` : p.fallback
 }
 
 function retrievalChoices(project: Project): TypeaheadOption[] {

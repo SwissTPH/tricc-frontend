@@ -8,7 +8,8 @@ import {
 } from './dictionaries.js'
 import { LOGIC_LIBRARY, projectLibraries, type LibraryEntry } from './logic-library.js'
 import { contextUsesPeriod, effectiveFunction, RETRIEVAL_CONTEXTS } from './retrieval.js'
-import { defaultCodeSystem, findCodeSystem, lookupConcept } from './usage.js'
+import { defaultCodeSystem, lookupConcept } from './usage.js'
+import { conceptRefSystem, conceptRefText, parseConceptRef } from './concept-ref.js'
 
 /**
  * Retrievals in the logic library (feature/20261201-calculate-functions.md §4, mirror
@@ -108,27 +109,16 @@ export function retrievalFromEntry(
   return { retrieval: r, problems }
 }
 
-/** `code` or `system|code` → the concept key, the system found when not written. */
+/** `code` or `system|code` → the concept key, the system found as the engine finds it. */
 function readsKey(project: Project, text: string): { system: string; code: string } {
-  const bar = text.lastIndexOf('|')
-  if (bar > 0) {
-    const system = text.slice(0, bar)
-    return { system: findCodeSystem(project, system)?.url ?? system, code: text.slice(bar + 1) }
-  }
-  const skip = retrieveCodeSystem(project)
-  const def = defaultCodeSystem(project)
-  const found =
-    (def?.concepts[text] ? def : undefined) ??
-    Object.values(project.codeSystems).find((cs) => cs !== skip && cs.concepts[text])
-  return { system: found?.url ?? def?.url ?? '', code: text }
+  const ref = parseConceptRef(text)
+  const cs = conceptRefSystem(project, ref)
+  return { system: cs?.url ?? ref.system ?? defaultCodeSystem(project)?.url ?? '', code: ref.code }
 }
 
-/** How `reads` is written: the code alone in the default dictionary, else `system|code`. */
+/** How `reads` is written: the code alone when that is enough, else `system|code`. */
 function readsText(project: Project, reads: { system: string; code: string }): string {
-  const def = defaultCodeSystem(project)
-  const cs = findCodeSystem(project, reads.system)
-  if (!cs || cs === def || readsKey(project, reads.code).system === cs.url) return reads.code
-  return `${cs.url}|${reads.code}`
+  return conceptRefText(project, reads)
 }
 
 /** Every retrieval: the logic library's first, then the retrieval dictionary's (older projects). */

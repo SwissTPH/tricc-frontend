@@ -70,6 +70,22 @@ describe('function validation', () => {
     ])
   })
 
+  it('checks a system|code fallback in the dictionary it names', () => {
+    const p = project('')
+    const cs = Object.values(p.codeSystems)[0]!
+    const code = cs.conceptOrder.find((c) => !c.startsWith('#'))!
+    for (const system of [cs.url, cs.id, cs.name]) {
+      p.libraries['logic'] = ADULT.replace('AGE', `${system}|${code}`)
+      expect(rules(p)).toEqual([])
+    }
+    // The code exists, but not in the dictionary named.
+    const retrieve = Object.values(p.codeSystems).find((c) => c.concepts['#age_years'])!
+    p.libraries['logic'] = ADULT.replace('AGE', `${retrieve.url}|${code}`)
+    expect(rules(p)).toEqual(['E_PARAM_FALLBACK_UNKNOWN'])
+    p.libraries['logic'] = ADULT.replace('AGE', `http://nowhere|${code}`)
+    expect(validateFunctions(p)[0]!.message).toMatch(/no dictionary has that url/)
+  })
+
   it('reports a function defined twice and an unknown parameter tag', () => {
     const p = project('')
     p.libraries = {

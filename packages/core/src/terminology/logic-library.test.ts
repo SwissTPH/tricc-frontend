@@ -13,6 +13,7 @@ import {
   dictionaryFunction,
   functionEntryText,
   LOGIC_LIBRARY,
+  paramTagValue,
   parseTags,
   planFunctionSave,
   projectFunctions,
@@ -106,6 +107,27 @@ describe('reading a library', () => {
     })
     expect(twice!.pure).toBe(false)
     expect(z!.external).toBe(true)
+  })
+
+  it('reads and writes a system|code fallback', () => {
+    const text = `/*\n * @param.age: fallback=http://example.org/fhir/CodeSystem/demo|age_years retrievals=#a\n * @param.declared: fallback=Demo."declared"\n */\ndefine function F(age Integer, declared Boolean) returns Boolean: true\n`
+    const [fn] = projectFunctions({ ...sampleProject(), libraries: { logic: text } })
+    expect(fn!.params).toEqual([
+      {
+        name: 'age',
+        type: 'Integer',
+        fallback: 'age_years',
+        fallbackSystem: 'http://example.org/fhir/CodeSystem/demo',
+        retrievals: ['#a'],
+      },
+      { name: 'declared', type: 'Boolean', fallback: 'declared' },
+    ])
+    expect(paramTagValue(fn!.params[0]!)).toBe(
+      'fallback=http://example.org/fhir/CodeSystem/demo|age_years retrievals=#a',
+    )
+    expect(functionEntryText({ ...fn!, tags: {} })).toContain(
+      ' * @param.age: fallback=http://example.org/fhir/CodeSystem/demo|age_years retrievals=#a\n',
+    )
   })
 
   it('reports an unknown parameter tag and an unknown key', () => {

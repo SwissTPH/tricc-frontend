@@ -1,6 +1,7 @@
 import type { CodeSystem, Concept, Project } from '../model/types.js'
 import type { CallProblem } from '../lang/call-binding.js'
 import { calculateCodeSystem, emptyCodeSystem, projectDictionaries } from './dictionaries.js'
+import { parseConceptRef } from './concept-ref.js'
 
 /**
  * The project's CQL libraries read as entries (feature/20261201-calculate-functions.md §1).
@@ -41,6 +42,8 @@ export interface FunctionParam {
   type: string
   /** Concept code whose latest value a left-out argument takes. */
   fallback?: string
+  /** The fallback's dictionary when the tag names it (`fallback=system|code`), as written. */
+  fallbackSystem?: string
   /** Retrieval codes (`#code`) a left-out argument may read, in order. */
   retrievals?: string[]
 }
@@ -411,14 +414,21 @@ export function libraryNameFor(key: string): string {
 
 /**
  * `fallback=<concept> retrievals=#a,#b` → `{fallback, retrievals}` (engine `parse_param_tag`).
- * A `system."code"` fallback keeps the code.
+ * The concept is `code` or `system|code` (concept-ref.ts); a `system."code"` fallback keeps the
+ * code.
  */
 export function parseParamTag(
   value: string,
   fn: string,
   param: string,
-): { fallback?: string; retrievals: string[]; problem?: CallProblem } {
+): {
+  fallback?: string
+  fallbackSystem?: string
+  retrievals: string[]
+  problem?: CallProblem
+} {
   let fallback: string | undefined
+  let fallbackSystem: string | undefined
   const retrievals: string[] = []
   let key: string | undefined
   for (let token of value.replace(/,/g, ' ').split(/\s+/).filter(Boolean)) {
@@ -438,7 +448,14 @@ export function parseParamTag(
       if (!token) continue
     }
     if (key === 'fallback') {
-      fallback = token.endsWith('"') ? token.split('.').pop()!.replace(/"/g, '') : token
+      if (token.endsWith('"')) {
+        fallback = token.split('.').pop()!.replace(/"/g, '')
+        fallbackSystem = undefined
+      } else {
+        const ref = parseConceptRef(token)
+        fallback = ref.code
+        fallbackSystem = ref.system
+      }
     } else if (key === 'retrievals') retrievals.push(token)
     else {
       return {
@@ -450,13 +467,20 @@ export function parseParamTag(
       }
     }
   }
-  return { ...(fallback ? { fallback } : {}), retrievals }
+  return {
+    ...(fallback ? { fallback } : {}),
+    ...(fallback && fallbackSystem ? { fallbackSystem } : {}),
+    retrievals,
+  }
 }
 
 /** The tag value for a parameter's fallback and retrievals; empty when it has neither. */
-export function paramTagValue(p: Pick<FunctionParam, 'fallback' | 'retrievals'>): string {
+export function paramTagValue(
+  p: Pick<FunctionParam, 'fallback' | 'fallbackSystem' | 'retrievals'>,
+): string {
   const parts: string[] = []
-  if (p.fallback) parts.push(`fallback=${p.fallback}`)
+  if (p.fallback)
+    parts.push(`fallback=${p.fallbackSystem ? `${p.fallbackSystem}|${p.fallback}` : p.fallback}`)
   if (p.retrievals?.length) parts.push(`retrievals=${p.retrievals.join(',')}`)
   return parts.join(' ')
 }
@@ -478,6 +502,7 @@ function functionFromEntry(entry: LibraryEntry): ProjectFunction {
     const read = parseParamTag(value, entry.code, param.name)
     if (read.problem) problems.push(read.problem)
     if (read.fallback) param.fallback = read.fallback
+    if (read.fallbackSystem) param.fallbackSystem = read.fallbackSystem
     if (read.retrievals.length) param.retrievals = read.retrievals
   }
   const external = entry.body === '' || entry.body === 'external'
@@ -706,6 +731,7 @@ function link(lib: ProjectFunction, dic: ProjectFunction): void {
     const merged: FunctionParam = { name: p.name, type: p.type || d.type }
     const fallback = p.fallback ?? d.fallback
     if (fallback) merged.fallback = fallback
+    if (p.fallback && p.fallbackSystem) merged.fallbackSystem = p.fallbackSystem
     const retrievals = p.retrievals?.length ? p.retrievals : d.retrievals
     if (retrievals?.length) merged.retrievals = [...retrievals]
     return merged

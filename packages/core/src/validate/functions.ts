@@ -18,6 +18,8 @@ import {
 } from '../lang/call-binding.js'
 import { TABLE_FUNCTIONS } from '../decision-table/calls.js'
 import { effectiveAliases } from '../decision-table/file.js'
+import { conceptRefExists } from '../terminology/concept-ref.js'
+import { findCodeSystem } from '../terminology/usage.js'
 import { conceptExists } from './tables.js'
 import { issue, type Issue, type IssueLocation } from './types.js'
 
@@ -119,7 +121,18 @@ function paramIssues(
 ): Issue[] {
   const out: Issue[] = []
   for (const p of fn.params) {
-    if (p.fallback && !conceptExists(project, p.fallback)) {
+    if (p.fallback && p.fallbackSystem) {
+      if (!conceptRefExists(project, { system: p.fallbackSystem, code: p.fallback })) {
+        out.push(
+          issue(
+            E_PARAM_FALLBACK_UNKNOWN,
+            'error',
+            `Function ${fn.code}, parameter ${p.name}: the fallback "${p.fallbackSystem}|${p.fallback}" is not a concept of that dictionary${findCodeSystem(project, p.fallbackSystem) ? '' : ' (no dictionary has that url, id or name)'}. Pick another concept, or clear it.`,
+            { ...where, field: `param.${p.name}` },
+          ),
+        )
+      }
+    } else if (p.fallback && !conceptExists(project, p.fallback)) {
       out.push(
         issue(
           E_PARAM_FALLBACK_UNKNOWN,
