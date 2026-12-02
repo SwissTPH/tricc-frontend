@@ -94,7 +94,8 @@ element is shown by its outline only: selection never changes the drawing order.
 In `e2e/canvas.spec.ts`, both failing on `develop` before the fix:
 
 - "the right-drag rectangle lets the elements under it show through": the rectangle's computed
-  fill has an alpha below 0.5 (Chromium; Firefox skipped, `RIGHT_RELEASE_LOST`).
+  fill has an alpha below 0.5 (Chromium; Firefox was skipped, `RIGHT_RELEASE_LOST`,
+  until it left the e2e matrix on 2026-12-02; now Chrome, Edge and Safari).
 - "a selected group stays under the comments and nodes drawn on it": with a comment on a group's
   frame and the group selected, the comment's `z-index` is above the group's, and clicking the
   comment selects it, not the group.
