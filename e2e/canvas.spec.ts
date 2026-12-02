@@ -1381,6 +1381,9 @@ test('Ctrl+click adds an element to the selection', async ({ page }) => {
   await placeNode(page, 'integer')
   await placeNode(page, 'note')
   await placeNode(page, 'decimal')
+  // The third node lands below the visible canvas. Chromium's click scrolls the clipped flow
+  // pane to reach it, WebKit's does not; fit the view so all three are on screen.
+  await page.locator('.react-flow__controls-fitview').click()
   const integer = page.locator('.react-flow__node[data-id="n-integer"]')
   const note = page.locator('.react-flow__node[data-id="n-note"]')
   const decimal = page.locator('.react-flow__node[data-id="n-decimal"]')
