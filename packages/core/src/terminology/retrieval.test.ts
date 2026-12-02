@@ -111,27 +111,15 @@ describe('retrieval dictionary', () => {
 
     const files = writeProject(project)
     expect(String(files['tricc.yaml'])).toContain(`retrieve_code_system: ${RETRIEVE}`)
-    // Read again, the dictionary moves into the logic library, once
-    // (feature/20261201-calculate-functions.md §4); the retrievals read back the same.
+    // A retrieval dictionary is read and written as it is: no move into the logic library
+    // (feature/20261201-calculate-functions.md, Decisions 2026-12-02).
     const read = readProject(files)
-    expect(read.migratedFrom).toBe('retrievals-library')
+    expect(read.migratedFrom).toBeUndefined()
     const back = read.project
-    expect(back.retrieveCodeSystem).toBeUndefined()
-    expect(back.codeSystems[RETRIEVE]).toBeUndefined()
-    const before = project.codeSystems[RETRIEVE]!
-    expect(
-      Object.fromEntries(projectRetrievals(back).map((r) => [r.code, [r.label, r.retrieval]])),
-    ).toEqual(
-      Object.fromEntries(
-        before.conceptOrder.map((c) => [
-          c,
-          [before.concepts[c]!.display, before.concepts[c]!.retrieval],
-        ]),
-      ),
-    )
-    const again = writeProject(back)
-    expect(readProject(again).migratedFrom).toBeUndefined()
-    expect(writeProject(readProject(again).project)).toEqual(again)
+    expect(back.retrieveCodeSystem).toBe(RETRIEVE)
+    expect(back.codeSystems[RETRIEVE]!.concepts).toEqual(project.codeSystems[RETRIEVE]!.concepts)
+    expect(back.libraries['logic']).toBeUndefined()
+    expect(writeProject(back)).toEqual(files)
   })
 
   it('survives the shared document', () => {
@@ -263,7 +251,7 @@ describe('prefilled value source and period (fix #34)', () => {
   })
 })
 
-describe('move to the retrieval dictionary', () => {
+describe('move to a retrieval', () => {
   function withPopulate(): Project {
     const project = sampleProject()
     const activity = project.activities['triage-danger-signs']!
@@ -328,9 +316,38 @@ describe('move to the retrieval dictionary', () => {
     expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev')).toMatchObject({
       code: '#prev_weight',
     })
-    expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev').concept).toBeUndefined()
     expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev').save).toBeUndefined()
     activity.nodes['n-prev'] = populate({ source: 'weight', period: 'P7D' })
     expect(planMoveToRetrieval(again, 'triage-danger-signs', 'n-prev').code).toBe('#prev_weight_2')
+  })
+
+  it('writes to the logic library also when the project has a retrieval dictionary', () => {
+    const project = withPopulate()
+    const cs = emptyCodeSystem(projectDictionaries(project).find((d) => d.kind === 'retrieve')!)
+    const url = cs.url
+    cs.concepts['#prev_weight'] = {
+      system: url,
+      code: '#prev_weight',
+      display: 'Weight last week',
+      designations: [],
+      retrieval: { context: 'history', reads: { system: DEFAULT, code: 'weight' }, period: 'P7D' },
+    }
+    cs.conceptOrder.push('#prev_weight')
+    project.codeSystems[url] = cs
+    project.retrieveCodeSystem = url
+    const doc = ProjectDocument.fromProject(project)
+    let code = ''
+    doc.transact((tx) => {
+      code = tx.moveToRetrieval('triage-danger-signs', 'n-prev')
+    })
+    const after = doc.snapshot()
+    // The dictionary's #prev_weight differs (P7D): the new one is numbered, in the library.
+    expect(code).toBe('#prev_weight_2')
+    expect(after.codeSystems[url]!.conceptOrder).toEqual(['#prev_weight'])
+    expect(after.libraries['logic']).toContain('define "#prev_weight_2":')
+    expect(projectRetrievals(after).map((r) => [r.code, r.source])).toEqual([
+      ['#prev_weight_2', 'library'],
+      ['#prev_weight', 'dictionary'],
+    ])
   })
 })

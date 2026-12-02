@@ -1,31 +1,18 @@
-import type {
-  CodeSystem,
-  Concept,
-  Intervention,
-  Project,
-  Retrieval,
-  TriccEdge,
-  TriccNode,
-} from '../model/types.js'
+import type { Intervention, Project, Retrieval, TriccEdge, TriccNode } from '../model/types.js'
 import type { Expression } from '../format/schema/expression.js'
-import { emptyCodeSystem, projectDictionaries } from './dictionaries.js'
 import { contextUsesPeriod, retrievalCodeFor } from './retrieval.js'
 import { lookupConcept, nodeConceptKey, populateSourceKey } from './usage.js'
 import { resolve } from '../format/schema/localized.js'
 import { planRetrievalSave, projectRetrievals, type RetrievalSave } from './retrieval-library.js'
 
 /**
- * Move a prefilled value (populate node) to the retrieval dictionary
- * (feature/20261109-project-retrievals.md §5). Planned here, applied by
+ * Move a prefilled value (populate node) to a retrieval (feature/20261109-project-retrievals.md
+ * §5). New retrievals are written to the logic library, also when the project still has a
+ * retrieval dictionary (feature/20261201-calculate-functions.md §4). Planned here, applied by
  * `Mutations.moveToRetrieval`.
  */
 export interface RetrievalMove {
-  /** The retrieval dictionary, when it must be created first. */
-  createCodeSystem?: CodeSystem
-  system: string
   code: string
-  /** The entry to write; absent when an identical one is reused. */
-  concept?: Concept
   /** Nodes whose expressions now say `"#code"`, by activity. */
   nodes: { activityId: string; node: TriccNode }[]
   edges: { activityId: string; edge: TriccEdge }[]
@@ -33,10 +20,7 @@ export interface RetrievalMove {
   interventions: Intervention[]
   /** Edges that bridge the removed node: each predecessor to each successor. */
   bridges: TriccEdge[]
-  /**
-   * The project keeps its retrievals in the logic library (no retrieval dictionary): the entry
-   * to write there, and its label (feature/20261201-calculate-functions.md §4).
-   */
+  /** The logic library entry to write and its label; absent when an identical one is reused. */
   save?: RetrievalSave
 }
 
@@ -110,16 +94,9 @@ export function planMoveToRetrieval(
   if (!node.name) throw new Error('a prefilled value needs a name to be moved')
   const name = node.name
 
-  const dictionary = projectDictionaries(project).find((d) => d.kind === 'retrieve')!
-  // Without a retrieval dictionary, retrievals live in the logic library.
-  const inLibrary = !dictionary.codeSystem
-  const cs = dictionary.codeSystem ?? emptyCodeSystem(dictionary)
   const retrieval = retrievalFromNode(project, node)
-  const existing = new Map(
-    inLibrary
-      ? projectRetrievals(project).map((r) => [r.code, r.retrieval] as const)
-      : Object.values(cs.concepts).map((c) => [c.code, c.retrieval] as const),
-  )
+  // Every retrieval, the library's and a retrieval dictionary's: a code is never taken twice.
+  const existing = new Map(projectRetrievals(project).map((r) => [r.code, r.retrieval] as const))
 
   // Reuse an entry with the same definition; otherwise the first free code.
   const base = retrievalCodeFor(name)
@@ -134,7 +111,6 @@ export function planMoveToRetrieval(
   }
 
   const move: RetrievalMove = {
-    system: cs.url,
     code,
     nodes: [],
     edges: [],
@@ -147,15 +123,8 @@ export function planMoveToRetrieval(
     const label =
       resolve(node.label, lang, lang) ??
       lookupConcept(project, nodeConceptKey(project, node))?.display
-    if (inLibrary) {
-      move.save = planRetrievalSave(project, { code, ...(label ? { label } : {}), retrieval })
-    } else {
-      const concept: Concept = { system: cs.url, code, designations: [], retrieval }
-      if (label) concept.display = label
-      move.concept = concept
-    }
+    move.save = planRetrievalSave(project, { code, ...(label ? { label } : {}), retrieval })
   }
-  if (!inLibrary && !dictionary.codeSystem) move.createCodeSystem = cs
 
   for (const a of Object.values(project.activities)) {
     // Another node with the same name in an activity is what its references mean there.

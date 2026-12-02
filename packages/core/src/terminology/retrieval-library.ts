@@ -6,14 +6,7 @@ import {
   projectDictionaries,
   retrieveCodeSystem,
 } from './dictionaries.js'
-import {
-  findEntry,
-  LOGIC_LIBRARY,
-  projectLibraries,
-  readLibrary,
-  replaceEntry,
-  type LibraryEntry,
-} from './logic-library.js'
+import { LOGIC_LIBRARY, projectLibraries, type LibraryEntry } from './logic-library.js'
 import { contextUsesPeriod, effectiveFunction, RETRIEVAL_CONTEXTS } from './retrieval.js'
 import { defaultCodeSystem, findCodeSystem, lookupConcept } from './usage.js'
 
@@ -419,81 +412,6 @@ export function planRetrievalSave(
     system,
     ...(concept ? { concept } : {}),
   }
-}
-
-/** The plan that moves the retrieval dictionary into the logic library, once. */
-export interface RetrievalsToLibrary {
-  /** The library text with every retrieval appended (or replaced). */
-  library: string
-  text: string
-  /** Label concepts for the calculate dictionary. */
-  createCodeSystem?: CodeSystem
-  system: string
-  concepts: Concept[]
-  /** The retrieval dictionary that goes. */
-  removeSystem: string
-}
-
-/**
- * Plan moving the retrieval dictionary into the logic library (feature §4): each entry becomes a
- * `define "#code"` with its tags; its display, definition and translations go to the calculate
- * concept with the same code. Undefined when there is no dictionary, or the logic library does
- * not scan (it is never rewritten).
- */
-export function planRetrievalsToLibrary(project: Project): RetrievalsToLibrary | undefined {
-  const cs = retrieveCodeSystem(project)
-  if (!cs) return undefined
-  let text = project.libraries[LOGIC_LIBRARY] ?? `library Logic version '1.0.0'\n`
-  if (readLibrary(LOGIC_LIBRARY, text).error) return undefined
-  const calc = calculateCodeSystem(project)
-  const createCodeSystem = calc
-    ? undefined
-    : emptyCodeSystem(projectDictionaries(project).find((d) => d.kind === 'calculate')!)
-  const system = (calc ?? createCodeSystem)!.url
-  const concepts: Concept[] = []
-  for (const code of cs.conceptOrder) {
-    const c = cs.concepts[code]
-    if (!c) continue
-    const retrieval = c.retrieval ?? { context: 'custom' as const }
-    if (!findEntry(readLibrary(LOGIC_LIBRARY, text), code, 'define'))
-      text = replaceEntry(
-        LOGIC_LIBRARY,
-        text,
-        code,
-        retrievalEntryText(project, code, retrieval),
-        'define',
-      )
-    const label: Concept = { ...structuredClone(c), system, code }
-    delete label.retrieval
-    if (label.display || label.designations.length || label.definition) concepts.push(label)
-  }
-  return {
-    library: LOGIC_LIBRARY,
-    text,
-    ...(createCodeSystem && concepts.length ? { createCodeSystem } : {}),
-    system,
-    concepts,
-    removeSystem: cs.url,
-  }
-}
-
-/** Apply `planRetrievalsToLibrary` to a project object (on load). Returns the codes moved. */
-export function moveRetrievalsToLibrary(project: Project): string[] {
-  const plan = planRetrievalsToLibrary(project)
-  if (!plan) return []
-  const moved = retrieveCodeSystem(project)!.conceptOrder.slice()
-  project.libraries[plan.library] = plan.text
-  if (plan.createCodeSystem) project.codeSystems[plan.createCodeSystem.url] = plan.createCodeSystem
-  const calc = project.codeSystems[plan.system]
-  if (calc) {
-    for (const c of plan.concepts) {
-      if (!calc.concepts[c.code]) calc.conceptOrder.push(c.code)
-      calc.concepts[c.code] = c
-    }
-  }
-  delete project.codeSystems[plan.removeSystem]
-  delete project.retrieveCodeSystem
-  return moved
 }
 
 /** The retrieval codes of the project: the logic library's and the retrieval dictionary's. */

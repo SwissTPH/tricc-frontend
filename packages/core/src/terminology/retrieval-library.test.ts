@@ -132,44 +132,28 @@ define "#last_weight":
   })
 })
 
-describe('the retrieval migration', () => {
-  it('moves the tricc fixture dictionary into the logic library, labels kept', () => {
+describe('a retrieval dictionary', () => {
+  it('is read as it is, with no move into the logic library', () => {
     const files = fixtureFiles()
-    const before = readProject(files)
-    // Texts move to concepts first; the retrieval move is part of the same first save.
-    expect(before.migratedFrom).toBeDefined()
-    const project = before.project
-    expect(project.codeSystems['http://example.org/fhir/CodeSystem/demo-retrieve']).toBeUndefined()
-    const text = project.libraries[LOGIC_LIBRARY]!
-    expect(text).toContain(`/*
- * @retrieval.context: history
- * @retrieval.function: Latest
- * @retrieval.reads: http://example.org/fhir/CodeSystem/demo|weight
- * @retrieval.period: P30D
- */
-define "#prev_weight":
-  ValueAsDecimal(GetHistoryObservationValueSince('weight', Now() - 30 days, 1, null))`)
-    expect(text).toContain(`/*
- * @retrieval.context: custom
- * @retrieval.reads: http://example.org/fhir/CodeSystem/demo|weight
- * @retrieval.cql: Helper.ValueAsDecimal(Helper.GetObservationValue({{code}}))
- * @retrieval.xlsform: ''
- */
-define "#last_weight":
-  Helper.ValueAsDecimal(Helper.GetObservationValue("weight"))`)
-    // "weight" is in two dictionaries here (texts moved to concepts): reads names its system.
-    expect(calculateCodeSystem(project)!.concepts['#age_years']!.display).toBe('Age in years')
+    const { project } = readProject(files)
+    const url = 'http://example.org/fhir/CodeSystem/demo-retrieve'
+    expect(project.codeSystems[url]!.conceptOrder).toEqual([
+      '#prev_weight',
+      '#age_years',
+      '#last_weight',
+    ])
+    expect(project.libraries[LOGIC_LIBRARY] ?? '').not.toContain('@retrieval.')
     expect(projectRetrievals(project).map((r) => [r.code, r.label, r.source])).toEqual([
-      ['#prev_weight', 'Weight in the last 30 days', 'library'],
-      ['#age_years', 'Age in years', 'library'],
-      ['#last_weight', 'Last recorded weight', 'library'],
+      ['#prev_weight', 'Weight in the last 30 days', 'dictionary'],
+      ['#age_years', 'Age in years', 'dictionary'],
+      ['#last_weight', 'Last recorded weight', 'dictionary'],
     ])
     expect(validateProject(project).filter((i) => i.severity === 'error')).toEqual([])
     const written = writeProject(project)
-    expect(written['terminology/demo-retrieve.codesystem.json']).toBeUndefined()
-    expect(written['tricc.yaml']).not.toContain('retrieve_code_system')
-    expect(written['tricc.yaml']).toContain('cql/logic.cql')
-    expect(readProject(written).migratedFrom).toBeUndefined()
+    expect(written['terminology/demo-retrieve.codesystem.json']).toBeDefined()
+    expect(written['tricc.yaml']).not.toContain('cql/logic.cql')
+    const back = readProject(written).project
+    expect(projectRetrievals(back)).toEqual(projectRetrievals(project))
   })
 })
 

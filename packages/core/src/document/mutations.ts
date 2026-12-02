@@ -445,17 +445,13 @@ export class Mutations {
   // ------------------------------------------------------------- terminology
 
   /**
-   * Move a prefilled value to the retrieval dictionary: the entry is created (or an identical
-   * one reused), references become `"#code"`, the node's edges are bridged and the node is
-   * removed (feature/20261109-project-retrievals.md §5). Returns the retrieval code.
+   * Move a prefilled value to a retrieval of the logic library: the entry is written (or an
+   * identical one reused), references become `"#code"`, the node's edges are bridged and the
+   * node is removed (feature/20261109-project-retrievals.md §5,
+   * feature/20261201-calculate-functions.md §4). Returns the retrieval code.
    */
   moveToRetrieval(activityId: string, nodeId: string): string {
     const move = planMoveToRetrieval(projectFromDoc(this.doc), activityId, nodeId)
-    if (move.createCodeSystem) {
-      this.addCodeSystem(move.createCodeSystem)
-      this.setMeta('retrieveCodeSystem', move.createCodeSystem.url)
-    }
-    if (move.concept) this.upsertConcept(move.system, move.concept)
     if (move.save) this.saveRetrieval(move.save)
     for (const { activityId: a, node } of move.nodes) this.updateNodeOnly(a, node)
     for (const { activityId: a, edge } of move.edges) this.updateEdge(a, edge)

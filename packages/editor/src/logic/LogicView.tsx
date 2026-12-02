@@ -90,17 +90,16 @@ function LogicLists({
   const q = query.trim().toLowerCase()
   const matches = (...texts: (string | undefined)[]) =>
     !q || texts.some((t) => t?.toLowerCase().includes(q))
-  // An older project still has a retrieval dictionary: its entries keep the concept form.
+  // A project with a retrieval dictionary keeps its entries in the concept form; a new
+  // retrieval always goes to the logic library (feature/20261201-calculate-functions.md §4).
   const dictionary = retrieveCodeSystem(project)
   const inDictionary =
     open?.kind === 'retrieval' &&
     retrievals.find((r) => r.code === open.code)?.source === 'dictionary'
   const target: ConceptTarget | undefined =
-    open?.kind === 'new-retrieval' && dictionary
-      ? { draft: { system: dictionary.url, code: '#' } }
-      : open?.kind === 'retrieval' && inDictionary && dictionary
-        ? { key: { system: dictionary.url, code: open.code } }
-        : undefined
+    open?.kind === 'retrieval' && inDictionary && dictionary
+      ? { key: { system: dictionary.url, code: open.code } }
+      : undefined
   const libraryRetrieval =
     !target && (open?.kind === 'retrieval' || open?.kind === 'new-retrieval') ? open : undefined
 
