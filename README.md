@@ -8,12 +8,12 @@ run it locally with `npx @tricc/app-local`
 
 TRICC converts clinical decision-support flowcharts into runnable digital forms: XLSForm/ODK, CHT,
 OpenMRS, DHIS2, FHIR SDC and OpenSRP/FHIR-Core. Today those flowcharts are authored in draw.io and
-converted by [`tricc_oo`](../tricc_oo). This repository replaces the authoring half: a purpose-built
+converted by [`tricc_oo`](../tricc). This repository replaces the authoring half: a purpose-built
 editor that understands TRICC's semantics, and a native project format `tricc_oo` reads directly.
 
 > ## Status: local app in progress
 >
-> A thin local app lives in `apps/local`, with libraries under `packages/`. That work is uncommitted on `develop`. The August specs in [`feature/`](./feature) stay `Draft`. What is already built, and which draft sections it overrides, is in [`feature/20261008-authoring-continuation.md`](./feature/20261008-authoring-continuation.md).
+> A thin local app lives in `apps/local`, with libraries under `packages/`. It is on `develop`. The August specs in [`feature/`](./feature) stay `Draft`. What is already built, and which draft sections it overrides, is in [`feature/20261008-authoring-continuation.md`](./feature/20261008-authoring-continuation.md).
 >
 > CQL parsing, terminology, guided authoring, preview, and assisted authoring remain those drafts.
 
@@ -54,7 +54,7 @@ reason about constantly and no tool shows them:
 
 The navigator, the overview screen and every explanation use these five words. Planning — deciding
 _when_ an intervention starts — is designed in
-[`tricc_oo/feature/careplan.md`](../tricc_oo/feature/careplan.md) and reserved here rather than
+[`tricc/feature/careplan.md`](../tricc/feature/careplan.md) and reserved here rather than
 redesigned.
 
 ### The goal, stated realistically
@@ -82,14 +82,14 @@ Not an application — a **library set**, with the application as one thin insta
 ```
 packages/
 ├── core/            @tricc/core           model, CRDT document, file format, validation, terminology, ports
-├── cql/             @tricc/cql            CQL grammar, parser, portable profile, TriccOperation mapping
 ├── editor/          @tricc/editor         React: canvas, property panels, CQL editor, concept picker
-└── adapters-local/  @tricc/adapters-local local file persistence, local identity, IndexedDB
+├── adapters-local/  @tricc/adapters-local local file persistence, local identity, IndexedDB
+└── adapters-memory/ @tricc/adapters-memory in-memory adapters, for tests and embedding
 apps/
 └── local/           the desktop-shaped instantiation — no server, no accounts
 ```
 
-`core` and `cql` contain no React. Every environmental difference — where projects are stored, who
+`core` contains no React; the CQL and FEEL parsers live in `core/src/lang/`. Every environmental difference — where projects are stored, who
 you are and what you may do, whether others are editing, where concepts come from — sits behind a
 port with a local adapter. A hosted service later replaces four adapters and the surrounding
 chrome; the editor, the model, the validation and the language tooling are shared.
@@ -104,12 +104,13 @@ A project is a directory, reviewable in git:
 
 ```
 my-guideline/
-├── project.json                        # metadata, interventions, settings
+├── tricc.yaml                          # metadata, interventions, settings, file lists
 ├── activities/*.activity.yaml          # one file per activity, positions included
+├── blocks/*.activity.yaml              # reusable building blocks
 ├── terminology/*.codesystem.json       # FHIR R4 CodeSystem — the concepts, stored locally
-├── cql/*.cql                           # shared libraries
+├── cql/*.cql                           # CQL libraries, the logic library among them
 ├── tables/*.yaml                       # decision tables (doses…), called as DMN('name', …)
-└── media/
+└── media/                              # images under media/images/
 ```
 
 `tricc_oo` consumes this directly via a new input strategy, alongside its existing draw.io path —
@@ -154,13 +155,13 @@ write, as the build does.
 ## Specifications
 
 Read in dependency order. Each has a plain-language Part I and a technical Part II, following
-`tricc_oo`'s [feature workflow](../tricc_oo/AGENTS.md).
+`tricc_oo`'s [feature workflow](../tricc/AGENTS.md).
 
 | #   | Spec                                                                         | Covers                                                                            |
 | --- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | 1   | [library-architecture](./feature/20260825-library-architecture.md)           | Packages, ports, capabilities, publishing                                         |
 | 2   | [document-model](./feature/20260825-document-model.md)                       | CRDT document, undo, presence, file projection                                    |
-| 3   | [project-format](./feature/20260825-project-format.md)                       | `project.json`, activity YAML, node types, edge semantics                         |
+| 3   | [project-format](./feature/20260825-project-format.md)                       | `tricc.yaml`, activity YAML, node types, edge semantics                           |
 | 4   | [cql-authoring](./feature/20260825-cql-authoring.md)                         | Parser, portable profile, editor, concept picker                                  |
 | 5   | [terminology](./feature/20260825-terminology.md)                             | CodeSystem authoring, concept pages, usage tracking                               |
 | 6   | [activity-editor](./feature/20260825-activity-editor.md)                     | Palette, properties, modifiers, validation                                        |
@@ -172,7 +173,7 @@ Read in dependency order. Each has a plain-language Part I and a technical Part 
 | 12  | [tricc-oo-interop](./feature/20260825-tricc-oo-interop.md)                   | What `tricc_oo` must absorb                                                       |
 
 One companion spec lives in the other repository:
-[`tricc_oo/feature/20260825-snippet-params-and-start-node.md`](../tricc_oo/feature/20260825-snippet-params-and-start-node.md)
+[`tricc/feature/20261111-block-params-and-start-node.md`](../tricc/feature/20261111-block-params-and-start-node.md)
 — parameterized snippets and a dedicated snippet start node, which the snippet palette depends on.
 
 [`feature/README.md`](./feature/README.md) records the decisions these specs rest on, so they are
@@ -210,7 +211,7 @@ spec at `Draft`; corrections get one under `fix/`. Nothing lands ahead of its sp
 
 ## Related
 
-- [`tricc_oo`](../tricc_oo) — the conversion engine, and the consumer of this format
+- [`tricc_oo`](../tricc) — the conversion engine, and the consumer of this format
 - [TRICC documentation](https://swisstph.github.io/tricc/)
 - [Repository](https://github.com/SwissTPH/tricc) · [Issues](https://github.com/SwissTPH/tricc/issues)
 
