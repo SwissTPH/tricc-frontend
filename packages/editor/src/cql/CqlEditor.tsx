@@ -133,6 +133,7 @@ export function CqlEditor({
       testId={testId}
       names={ctx.names}
       functions={ctx.functions}
+      tables={ctx.project.decisionTables}
       onReveal={ctx.onReveal}
       highlight={fromSource}
       onHover={setFromReadable}

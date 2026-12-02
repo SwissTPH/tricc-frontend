@@ -189,6 +189,7 @@ export function CqlExpressionField({
           testId={testId}
           names={names}
           functions={functions}
+          tables={project.decisionTables}
           onReveal={onReveal}
           clamp
           onShowAll={() => setDialog('read')}

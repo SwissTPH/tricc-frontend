@@ -60,6 +60,10 @@ Dictionary tab next to concepts, although they say how a value is obtained, not 
 - Clicking a call, in a calculate or in another function, shows each parameter and where its
   value will come from: given in the call, "no value" (`null`), or left out → fallback concept,
   earlier call, retrieval, nothing. From there, **Open function** goes to the function's page.
+  A call to a decision table (`DMN('table', …)`) shows its inputs the same way (left out → the
+  column's concept, earlier call, retrieval, nothing), and **Open table** opens it in Logic ›
+  Tables, as a row of the Tables list does. A call to an unknown table has no link; its error
+  stays.
 - A decision table input can also list the retrievals allowed for it, next to its concept.
 - Mistakes are shown in plain words: a call with too many values, an unknown parameter name,
   a value given twice, a fallback or retrieval that does not exist, a function defined twice.
@@ -181,7 +185,12 @@ earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as po
   `functionCallText` gets the parameter names from `projectFunctions`. `cql/readable.ts` labels a
   project function call with the concept's display; `CqlReadable` opens a call popover with the
   `bindingPlan` rows and an **Open function** link (`onOpenFunction(code)`, routed like
-  `onOpenDictionary`). Same popover in a calculate and in a function body.
+  `onOpenDictionary`). Same popover in a calculate and in a function body. A `DMN('table', …)`
+  call to a known table opens the same rows from `bindTableCall` (an input's `concept` is its
+  fallback, then its `retrievals`) and an **Open table** link (`onOpenTable(id)`, routed like
+  `onOpenFunction`: Logic › Tables › `<table>`, as a Tables list row); `TableAssist`'s signature
+  of the call being edited has the same link. An unknown table has no popover or link; its
+  error stays.
 - `tables/`: the input column settings get a retrievals multi-pick next to the concept.
 
 ### 4. Retrievals in the logic library (phase 4, needs `tricc_oo`)
@@ -259,7 +268,8 @@ Same codes as the engine, plain-word messages:
   Dictionary tab no longer lists retrievals; create a function, add parameters with fallback and retrievals, write a body
   with a parameter and a call to another function; edit a function from another library;
   Insert offers the project function (not the function itself in its own body); the call
-  popover and **Open function**.
+  popover and **Open function**; a table call's popover rows and **Open table** (also from the
+  signature while editing), none for an unknown table.
 - Fixture: the `is_adult` two-activity case of `tricc/tests/data/projects/calculate_functions/`
   loads, saves unchanged and validates clean. The copy in
   `packages/core/src/terminology/__fixtures__/` is identical to tricc's (tricc's activities now
@@ -318,3 +328,4 @@ None.
 - 2026-12-02: The Logic tab has three entries, Tables, Functions and Retrievals, each opening its
   list in the main area like the dictionaries; the top-level Tables tab is removed. Tables keep
   their own files. (@delcroip)
+- 2026-12-02: A decision-table call links to its table (Open table), like Open function. (@delcroip)
