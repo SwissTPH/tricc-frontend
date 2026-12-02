@@ -27,11 +27,19 @@ import { issue, type Issue } from './types.js'
 export const MACHINE_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/
 
 export function validateActivity(activity: Activity, project?: Project): Issue[] {
-  const issues: Issue[] = []
   const nodes = Object.values(activity.nodes)
-  const at = (n: TriccNode) => ({ activityId: activity.id, nodeId: n.id })
+  return [
+    ...settingsIssues(activity),
+    ...structureIssues(activity, nodes),
+    ...reachabilityIssues(activity, nodes, project),
+    ...nodeIssues(activity, nodes, project),
+    ...validateEdges(activity),
+  ]
+}
 
-  // --- settings ----------------------------------------------------------
+/** The activity's own settings: name pattern and an unwritten applicability. */
+function settingsIssues(activity: Activity): Issue[] {
+  const issues: Issue[] = []
 
   if (activity.name !== undefined && !MACHINE_NAME.test(activity.name)) {
     issues.push(
@@ -53,8 +61,12 @@ export function validateActivity(activity: Activity, project?: Project): Issue[]
       ),
     )
   }
+  return issues
+}
 
-  // --- structure ---------------------------------------------------------
+/** Entry points, the process a process activity starts, extension links and the end node. */
+function structureIssues(activity: Activity, nodes: TriccNode[]): Issue[] {
+  const issues: Issue[] = []
 
   const starts = nodes.filter(
     (n) => n.type === 'start' || n.type === 'activity_start' || n.type === 'block_start',
@@ -119,8 +131,21 @@ export function validateActivity(activity: Activity, project?: Project): Issue[]
       ),
     )
   }
+  return issues
+}
 
-  // --- reachability ------------------------------------------------------
+/** Nodes nothing leads to, found by a walk from the starts and from dangling calculations. */
+function reachabilityIssues(
+  activity: Activity,
+  nodes: TriccNode[],
+  project: Project | undefined,
+): Issue[] {
+  const issues: Issue[] = []
+  const at = (n: TriccNode) => ({ activityId: activity.id, nodeId: n.id })
+
+  const starts = nodes.filter(
+    (n) => n.type === 'start' || n.type === 'activity_start' || n.type === 'block_start',
+  )
 
   const outgoing = new Map<string, string[]>()
   for (const e of Object.values(activity.edges)) {
@@ -128,7 +153,6 @@ export function validateActivity(activity: Activity, project?: Project): Issue[]
     list.push(e.target)
     outgoing.set(e.source, list)
   }
-  const targeted = new Set(Object.values(activity.edges).map((e) => e.target))
   const reachable = new Set<string>()
   // A calculation with no link into it starts a path of its own, followed when it is true.
   const queue = [...starts.map((s) => s.id), ...danglingCalculates(activity, project)]
@@ -150,8 +174,14 @@ export function validateActivity(activity: Activity, project?: Project): Issue[]
       ),
     )
   }
+  return issues
+}
 
-  // --- per-node ----------------------------------------------------------
+/** Per-node rules, then duplicate names within a repeat slot. */
+function nodeIssues(activity: Activity, nodes: TriccNode[], project: Project | undefined): Issue[] {
+  const issues: Issue[] = []
+  const targeted = new Set(Object.values(activity.edges).map((e) => e.target))
+  const at = (n: TriccNode) => ({ activityId: activity.id, nodeId: n.id })
 
   const namesBySlot = new Map<string, TriccNode[]>()
 
@@ -378,8 +408,6 @@ export function validateActivity(activity: Activity, project?: Project): Issue[]
       )
     }
   }
-
-  issues.push(...validateEdges(activity))
   return issues
 }
 
