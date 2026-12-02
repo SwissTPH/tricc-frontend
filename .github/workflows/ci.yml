@@ -20,8 +20,14 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  # The three most used desktop browsers, each in its stable channel (playwright.config.ts).
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chrome, msedge, webkit]
+    name: e2e (${{ matrix.project }})
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -30,12 +36,12 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium firefox
-      - run: pnpm test:e2e
+      - run: pnpm exec playwright install --with-deps ${{ matrix.project }}
+      - run: pnpm test:e2e --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7
 

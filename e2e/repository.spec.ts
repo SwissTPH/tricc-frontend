@@ -397,7 +397,9 @@ test('a link to a folder without a project says so', async ({ page }) => {
 
 /** What a browser does to a best-effort site when the disk runs low: IndexedDB goes, localStorage stays. */
 async function evictIndexedDb(page: Page) {
-  await page.goto('/')
+  // From a page of the same origin that does not run the app, so no open connection blocks the
+  // deletion; WebKit can open the next page before a blocked deletion completes.
+  await page.goto('/icon.png')
   await page.evaluate(async () => {
     const dbs = (await indexedDB.databases?.()) ?? []
     await Promise.all(
@@ -406,12 +408,12 @@ async function evictIndexedDb(page: Page) {
           new Promise<void>((resolve) => {
             if (!db.name) return resolve()
             const req = indexedDB.deleteDatabase(db.name)
-            req.onsuccess = req.onerror = req.onblocked = () => resolve()
+            req.onsuccess = req.onerror = () => resolve()
           }),
       ),
     )
   })
-  await page.reload()
+  await page.goto('/')
 }
 
 test('a copy whose browser data was deleted can be loaded again from its proposal', async ({

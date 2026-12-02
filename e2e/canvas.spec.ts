@@ -1323,18 +1323,7 @@ test('a validation issue links to its node, in the activity and from the overvie
   await expect(page.getByTestId('tab-details')).toHaveAttribute('aria-selected', 'true')
 })
 
-/**
- * Playwright's Firefox loses a right button held after a context menu event: a few moves into
- * the drag it reports no buttons and never sends the release, so the marquee cannot finish.
- * A real Firefox delivers the pointerup. Chromium covers these gestures.
- */
-const RIGHT_RELEASE_LOST = 'Playwright Firefox never sends the right-button release after a drag'
-
-test('a right-drag past 6 pixels selects the elements underneath', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName === 'firefox', RIGHT_RELEASE_LOST)
+test('a right-drag past 6 pixels selects the elements underneath', async ({ page }) => {
   await newActivity(page, 'Marquee')
   await placeNode(page, 'integer')
   await placeNode(page, 'note')
@@ -1374,11 +1363,7 @@ test('a right-drag past 6 pixels selects the elements underneath', async ({
   expect(after.y - before.y).toBeGreaterThan(24)
 })
 
-test('a right-drag selects only elements that sit fully inside the rectangle', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName === 'firefox', RIGHT_RELEASE_LOST)
+test('a right-drag selects only elements that sit fully inside the rectangle', async ({ page }) => {
   await newActivity(page, 'Partial')
   await placeNode(page, 'integer')
   const integer = page.locator('.react-flow__node[data-id="n-integer"]')
@@ -1391,12 +1376,14 @@ test('a right-drag selects only elements that sit fully inside the rectangle', a
   await expect(integer).not.toHaveClass(/selected/)
 })
 
-test('Ctrl+click adds an element to the selection', async ({ page, browserName }) => {
-  test.skip(browserName === 'firefox', RIGHT_RELEASE_LOST)
+test('Ctrl+click adds an element to the selection', async ({ page }) => {
   await newActivity(page, 'Add')
   await placeNode(page, 'integer')
   await placeNode(page, 'note')
   await placeNode(page, 'decimal')
+  // The third node lands below the visible canvas. Chromium's click scrolls the clipped flow
+  // pane to reach it, WebKit's does not; fit the view so all three are on screen.
+  await page.locator('.react-flow__controls-fitview').click()
   const integer = page.locator('.react-flow__node[data-id="n-integer"]')
   const note = page.locator('.react-flow__node[data-id="n-note"]')
   const decimal = page.locator('.react-flow__node[data-id="n-decimal"]')
@@ -1436,11 +1423,7 @@ test('a right-drag at the canvas edge pans the diagram', async ({ page }) => {
   expect(before.x - (during?.x ?? before.x)).toBeGreaterThan(20)
 })
 
-test('copy, cut and paste keep concepts and put a cut back with the same ids', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName === 'firefox', RIGHT_RELEASE_LOST)
+test('copy, cut and paste keep concepts and put a cut back with the same ids', async ({ page }) => {
   await newActivity(page, 'Clipboard')
   await placeNode(page, 'integer')
   await placeNode(page, 'note')
@@ -1494,11 +1477,7 @@ function alphaOf(css: string): number {
   return css === 'transparent' ? 0 : 1
 }
 
-test('the right-drag rectangle lets the elements under it show through', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName === 'firefox', RIGHT_RELEASE_LOST)
+test('the right-drag rectangle lets the elements under it show through', async ({ page }) => {
   await newActivity(page, 'See-through marquee')
   const canvas = (await page.getByTestId('activity-canvas').boundingBox())!
   await page.mouse.move(canvas.x + 20, canvas.y + 20)
