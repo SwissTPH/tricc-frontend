@@ -204,18 +204,37 @@ earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as po
    * @retrieval.period: P30D
    */
   define "#prev_weight":
-    ValueAsDecimal(GetHistoryObservationValueSince('weight', Now() - 30 days, 1, null))
+    ValueAsDecimal(First((("HistoryObservations") O where ObservationHasCode(O, 'weight') and (O.effective as FHIR.dateTime).value >= Now() - 30 days sort by (effective as FHIR.dateTime).value desc)).value)
   ```
   Tags, agreed with tricc (`tricc/feature/20261201-logic-library-retrievals.md`):
   `@retrieval.context`, `@retrieval.function` (the "what"; absent: the context's default),
   `@retrieval.reads` (a concept: `code` or `system|code`, §1),
   `@retrieval.period`, and for `custom` `@retrieval.cql` (the CQL as written, when it has
   `{{code}}` / `{{period}}`) and `@retrieval.xlsform`. A tag value is one line.
-  The body is the expression the engine generates today for FHIR
+  The body is what the engine writes for the define in a logic library
   (`terminology/retrieval-library.ts` `retrievalCqlBody`, a port of
-  `populate_helper.retrieval_cql_expression`, checked against shared vectors in
-  `terminology/__vectors__/retrieval-cql.json`), or, for `custom`, the author's CQL with the
-  placeholders filled (`null` when one cannot be filled: a placeholder is not standard CQL).
+  `populate_helper.retrieval_library_body`, checked against the shared vectors in
+  `terminology/__vectors__/retrieval-cql.json`, a copy of tricc's
+  `tests/data/retrieval_cql_vectors.json`): the FHIR Helper read with its records query inlined,
+  on one line, since a logic library cannot hold the Helper's shared `"#weight@P3M:records"`
+  define. The records query is
+  `(("<Encounter|History><Resource>s") <alias> where <HasCode>[ and <time> >= <since>] sort by <field> desc)`,
+  the resource from the concept read's `conceptType` (`conceptResource`, the engine's
+  `CONCEPT_TYPE_TO_FHIR`: Observation, Condition, Procedure, MedicationRequest,
+  MedicationDispense; anything else reads as an Observation). An encounter Observation `Latest`
+  keeps the default repeat slot (`ObservationRepeatIndex(O) is null or … = 1`); a drug is matched
+  with `IsValidMedicationRequest(M, <since or Now()>, Now())` and no time filter. The read of the
+  records is the engine's `_RECORD_READS` (an Observation `Latest` converted to the value type,
+  `ValueAsDecimal(…)`); a read the engine does not support is `null`. For `custom`, the body is
+  the author's CQL with the placeholders filled (`null` when one cannot be filled: a placeholder
+  is not standard CQL).
+- Functions of an encounter or history retrieval (`@retrieval.function`), as in tricc's
+  catalogue: `Latest` (default), `Exists`, `Count`, `LatestDate` (date of the latest record), and
+  the prescription reads `Dosage`, `Drug`, `Duration`, `Quantity`, `Dispensed` (the latest valid
+  MedicationRequest of the drug). A prescription read needs a drug concept (recorded as a
+  MedicationRequest: `conceptType` drug, medication or treatment): the form shows them disabled
+  with that reason until one is read, and validation reports `retrieval.reads-not-drug` (the
+  engine's `check_reads_resource`, which has no error code).
   The label and its translations are the calculate concept with the same `#code`.
 - `tricc_oo`: `cql_library` reads these defines into `project.retrievals`, as the retrieval
   dictionary does now; the dictionary stays readable for older projects. Mirror into
@@ -278,7 +297,9 @@ Same codes as the engine, plain-word messages:
   Move to retrieval write to the logic library, also next to a dictionary; `system|code` in
   `@retrieval.reads` and `@param` fallbacks (read with a url, id or name; written only when
   needed; checked in that dictionary). tricc's `calculate_functions_library` fixture (written in
-  library form) builds to the same output as `calculate_functions`.
+  library form) builds to the same output as `calculate_functions`. The bodies match tricc's shared vectors, the 4 cases
+  `LatestDate`, procedure `Latest`, drug `Latest` and drug `Dosage` included; a prescription
+  function is offered disabled without a drug concept and reported on a concept that is not one.
 
 ### 7. Phases
 
@@ -329,3 +350,4 @@ None.
   list in the main area like the dictionaries; the top-level Tables tab is removed. Tables keep
   their own files. (@delcroip)
 - 2026-12-02: A decision-table call links to its table (Open table), like Open function. (@delcroip)
+- 2026-12-02: A retrieval's library body inlines its records query, as tricc writes it (tricc#127). (@delcroip)
