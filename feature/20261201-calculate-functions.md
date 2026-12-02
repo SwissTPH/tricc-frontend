@@ -28,9 +28,14 @@ Dictionary tab next to concepts, although they say how a value is obtained, not 
 
 ### What changes for an author
 
-- A new **Logic** tab in the left panel holds two lists: **Functions** and **Retrievals**.
-  Retrievals move there from the Dictionary tab. The Dictionary tab keeps only concepts
-  (terminology).
+- A new **Logic** tab in the left panel lists three entries with their counts, **Tables**,
+  **Functions** and **Retrievals**, like the Dictionary tab lists its dictionaries. Each opens its
+  list in the main area: a table with a search, a **+** button and one row per table, function or
+  retrieval; a row opens it. Retrievals move there from the Dictionary tab; the Dictionary tab
+  keeps only concepts (terminology).
+- The **Tables** tab is removed: decision tables are the Tables list of the Logic tab, and every
+  link that opened the Tables tab (the overview, the command palette, the breadcrumbs) opens it
+  there. Tables keep their own files; only where they are listed changes.
 - What the Logic tab shows is saved in the project's **logic library**, a CQL file. The author
   edits it through forms; the file is also what the build and other tools read, and it can be
   opened as text.
@@ -67,7 +72,7 @@ Dictionary tab next to concepts, although they say how a value is obtained, not 
 - Turning existing drawn calculations into functions.
 - A function calling itself, directly or through other functions (the engine rejects it).
 - Prerequisites (`requires`, tricc#104).
-- Moving decision tables into the Logic tab (see Open questions).
+- Moving decision tables into the logic library: they stay in their own files (`tables/`).
 
 ---
 
@@ -144,10 +149,28 @@ earlierCall | retrieval(code) | none` as declared. "Earlier call" is shown as po
 
 ### 3. Editor (`@tricc/editor`)
 
-- `project/ActivityNavigator.tsx`: tab `logic` ("Logic") between Dictionary and Media, with two
-  sections, Functions and Retrievals, each with a count and a filter, and an "Open as text"
-  action per library (the `CqlEditor` over the whole file). The `retrieve` dictionary is no
-  longer listed under Dictionary.
+- `project/ActivityNavigator.tsx`: tab `logic` ("Logic") between Dictionary and Media. Its
+  panel lists three entries, Tables, Functions and Retrievals (`nav-logic-<list>`, with a
+  count), styled and behaving like the dictionary chips: a click opens that list in the main
+  area, `aria-current` on the open one; the tab itself opens the list last open (Tables at
+  first). The `retrieve` dictionary is no longer listed under Dictionary. The top-level Tables
+  tab is removed.
+- `logic/LogicView.tsx`: `LogicList` (`tables | functions | retrievals`) and the three lists,
+  built like `terminology/DictionaryView.tsx` (a header with a search and a **+** button, a
+  table, Enter or a click on a row opens it):
+  - Tables: `tables/TablesView.tsx` unchanged (+ Table, Import, the table editor). Tables stay
+    `tables/<id>.yaml` files listed under `decision_tables`, not in the logic library.
+  - Functions: name, label, parameters, returns, call sites; **+ Function**; a row opens
+    `FunctionView`.
+  - Retrievals: code, label, what it reads (the dictionary's one-liner, `retrievalReads`), uses;
+    **+ Retrieval** (written to the logic library, §4); a row opens the retrieval form.
+  - The Functions and Retrievals headers keep an "Open … as text" button per CQL library (the
+    `CqlEditor` over the whole file).
+- `project/ProjectWorkspace.tsx`: the open list (`logicList`) and the table open in it. The
+  overview's Decision tables link and `OverviewView` `'tables'` (also `'functions'`,
+  `'retrievals'`) open Logic with that list; breadcrumbs read Logic › Tables › `<table>`, Logic ›
+  Functions › `<function>`; the palette has Go to logic, Go to decision tables, Go to functions
+  and Go to retrievals. Nothing of this is persisted, so no stored value needs mapping.
 - `logic/FunctionView.tsx` (new folder `logic/`; `terminology/RetrievalFields.tsx` moves
   there): name, label, return type, a parameters table (name, type, fallback concept picker,
   retrievals multi-pick), the body in the same `CqlEditor` as calculates (parameters offered in
@@ -231,8 +254,9 @@ Same codes as the engine, plain-word messages:
   and moved; `call-binding` on positional, named, `null`, mixed; `bindingPlan`; every
   validation code (a call chain `A > B > C` passes, `A > B > A` fails); table input retrievals
   round-trip; usage counts, including calls from function bodies.
-- editor: Logic tab lists functions and retrievals and the Dictionary tab no longer lists
-  retrievals; create a function, add parameters with fallback and retrievals, write a body
+- editor: the Logic tab lists Tables, Functions and Retrievals with their counts and each opens
+  its list; there is no Tables tab; the overview's Decision tables link opens Logic › Tables; the
+  Dictionary tab no longer lists retrievals; create a function, add parameters with fallback and retrievals, write a body
   with a parameter and a call to another function; edit a function from another library;
   Insert offers the project function (not the function itself in its own body); the call
   popover and **Open function**.
@@ -291,3 +315,6 @@ None.
 - 2026-12-02: A table input with neither a concept nor a retrieval stays an error (E_CALL_ARITY):
   naming a concept keeps a table comprehensive, although the value is meant to come from the call
   sites. Revisit if it gets in the way. (@delcroip)
+- 2026-12-02: The Logic tab has three entries, Tables, Functions and Retrievals, each opening its
+  list in the main area like the dictionaries; the top-level Tables tab is removed. Tables keep
+  their own files. (@delcroip)
