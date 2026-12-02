@@ -7,6 +7,9 @@ import type { Project, TriccNode } from '../model/types.js'
 import { validateProject } from '../validate/project.js'
 import { emptyCodeSystem, projectDictionaries, retrieveCodeSystem } from './dictionaries.js'
 import {
+  conceptResource,
+  functionReadsProblem,
+  functionsFor,
   isIsoPeriod,
   retrievalCodeFor,
   retrievalRefs,
@@ -202,6 +205,58 @@ describe('retrieval validation', () => {
         ['retrieval.reads-unknown', '#hiv_status'],
       ]),
     )
+  })
+})
+
+describe('prescription functions (tricc check_reads_resource)', () => {
+  it('are offered for encounter and history reads, with LatestDate', () => {
+    for (const context of ['encounter', 'history'] as const)
+      expect(functionsFor(context).map((f) => f.code)).toEqual(
+        expect.arrayContaining([
+          'LatestDate',
+          'Dosage',
+          'Drug',
+          'Duration',
+          'Quantity',
+          'Dispensed',
+        ]),
+      )
+    expect(functionsFor('patient').map((f) => f.code)).not.toContain('Dosage')
+  })
+
+  it('maps concept types to resources as the engine does', () => {
+    expect(conceptResource(undefined)).toBe('Observation')
+    expect(conceptResource('Drug')).toBe('MedicationRequest')
+    expect(conceptResource('treatment.oral')).toBe('MedicationRequest')
+    expect(conceptResource('dispense')).toBe('MedicationDispense')
+    expect(conceptResource('proposed_diagnosis')).toBe('Condition')
+    expect(conceptResource('whatever')).toBe('Observation')
+  })
+
+  it('need a drug concept', () => {
+    expect(functionReadsProblem('Dosage', { conceptType: 'drug' })).toBeUndefined()
+    expect(functionReadsProblem('Latest', { conceptType: 'vital' })).toBeUndefined()
+    expect(functionReadsProblem('LatestDate', {})).toBeUndefined()
+    expect(functionReadsProblem('Dosage', { conceptType: 'dispense' })).toMatch(/must be a drug/)
+    expect(functionReadsProblem('Drug', {})).toMatch(/must be a drug/)
+    expect(functionReadsProblem('Quantity', undefined)).toMatch(/choose a drug concept/)
+  })
+
+  it('are reported on a concept that is not a drug', () => {
+    const project = withRetrievals()
+    const cs = project.codeSystems[RETRIEVE]!
+    cs.concepts['#prev_weight']!.retrieval = {
+      context: 'history',
+      function: 'Dosage',
+      reads: { system: DEFAULT, code: 'weight' },
+    }
+    const rules = (p: Project) =>
+      validateProject(p)
+        .filter((i) => i.rule === 'retrieval.reads-not-drug')
+        .map((i) => [i.severity, i.location.conceptCode])
+    expect(rules(project)).toEqual([['error', '#prev_weight']])
+    defaultCodeSystem(project)!.concepts['weight']!.conceptType = 'drug'
+    expect(rules(project)).toEqual([])
   })
 })
 

@@ -72,7 +72,81 @@ export const RETRIEVAL_FUNCTIONS: readonly RetrievalFunction[] = [
   fn('Latest', 'Latest value', TIMED, true, true, 'source'),
   fn('Exists', 'Was recorded', TIMED, true, true, 'boolean'),
   fn('Count', 'Number of records', TIMED, true, true, 'integer'),
+  // the date of the latest record (tricc feature/20261125-populate-read-date.md)
+  fn('LatestDate', 'Date of the latest record', TIMED, true, true, 'dateTime'),
+  // prescription reads: the latest valid MedicationRequest of a drug
+  // (tricc feature/20261125-populate-medication.md)
+  fn('Dosage', 'Dosage prescribed', TIMED, true, true, 'string'),
+  fn('Drug', 'Drug prescribed', TIMED, true, true, 'coded'),
+  fn('Duration', 'Days prescribed', TIMED, true, true, 'integer'),
+  fn('Quantity', 'Quantity prescribed', TIMED, true, true, 'decimal'),
+  fn('Dispensed', 'Quantity dispensed', TIMED, true, true, 'decimal'),
 ]
+
+/** Catalogue functions that read a prescription: the concept read must be a drug (engine `MEDICATION_FUNCTIONS`). */
+export const MEDICATION_FUNCTIONS: readonly string[] = [
+  'Dosage',
+  'Drug',
+  'Duration',
+  'Quantity',
+  'Dispensed',
+]
+
+/**
+ * Concept type → the FHIR resource it is recorded as (engine `concept_mapper.CONCEPT_TYPE_TO_FHIR`:
+ * exact match, then prefix match in this order, else Observation).
+ */
+const CONCEPT_TYPE_RESOURCE: readonly (readonly [string, string])[] = [
+  ['diagnosis', 'Condition'],
+  ['proposed_diagnosis', 'Condition'],
+  ['observation', 'Observation'],
+  ['finding', 'Observation'],
+  ['symptom', 'Observation'],
+  ['symptom-finding', 'Observation'],
+  ['question', 'Observation'],
+  ['sign', 'Observation'],
+  ['test', 'Observation'],
+  ['lab', 'Observation'],
+  ['labset', 'Observation'],
+  ['vital', 'Observation'],
+  ['drug', 'MedicationRequest'],
+  ['medication', 'MedicationRequest'],
+  ['treatment', 'MedicationRequest'],
+  ['dispense', 'MedicationDispense'],
+  ['procedure', 'Procedure'],
+  ['intervention', 'Procedure'],
+  ['encounter', 'Encounter'],
+  ['patient', 'Patient'],
+  ['referral', 'ServiceRequest'],
+  ['service', 'ServiceRequest'],
+]
+
+/** The FHIR resource a concept of this type is recorded as (`Observation` by default). */
+export function conceptResource(conceptType: string | undefined): string {
+  const ct = (conceptType ?? '').toLowerCase().trim()
+  if (!ct) return 'Observation'
+  return (
+    CONCEPT_TYPE_RESOURCE.find(([k]) => k === ct)?.[1] ??
+    CONCEPT_TYPE_RESOURCE.find(([k]) => ct.startsWith(k))?.[1] ??
+    'Observation'
+  )
+}
+
+/**
+ * Why a function cannot read this concept, or undefined when it can: a prescription function
+ * needs a drug (a concept recorded as a MedicationRequest; engine `check_reads_resource`).
+ */
+export function functionReadsProblem(
+  code: string | undefined,
+  read: { conceptType?: string } | undefined,
+): string | undefined {
+  if (!code || !MEDICATION_FUNCTIONS.includes(code)) return undefined
+  const resource = conceptResource(read?.conceptType)
+  if (resource === 'MedicationRequest') return undefined
+  return read
+    ? `Reads prescriptions: the concept read must be a drug (concept type drug, medication or treatment), not ${read.conceptType ? `"${read.conceptType}"` : 'an observation'}.`
+    : 'Reads prescriptions: choose a drug concept (concept type drug, medication or treatment).'
+}
 
 const DEFAULT_FUNCTION: Partial<Record<RetrievalContext, string>> = {
   patient: 'PatientValue',

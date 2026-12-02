@@ -5,6 +5,7 @@ import {
   RETRIEVAL_LANGUAGES,
   contextUsesPeriod,
   effectiveFunction,
+  functionReadsProblem,
   functionsFor,
   lookupConcept,
   retrieveCodeSystem,
@@ -91,9 +92,22 @@ export function RetrievalFields({
             onValueChange={(v) => set({ function: v || undefined })}
             options={[
               { value: '', label: `${functions[0]?.label ?? '—'} (default)` },
-              ...functions.slice(1).map((f) => ({ value: f.code, label: f.label })),
+              ...functions.slice(1).map((f) => {
+                // a prescription function needs a drug; the chosen one stays selectable
+                const reason = functionReadsProblem(f.code, value.reads ? read : undefined)
+                return {
+                  value: f.code,
+                  label: f.label,
+                  ...(reason && f.code !== value.function ? { disabledReason: reason } : {}),
+                }
+              }),
             ]}
           />
+          {fn && value.reads && read && functionReadsProblem(fn.code, read) && (
+            <p className="tricc-field-error" data-testid="retrieval-function-problem">
+              {functionReadsProblem(fn.code, read)}
+            </p>
+          )}
         </>
       )}
 

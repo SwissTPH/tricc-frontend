@@ -599,4 +599,22 @@ describe('retrievals in the logic library (phase 4)', () => {
     expect(saved.libraries[LOGIC_LIBRARY]).toContain('define "#age_months":\n  AgeInMonths')
     expect(saved.codeSystems[RET]!.conceptOrder).toEqual(['#age_years'])
   })
+
+  it('offers LatestDate and disables the prescription functions without a drug concept', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWorkspace(h)
+    await openLogicList(user, 'retrievals')
+    await user.click(screen.getByTestId('retrieval-add'))
+    await user.click(screen.getByTestId('retrieval-context'))
+    await user.click(await screen.findByTestId('retrieval-context-option-history'))
+    await user.click(screen.getByTestId('retrieval-function'))
+    const latestDate = await screen.findByTestId('retrieval-function-option-LatestDate')
+    expect(latestDate).not.toHaveAttribute('data-disabled')
+    for (const f of ['Dosage', 'Drug', 'Duration', 'Quantity', 'Dispensed']) {
+      const option = screen.getByTestId(`retrieval-function-option-${f}`)
+      expect(option).toHaveAttribute('data-disabled')
+      expect(option).toHaveTextContent('choose a drug concept')
+    }
+  })
 })

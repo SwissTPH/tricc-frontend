@@ -135,6 +135,8 @@ export {
 export interface SimpleOption {
   value: string
   label: React.ReactNode
+  /** Why the option cannot be chosen: it is shown disabled, with this reason. */
+  disabledReason?: string
 }
 
 /** Radix gives no item an empty value; `SimpleSelect` maps "" to this and back. */
@@ -188,11 +190,20 @@ export function SimpleSelect({
           <SelectItem
             key={encode(o.value)}
             value={encode(o.value)}
+            disabled={!!o.disabledReason}
+            title={o.disabledReason}
             data-testid={
               testId ? `${testId}-option-${o.value === '' ? 'none' : o.value}` : undefined
             }
           >
-            {o.label}
+            {o.disabledReason ? (
+              <span className="flex flex-col">
+                <span>{o.label}</span>
+                <span className="text-muted-foreground text-xs">{o.disabledReason}</span>
+              </span>
+            ) : (
+              o.label
+            )}
           </SelectItem>
         ))}
       </SelectContent>
