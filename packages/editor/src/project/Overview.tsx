@@ -25,6 +25,7 @@ import { InspectorPanel, type InspectorTab } from '../components/InspectorPanel.
 import { PANEL_MIN, usePanelLayout } from '../components/SidePanel.js'
 import { LabelsField } from '../components/LabelsField.js'
 import { Icon } from '../theme/Icon.js'
+import { uniqueId } from '../lib/unique-id.js'
 import { useLang } from '../cql/lang.js'
 import { activeStatements, CapabilitiesPanel } from './CapabilitiesPanel.js'
 
@@ -555,14 +556,6 @@ function activityUsage(project: Project): Map<string, string[]> {
     }
   }
   return map
-}
-
-/** `base`, or `base-2`, `base-3`… when taken. Node names pass `_`, the separator exports keep. */
-export function uniqueId(base: string, taken: Set<string>, sep = '-'): string {
-  if (!taken.has(base)) return base
-  let n = 2
-  while (taken.has(`${base}${sep}${n}`)) n++
-  return `${base}${sep}${n}`
 }
 
 /** Project settings: name, code, labels and owner. A draft until Save; Cancel or Escape discards it. */

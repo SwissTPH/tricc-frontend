@@ -24,6 +24,7 @@ import { UnitInput } from '../components/UnitInput.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { TABLE_FILE_ACCEPT, downloadTable, readTableFile, type TableFormat } from './files.js'
+import { errorMessage } from '../lib/error-message.js'
 
 /** How each hit policy reads to an author. */
 export const POLICY_TEXT: Record<HitPolicy, { label: string; help: string }> = {
@@ -109,7 +110,7 @@ function TableList({ onOpen }: { onOpen: (id: string) => void }) {
       setImportNote({ error: false, text: `Imported ${tables.map((t) => t.id).join(', ')}.` })
       if (tables.length === 1) onOpen(tables[0]!.id)
     } catch (e) {
-      setImportNote({ error: true, text: e instanceof Error ? e.message : String(e) })
+      setImportNote({ error: true, text: errorMessage(e) })
     }
   }
 

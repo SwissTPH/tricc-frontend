@@ -31,7 +31,6 @@ import {
   processOf,
   rootNode,
   type Anchor,
-  type ConceptKey,
   type NodeType,
   type TriccEdge,
   type SelectOption,
@@ -48,7 +47,8 @@ import {
   useMutate,
   useProjectSnapshot,
 } from '../runtime/context.js'
-import { ValidationSummary, uniqueId } from '../project/Overview.js'
+import { ValidationSummary } from '../project/Overview.js'
+import { uniqueId } from '../lib/unique-id.js'
 import { NameInput } from '../components/NameInput.js'
 import { PANEL_MIN, SidePanel, usePanelLayout } from '../components/SidePanel.js'
 import { CqlExpressionField } from '../cql/CqlExpressionField.js'

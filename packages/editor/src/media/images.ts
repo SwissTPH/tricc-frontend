@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { IMAGE_TYPES, imageIdFrom, type ImageContentType, type ProjectImage } from '@tricc/core'
 import { useEditorPreferences, useMutate, useProjectSnapshot } from '../runtime/context.js'
+import { errorMessage } from '../lib/error-message.js'
 
 /**
  * Image library helpers (feature/20261012-images.md §4, §5).
@@ -110,7 +111,7 @@ export function useAddImages(): (
         try {
           prepared = await prepareImage(file, imageMaxWidth)
         } catch (error) {
-          opts.onError?.(error instanceof Error ? error.message : String(error))
+          opts.onError?.(errorMessage(error))
           continue
         }
         const image: ProjectImage = { id: imageIdFrom(opts.name ?? file.name), ...prepared }

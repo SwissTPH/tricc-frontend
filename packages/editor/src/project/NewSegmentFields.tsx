@@ -6,7 +6,7 @@ import {
   type Project,
 } from '@tricc/core'
 import { Input } from '../components/ui/input.js'
-import { uniqueId } from './Overview.js'
+import { uniqueId } from '../lib/unique-id.js'
 
 /** The value of the "Other / custom…" entry of the process picker. */
 const OTHER = '__other__'

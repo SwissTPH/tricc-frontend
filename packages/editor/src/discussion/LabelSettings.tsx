@@ -12,6 +12,7 @@ import {
   useRuntime,
 } from '../runtime/context.js'
 import { Button } from '../components/ui/button.js'
+import { errorMessage } from '../lib/error-message.js'
 
 const COLOR_NAME: Record<CommentColor, string> = {
   yellow: 'Yellow',
@@ -58,7 +59,7 @@ export function LabelSettings() {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     }
   }
 

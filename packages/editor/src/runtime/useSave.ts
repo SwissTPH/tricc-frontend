@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOpenProject, useRuntime } from './context.js'
+import { errorMessage } from '../lib/error-message.js'
 
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error'
 
@@ -37,7 +38,7 @@ export function useSave(debounceMs = 2000): SaveStatus {
       setError(undefined)
     } catch (e) {
       setState('error')
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     } finally {
       inFlight.current = false
     }

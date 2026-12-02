@@ -9,7 +9,7 @@ import {
   type TriccEdge,
   type TriccNode,
 } from '@tricc/core'
-import { uniqueId } from '../../project/Overview.js'
+import { uniqueId } from '../../lib/unique-id.js'
 import { commentFlowId, commentIdOf } from './CommentNode.js'
 import { groupFlowId, groupIdOf } from './GroupNode.js'
 import { descendantsOf, groupsByDepth } from './elements.js'
@@ -72,10 +72,6 @@ export function rememberClipboard(clip: CanvasClipboard): void {
 
 export function heldClipboard(): CanvasClipboard | undefined {
   return held?.clip
-}
-
-export function clearClipboard(): void {
-  held = undefined
 }
 
 /**

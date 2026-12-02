@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  anchorKey,
   attentionFor,
   anchorKindName,
   decisionLog,
@@ -25,6 +24,7 @@ import {
 import { discussionsAbout } from './marks.js'
 import { Button } from '../components/ui/button.js'
 import { Textarea } from '../components/ui/textarea.js'
+import { errorMessage } from '../lib/error-message.js'
 
 const STATUS_NAME: Record<DiscussionStatus, string> = {
   open: 'Open',
@@ -127,7 +127,7 @@ function CommentLine({
       await runtime.discussion.edit(open, discussionId, comment.id, text)
       setEditing(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     }
   }
   return (
@@ -252,7 +252,7 @@ function StatusControl({ discussion }: { discussion: Discussion }) {
       setChoice(undefined)
       setNote('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     }
   }
   return (
@@ -351,7 +351,7 @@ function Composer({ anchor, discussionId }: { anchor?: Anchor; discussionId?: st
       else if (anchor) await runtime.discussion.start(open, anchor, body, [picked])
       setText('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     }
   }
   return (
@@ -653,8 +653,4 @@ export function DiscussionsButton({
       )}
     </>
   )
-}
-
-export function discussionAnchorKey(anchor: Anchor): string {
-  return anchorKey(anchor)
 }
