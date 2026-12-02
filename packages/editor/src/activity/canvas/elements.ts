@@ -17,7 +17,7 @@ import {
   type Mutations,
   type Project,
 } from '@tricc/core'
-import { uniqueId } from '../../project/Overview.js'
+import { uniqueId } from '../../lib/unique-id.js'
 import { argSummary } from '../../blocks/ArgumentForm.js'
 import { answerLabel } from './answer.js'
 import { visualFor } from './node-visuals.js'

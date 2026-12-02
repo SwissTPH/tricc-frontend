@@ -17,7 +17,7 @@ import {
   type Project,
 } from '@tricc/core'
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
-import { uniqueId } from './Overview.js'
+import { uniqueId } from '../lib/unique-id.js'
 import { ProjectSearchCommand, type PaletteMode } from './ProjectSearch.js'
 import { useRegisterCommands } from '../commands/registry.js'
 import { dictionaryLabel } from '../terminology/ConceptDialog.js'
@@ -38,6 +38,7 @@ import {
   plannedSegment,
   type SegmentDraft,
 } from './NewSegmentFields.js'
+import { errorMessage } from '../lib/error-message.js'
 
 type LibraryTab = 'process' | 'activity' | 'block'
 
@@ -322,7 +323,7 @@ export function ActivityNavigator({
       } catch (error) {
         errors.push({
           filename: file.name,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         })
         continue
       }
@@ -332,7 +333,7 @@ export function ActivityNavigator({
       } catch (error) {
         errors.push({
           filename: file.name,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         })
         continue
       }
