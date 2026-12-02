@@ -12,6 +12,8 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/png', href: `${base}favicon.png` }],
     ['link', { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` }],
   ],
+  // Contributor docs (codebase-inventory, codebase-summary) live here but are not site pages.
+  srcExclude: ['codebase-*.md'],
   cleanUrls: true,
   lastUpdated: true,
   // The hosted app is copied under /app/ after the docs build, so links to it are not pages.
