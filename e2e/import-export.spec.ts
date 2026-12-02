@@ -41,7 +41,7 @@ test('the project list offers a way in besides creating', async ({ page, browser
   await expect(page.getByTestId('import-archive')).toBeAttached()
   await expect(page.getByTestId('import-files')).toBeAttached()
 
-  // Opening a folder is Chromium-only; the menu item is absent rather than broken elsewhere.
+  // Opening a folder needs Chrome or Edge; in Safari the menu item is absent rather than broken.
   await page.getByTestId('import-project').click()
   if (browserName === 'chromium') {
     await expect(page.getByTestId('open-folder')).toBeVisible()

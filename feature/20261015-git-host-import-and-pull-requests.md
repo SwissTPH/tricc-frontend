@@ -215,7 +215,7 @@ Loading a branch is two steps:
   - tokens never remembered off `localhost`.
 - Core (`format/serialize/repository.test.ts`): `repository` through `tricc.yaml` and the Y.Doc;
   incomplete entries; setting it in a text keeps comments.
-- e2e (`e2e/repository.spec.ts`, Chromium and Firefox): an in-memory git server behind
+- e2e (`e2e/repository.spec.ts`, Chrome, Edge and Safari): an in-memory git server behind
   `page.route`, answering CORS and preflight.
   - Import from a GitHub folder, without its READMEs.
   - The first proposal opens a pull request on a new branch from main, with the change only in
