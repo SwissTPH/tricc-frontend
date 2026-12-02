@@ -1,8 +1,8 @@
 # Codebase inventory (quality pass 1, 2026-12-02)
 
 Baseline of `refactor/code-quality` (from `feature/calculate-functions`, commit `9067515`). Nothing
-here changes behaviour. Sections 3 to 6 are the per-area inventories (kind, pattern, responsibility,
-dependencies, coverage, smells); section 2 is the dead-code scan. The final state is recorded at the
+here changes behaviour. Sections 4 to 7 are the per-area inventories (kind, pattern, responsibility,
+dependencies, coverage, smells); section 2 is the dead-code scan (there is no section 3). The final state is recorded at the
 end of the pass (see the last section).
 
 ## 1. Coverage baseline
@@ -958,5 +958,8 @@ Coverage after (lines %, generated parsers excluded; before in brackets):
 | adapters-local  | 87.6 [87.6] | 85.0 [85.0] | 66.7 [66.7] | 83.9 [83.9] |
 | adapters-memory | 72.9 [66.1] | 70.3 [60.8] | 75.0 [50.0] | 58.6 [51.7] |
 | local           | 74.8 [74.8] | 72.7 [72.7] | 64.6 [64.6] | 67.5 [67.5] |
+
+Core with the generated parsers counted: 60.7 % lines after (59.9 before). Figures re-run and
+confirmed by the coherence check (see `REPORT-code-quality.md`).
 
 New tests: core +15 (discussion anchors and decision log, validateTables column concepts), editor +4 (table column helpers), adapters-memory +6 (TriccRuntime).
