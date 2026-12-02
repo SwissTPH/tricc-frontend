@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import {
   effectiveParams,
+  expressionFunctionIssues,
   expressionTableIssues,
   isBlock,
   paramLabel,
-  retrieveCodeSystem,
+  projectRetrievals,
 } from '@tricc/core'
 import { useProjectSnapshot } from '../runtime/context.js'
 import { expressionNames } from './names.js'
@@ -15,6 +16,7 @@ import { readableCql } from './readable.js'
 import { CqlReadable } from './CqlReadable.js'
 import { CqlEditor, EditorButton, type CqlEditorContext } from './CqlEditor.js'
 import { CqlDialog } from './CqlDialog.js'
+import { callableFunctions } from './project-functions.js'
 
 /**
  * An expression written in CQL (feature/20261128-cql-editor-and-readable-view.md).
@@ -33,6 +35,9 @@ export function CqlExpressionField({
   hideLabel,
   activityId,
   onReveal,
+  bodyParams,
+  excludeFunctions,
+  extraIssues,
   onChange,
 }: {
   id: string
@@ -47,6 +52,12 @@ export function CqlExpressionField({
   activityId?: string
   /** Open the question a name points at. */
   onReveal?: (activityId: string, nodeId: string) => void
+  /** A function body: its parameters, offered in completion and Insert. */
+  bodyParams?: { name: string; type: string }[]
+  /** Project functions not offered here: in a function body, itself and those that call it. */
+  excludeFunctions?: string[]
+  /** Problems the caller found (a function page checks its draft), listed under the field. */
+  extraIssues?: { rule: string; severity: string; message: string }[]
   onChange: (value: string) => void
 }) {
   const project = useProjectSnapshot()
@@ -70,15 +81,15 @@ export function CqlExpressionField({
     [project, effective],
   )
   const retrievals = useMemo(() => {
-    const cs = retrieveCodeSystem(project)
-    return (cs?.conceptOrder ?? []).map((code) => ({
-      code,
-      label: cs!.concepts[code]?.display ?? code,
-    }))
+    return projectRetrievals(project).map((r) => ({ code: r.code, label: r.label ?? r.code }))
   }, [project])
   const tables = useMemo(
     () => Object.values(project.decisionTables ?? {}).sort((a, b) => a.id.localeCompare(b.id)),
     [project],
+  )
+  const functions = useMemo(
+    () => callableFunctions(project, excludeFunctions),
+    [project, excludeFunctions],
   )
   const readable = useMemo(
     () =>
@@ -87,10 +98,18 @@ export function CqlExpressionField({
         paramLabel: (name) => params.find((p) => p.name === name)?.label,
         tables: project.decisionTables,
         aliases: project.aliases,
+        functions,
       }),
-    [value, names, params, project],
+    [value, names, params, project, functions],
   )
-  const tableIssues = useMemo(() => expressionTableIssues(project, value), [project, value])
+  const tableIssues = useMemo(
+    () => [
+      ...expressionTableIssues(project, value),
+      ...expressionFunctionIssues(project, value),
+      ...(extraIssues ?? []),
+    ],
+    [project, value, extraIssues],
+  )
   const activity = activityId ? project.activities[activityId] : undefined
   const ctx: CqlEditorContext = useMemo(
     () => ({
@@ -102,8 +121,23 @@ export function CqlExpressionField({
       inBlock: activity ? isBlock(activity) : false,
       activityId,
       onReveal,
+      bodyParams,
+      excludeFunctions,
+      functions,
     }),
-    [project, names, params, retrievals, tables, activity, activityId, onReveal],
+    [
+      project,
+      names,
+      params,
+      retrievals,
+      tables,
+      activity,
+      activityId,
+      onReveal,
+      bodyParams,
+      excludeFunctions,
+      functions,
+    ],
   )
 
   // Nothing to read in an empty editable field: open the editor straight away.
@@ -154,6 +188,8 @@ export function CqlExpressionField({
           readable={readable}
           testId={testId}
           names={names}
+          functions={functions}
+          tables={project.decisionTables}
           onReveal={onReveal}
           clamp
           onShowAll={() => setDialog('read')}

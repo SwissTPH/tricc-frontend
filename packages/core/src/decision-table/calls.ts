@@ -1,6 +1,16 @@
 import type { DecisionTable, FunctionAlias, HitPolicy, Project } from '../model/types.js'
 import { effectiveAliases } from './file.js'
 import { projectExpressions, type ExpressionSite } from '../terminology/retrieval.js'
+import {
+  bindArguments,
+  E_CALL_ARG_UNKNOWN,
+  E_CALL_ARITY,
+  maskStrings,
+  matchingParen,
+  splitArgs,
+  splitNamed,
+  type CallBinding,
+} from '../lang/call-binding.js'
 
 /** The table functions. `DMN` uses the table's hit policy; the others force one. */
 export const TABLE_FUNCTIONS = ['DMN', 'DMNFirst', 'DMNList'] as const
@@ -93,70 +103,43 @@ export function tableCalls(
   return calls
 }
 
-/** The arguments bound to each input column, in column order; `undefined` where left out. */
+/**
+ * The arguments bound to each input column, in column order: the text passed, `null`, or
+ * `undefined` where left out. Positional arguments, then a trailing `Tuple{ input: value }`.
+ */
 export function boundArguments(call: TableCall, table: DecisionTable): (string | undefined)[] {
-  if (call.alias) {
-    return table.inputs.map((col) => {
-      const at = call.alias!.args.indexOf(col.name)
-      return at >= 0 ? call.args[at] : undefined
+  return bindTableCall(call, table).values.map((v) =>
+    v.kind === 'passed' ? v.text : v.kind === 'null' ? 'null' : undefined,
+  )
+}
+
+/**
+ * Bind a call's arguments to the table inputs as the engine does
+ * (`tricc_oo/converters/decision_table.py` `bind_table_call`): an alias passes its arguments by
+ * input name, `DMN('t', …)` by position; a trailing `Tuple{…}` names the rest.
+ */
+export function bindTableCall(call: TableCall, table: DecisionTable): CallBinding {
+  const { positional, named } = splitNamed(call.args)
+  const inputs = table.inputs.map((c) => c.name)
+  const owner = `the table "${table.id}"`
+  if (!call.alias) return bindArguments(call.name, inputs, positional.slice(1), named, owner)
+  const aliasArgs = call.alias.args
+  const tableAt = Math.max(aliasArgs.indexOf('table'), 0)
+  const byName: [string, string][] = []
+  positional.forEach((text, i) => {
+    if (i === tableAt || i >= aliasArgs.length) return
+    byName.push([aliasArgs[i]!, text])
+  })
+  const binding = bindArguments(call.name, inputs, [], [...byName, ...named], owner, (name) =>
+    byName.some(([n]) => n === name) ? 'E_ALIAS_UNKNOWN_INPUT' : E_CALL_ARG_UNKNOWN,
+  )
+  if (positional.length > aliasArgs.length) {
+    binding.problems.unshift({
+      code: E_CALL_ARITY,
+      message: `${call.name} takes ${aliasArgs.length} arguments (${aliasArgs.join(', ')}); this call has ${positional.length}.`,
     })
   }
-  return table.inputs.map((_, i) => call.args[i + 1])
-}
-
-/** Replace the inside of quoted strings by spaces, so parentheses in them are not counted. */
-function maskStrings(text: string): string {
-  let out = ''
-  let quote: string | undefined
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!
-    if (quote) {
-      if (ch === '\\') {
-        out += '  '
-        i++
-        continue
-      }
-      if (ch === quote) {
-        quote = undefined
-        out += ch
-      } else out += ' '
-      continue
-    }
-    if (ch === "'" || ch === '"') quote = ch
-    out += ch
-  }
-  return out
-}
-
-function matchingParen(masked: string, open: number): number {
-  let depth = 0
-  for (let i = open; i < masked.length; i++) {
-    const ch = masked[i]
-    if (ch === '(' || ch === '[' || ch === '{') depth++
-    else if (ch === ')' || ch === ']' || ch === '}') {
-      depth--
-      if (depth === 0) return ch === ')' ? i : -1
-    }
-  }
-  return -1
-}
-
-function splitArgs(text: string, masked: string, from: number, to: number): string[] {
-  if (masked.slice(from, to).trim() === '') return []
-  const args: string[] = []
-  let depth = 0
-  let start = from
-  for (let i = from; i < to; i++) {
-    const ch = masked[i]
-    if (ch === '(' || ch === '[' || ch === '{') depth++
-    else if (ch === ')' || ch === ']' || ch === '}') depth--
-    else if (ch === ',' && depth === 0) {
-      args.push(text.slice(start, i).trim())
-      start = i + 1
-    }
-  }
-  args.push(text.slice(start, to).trim())
-  return args
+  return binding
 }
 
 /** The expressions that call a table, with where they are. */

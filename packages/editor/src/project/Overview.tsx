@@ -283,8 +283,20 @@ export function ProjectOverview({
   )
 }
 
-/** The project-wide views the Info panel can open. */
-export type OverviewView = 'segments' | 'activities' | 'blocks' | 'dictionary' | 'media' | 'tables'
+/**
+ * The project-wide views the Info panel can open. `tables`, `functions` and `retrievals` are the
+ * lists of the Logic tab; `logic` opens the one last open.
+ */
+export type OverviewView =
+  | 'segments'
+  | 'activities'
+  | 'blocks'
+  | 'dictionary'
+  | 'logic'
+  | 'tables'
+  | 'functions'
+  | 'retrievals'
+  | 'media'
 
 /** What the project holds, at a glance; each count opens its view when the host has one. */
 function ProjectInfo({

@@ -44,6 +44,7 @@ function encodeColumn(column: TableColumn): Record<string, unknown> {
   if (column.concept) o['concept'] = column.concept
   o['type'] = column.type
   if (column.unit !== undefined) o['unit'] = column.unit
+  if (column.retrievals?.length) o['retrievals'] = [...column.retrievals]
   return o
 }
 
@@ -95,6 +96,10 @@ function decodeColumns(value: unknown, path: string, key: string): TableColumn[]
     if (typeof rec['concept'] === 'string' && rec['concept']) column.concept = rec['concept']
     // Kept as written, even on a column that is not a quantity: the validator says so.
     if (rec['unit'] !== undefined && rec['unit'] !== null) column.unit = String(rec['unit'])
+    const retrievals = rec['retrievals']
+    if (Array.isArray(retrievals) && retrievals.length) column.retrievals = retrievals.map(String)
+    else if (typeof retrievals === 'string' && retrievals.trim())
+      column.retrievals = retrievals.trim().split(/[\s,]+/)
     return column
   })
 }

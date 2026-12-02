@@ -149,7 +149,10 @@ describe('editor', () => {
 
   it('reads a table call by its title', async () => {
     await renderField({ initial: `DMN('dose', "weight")` })
-    expect(screen.getByTestId('f-display')).toHaveTextContent(/^Paracetamol dose\(weight/)
+    // The table's title, then the other arguments; the chip has an About button like a call.
+    const display = screen.getByTestId('f-display')
+    expect(display.querySelector('[data-table="dose"]')).toHaveTextContent(/^Paracetamol dose$/)
+    expect(display).toHaveTextContent(/^Paracetamol dosei\(weight/)
   })
 })
 
@@ -262,7 +265,11 @@ describe('helpers', () => {
   })
 
   it('finds the function call and argument at the cursor', () => {
-    expect(functionCallAt('Round(1, ', 9)).toEqual({ name: 'Round', arg: 1 })
+    expect(functionCallAt('Round(1, ', 9)).toMatchObject({
+      name: 'Round',
+      arg: 1,
+      params: ['value', 'precision'],
+    })
     expect(functionCallAt("DMN('dose', ", 12)).toBeUndefined()
   })
 

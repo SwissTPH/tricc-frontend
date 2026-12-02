@@ -68,7 +68,8 @@ test('a calculation concept goes to the calculate dictionary, listed next to the
 
   await page.getByTestId('tab-dictionary').click()
   const chips = page.getByTestId('dictionary-list').locator('button')
-  await expect(chips).toHaveCount(3)
+  // Default and calculate; retrievals are on the Logic tab (feature/20261201-calculate-functions.md).
+  await expect(chips).toHaveCount(2)
   await expect(chips.first()).toHaveAttribute('aria-current', 'true')
   await expect(page.getByTestId('concept-row-weight_kg')).toBeVisible()
   await expect(page.getByTestId('concept-row-weight_for_age')).toHaveCount(0)

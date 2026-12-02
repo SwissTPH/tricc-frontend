@@ -3,6 +3,7 @@ import {
   HIT_POLICIES,
   TABLE_COLUMN_TYPES,
   evaluateTable,
+  projectRetrievals,
   unitName,
   tableProblems,
   tableUsage,
@@ -902,6 +903,15 @@ function ColumnHeader({
             />
           )
         ))}
+      {kind === 'input' && (
+        <ColumnRetrievals
+          column={column}
+          project={project}
+          disabled={disabled}
+          testId={testId}
+          onChange={onChange}
+        />
+      )}
       {!disabled && (
         <span className="tricc-table-grid__column-actions">
           {onLeft && (
@@ -980,6 +990,70 @@ function CommitInput({
         if (e.key === 'Escape') setDraft(undefined)
       }}
     />
+  )
+}
+
+/**
+ * The retrievals a call that leaves this input out may read, next to its concept
+ * (feature/20261201-calculate-functions.md §3): after the concept and an earlier call, in order.
+ */
+function ColumnRetrievals({
+  column,
+  project,
+  disabled,
+  testId,
+  onChange,
+}: {
+  column: TableColumn
+  project: Project
+  disabled: boolean
+  testId: string
+  onChange: (next: TableColumn) => void
+}) {
+  const listed = column.retrievals ?? []
+  const all = projectRetrievals(project)
+  const labelOf = (code: string) => all.find((r) => r.code === code)?.label
+  const options = all
+    .filter((r) => !listed.includes(r.code))
+    .map((r) => ({ id: r.code, label: r.label ?? r.code, hint: r.code }))
+  const set = (retrievals: string[]) => {
+    const { retrievals: _r, ...rest } = column
+    onChange(retrievals.length ? { ...rest, retrievals } : rest)
+  }
+  if (disabled && listed.length === 0) return null
+  return (
+    <span className="tricc-table-grid__retrievals" data-testid={`${testId}-retrievals`}>
+      {listed.map((code) => (
+        <span
+          key={code}
+          className="tricc-table-grid__concept"
+          data-testid={`${testId}-retrieval-${code}`}
+        >
+          <code title={labelOf(code) ?? 'Not a retrieval of the project'}>{code}</code>
+          {!disabled && (
+            <button
+              type="button"
+              className="tricc-table-grid__clear"
+              aria-label={`Remove ${code} from ${column.name}`}
+              onClick={() => set(listed.filter((r) => r !== code))}
+            >
+              ×
+            </button>
+          )}
+        </span>
+      ))}
+      {!disabled && options.length > 0 && (
+        <Typeahead
+          label={`Retrievals of ${column.name}`}
+          testId={`${testId}-retrieval-search`}
+          options={options}
+          placeholder="Retrieval (optional)"
+          emptyMessage="No retrieval matches."
+          initialSuggestions={0}
+          onSelect={(code) => set([...listed, code])}
+        />
+      )}
+    </span>
   )
 }
 

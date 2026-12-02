@@ -13,6 +13,7 @@ import {
   type Concept,
   type ConceptKey,
   type Project,
+  type Retrieval,
 } from '@tricc/core'
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { draggingFiles, imageFiles, useAddImages } from '../media/images.js'
@@ -234,9 +235,16 @@ export function DictionaryView({
   )
 }
 
-/** A retrieval in one line: where, what, which concept, how far back. */
+/** A retrieval concept in one line. */
 function reads(concept: Concept): string {
-  const r = concept.retrieval
+  return retrievalReads(concept.retrieval)
+}
+
+/**
+ * A retrieval in one line: where, what, which concept, how far back. The Logic tab's
+ * Retrievals list shows the same.
+ */
+export function retrievalReads(r: Retrieval | undefined): string {
   if (!r) return '—'
   const fn = effectiveFunction(r)
   const parts = [RETRIEVAL_CONTEXT_LABELS[r.context]]

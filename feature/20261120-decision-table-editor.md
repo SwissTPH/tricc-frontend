@@ -24,6 +24,8 @@ them, so other exports have no dose.
 ### What changes for an author
 
 - A **Tables** section in the project lists the decision tables (`tables/*.yaml`), with search.
+  Since 2026-12-02 it is the Tables list of the **Logic** tab, next to Functions and Retrievals;
+  the Tables tab is gone (`20261201-calculate-functions.md` §3). The files do not change.
 - A table opens in a grid:
   - **Input columns**: pick a concept from the data dictionary for each, or give only a name
     and a type (the call then always passes the value); drag to reorder (the order is the

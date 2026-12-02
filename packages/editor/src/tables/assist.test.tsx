@@ -192,7 +192,7 @@ describe('table calls in an expression field', () => {
     expect(lint.querySelector('[data-rule="E_DMN_TABLE_UNKNOWN"]')).toHaveTextContent(
       'no table "nope"',
     )
-    expect(lint.querySelector('[data-rule="E_DMN_ARITY"]')).toHaveTextContent('up to 2 values')
+    expect(lint.querySelector('[data-rule="E_CALL_ARITY"]')).toHaveTextContent('up to 2 values')
     expect(lint.querySelector('[data-rule="E_DMN_TYPE"]')).toHaveTextContent('gives a list')
   })
 })

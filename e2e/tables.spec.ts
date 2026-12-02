@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * Decision tables (feature/20261120-decision-table-editor.md): a table is made from the Tables
- * tab, its input takes a concept, rows are filled and reordered, and the test panel follows.
+ * Decision tables (feature/20261120-decision-table-editor.md): a table is made from Logic >
+ * Tables, its input takes a concept, rows are filled and reordered, and the test panel follows.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -49,7 +49,7 @@ test('a dosing table is made, tested and reordered', async ({ page }) => {
   await page.getByTestId('concept-dialog-save').click()
   await expect(page.getByTestId('concept-dialog')).toHaveCount(0)
 
-  await page.getByTestId('tab-tables').click()
+  await openTables(page)
   await expect(page.getByTestId('no-tables')).toBeVisible()
   await page.getByTestId('table-add').click()
   await expect(page.getByTestId('table-editor')).toBeVisible()
@@ -93,14 +93,14 @@ test('a dosing table is made, tested and reordered', async ({ page }) => {
 
   await page.getByTestId('table-back').click()
   await expect(page.getByTestId('table-row-diazepam')).toContainText('List')
-  await expect(page.getByTestId('tab-tables')).toContainText('1')
+  await expect(page.getByTestId('nav-logic-tables-count')).toHaveText('1')
 })
 
 test('a calculation calls a table, completed from its name', async ({ page }) => {
   await page.getByTestId('new-project').click()
   await page.getByTestId('new-project-name').fill('Dosing')
   await page.getByTestId('create-project').click()
-  await page.getByTestId('tab-tables').click()
+  await openTables(page)
   await page.getByTestId('table-add').click()
   await page.getByTestId('table-id').fill('diazepam')
   await page.getByTestId('table-id').press('Enter')
@@ -119,16 +119,48 @@ test('a calculation calls a table, completed from its name', async ({ page }) =>
   await field.fill("DMN('diazepam', 12)")
   await expect(page.getByTestId('field-calculate-lint')).toHaveCount(0)
 
-  await page.getByTestId('tab-tables').click()
+  await openTables(page)
   await page.getByTestId('table-row-diazepam').click()
   await expect(page.getByTestId('table-usage')).toContainText("DMN('diazepam', 12)")
+})
+
+test("a calculation's table call shows its inputs and opens the table", async ({ page }) => {
+  await page.getByTestId('new-project').click()
+  await page.getByTestId('new-project-name').fill('Dosing')
+  await page.getByTestId('create-project').click()
+  await openTables(page)
+  await page.getByTestId('table-add').click()
+  await page.getByTestId('table-id').fill('diazepam')
+  await page.getByTestId('table-id').press('Enter')
+  await page.getByTestId('table-input-0-name').fill('weight')
+  await page.getByTestId('table-input-0-name').press('Enter')
+  await expect(page.getByTestId('table-editor')).toContainText(`DMN('diazepam', weight)`)
+
+  await page.getByTestId('tab-activities').click()
+  await page.getByTestId('add-activity').click()
+  await page.getByTestId('create-activity').click()
+  await placeNode(page, 'calculate')
+  await page.getByTestId('field-calculate').fill("DMN('diazepam', 12)")
+  await expect(page.getByTestId('field-calculate-lint')).toHaveCount(0)
+  await page.getByTestId('field-calculate-done').click()
+
+  const display = page.getByTestId('field-calculate-display')
+  await expect(display.locator('[data-table="diazepam"]')).toHaveText('diazepam')
+  await display.getByLabel('About the call to the table diazepam').click()
+  await expect(page.getByTestId('field-calculate-table-row-weight')).toContainText('given — 12')
+  await display.getByText('Open table').click()
+  await expect(page.getByTestId('table-editor')).toBeVisible()
+  await expect(page.getByTestId('table-id')).toHaveValue('diazepam')
+  await expect(page.getByTestId('nav-logic-tables')).toHaveAttribute('aria-current', 'true')
+  await page.getByTestId('crumb-logic-tables').click()
+  await expect(page.getByTestId('table-row-diazepam')).toBeVisible()
 })
 
 test('a CSV is imported as a table and exported again', async ({ page }) => {
   await page.getByTestId('new-project').click()
   await page.getByTestId('new-project-name').fill('Dosing')
   await page.getByTestId('create-project').click()
-  await page.getByTestId('tab-tables').click()
+  await openTables(page)
   const csv = 'weight,age,dose\n>= 20,-,2.5\n[3..20),-,1.2\n-,>= 12,0.4\n'
   await page.getByTestId('table-import-file').setInputFiles({
     name: 'Diazepam.csv',
@@ -154,7 +186,7 @@ test('a quantity column takes a unit, shown in its header, and the test panel co
   await page.getByTestId('new-project').click()
   await page.getByTestId('new-project-name').fill('Dosing')
   await page.getByTestId('create-project').click()
-  await page.getByTestId('tab-tables').click()
+  await openTables(page)
   await page.getByTestId('table-add').click()
   await page.getByTestId('table-id').fill('diazepam')
   await page.getByTestId('table-id').press('Enter')
@@ -176,3 +208,10 @@ test('a quantity column takes a unit, shown in its header, and the test panel co
   await page.getByTestId('table-test-weight').fill('11500 g')
   await expect(page.getByTestId('table-test-result')).toContainText('Row 1 gives 1.2 mL')
 })
+
+/** The decision tables are a list of the Logic tab (feature/20261201-calculate-functions.md). */
+async function openTables(page: Page) {
+  await page.getByTestId('tab-logic').click()
+  await page.getByTestId('nav-logic-tables').click()
+  await expect(page.getByTestId('tables-view')).toBeVisible()
+}

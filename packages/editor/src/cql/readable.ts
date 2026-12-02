@@ -1,4 +1,11 @@
-import { tableCalls, type DecisionTable, type FunctionAlias } from '@tricc/core'
+import {
+  findCalls,
+  tableCalls,
+  type DecisionTable,
+  type FunctionAlias,
+  type TableCall,
+} from '@tricc/core'
+import { callableOf, type CallableFunction } from './project-functions.js'
 import { FUNCTION_LABELS } from './function-labels.js'
 import { truncateLabel, type ExpressionName } from './names.js'
 import { presentCql } from './present.js'
@@ -10,7 +17,17 @@ import { presentCql } from './present.js'
  */
 
 export type ReadableKind =
-  'text' | 'keyword' | 'operator' | 'name' | 'param' | 'function' | 'table' | 'number' | 'error'
+  | 'text'
+  | 'keyword'
+  | 'operator'
+  | 'name'
+  | 'param'
+  | 'function'
+  /** A call to a project function (feature/20261201-calculate-functions.md §3). */
+  | 'call'
+  | 'table'
+  | 'number'
+  | 'error'
 
 export interface ReadableSegment {
   kind: ReadableKind
@@ -22,6 +39,10 @@ export interface ReadableSegment {
   code?: string
   /** A name or setting the project does not know. */
   unknown?: boolean
+  /** A project function call: its arguments as written. */
+  args?: string[]
+  /** A decision-table call: the call, to bind its arguments to the table inputs. */
+  call?: TableCall
 }
 
 export interface ReadableLine {
@@ -41,6 +62,8 @@ export interface ReadableContext {
   paramLabel?: (name: string) => string | undefined
   tables?: Record<string, Pick<DecisionTable, 'id' | 'title'>>
   aliases?: Record<string, FunctionAlias>
+  /** The project's functions: a call shows the function's label. */
+  functions?: readonly CallableFunction[]
 }
 
 /** A group longer than this, in readable characters, puts each condition on its own line. */
@@ -78,6 +101,12 @@ export function readableCql(text: string, ctx: ReadableContext): ReadableCql {
   }
 
   const calls = new Map(tableCalls(text, ctx.aliases).map((c) => [c.start, c]))
+  const ownCalls = new Map(
+    findCalls(
+      text,
+      (ctx.functions ?? []).map((f) => f.code),
+    ).map((c) => [c.start, c]),
+  )
   const skip = new Set<number>()
   const items: Item[] = []
   let depth = 0
@@ -127,6 +156,7 @@ export function readableCql(text: string, ctx: ReadableContext): ReadableCql {
             source: [from, call.end],
             code: tableId,
             unknown: !!tableId && !ctx.tables?.[tableId],
+            call,
           },
           depth,
         })
@@ -142,6 +172,20 @@ export function readableCql(text: string, ctx: ReadableContext): ReadableCql {
           // `DMN('id')`: the closing bracket goes too.
           for (let k = end; k < tokens.length && starts[k]! < call.end; k++) skip.add(k)
         }
+        continue
+      }
+      const own = callableOf(ctx.functions, t.text)
+      if (own) {
+        items.push({
+          seg: {
+            kind: 'call',
+            text: truncateLabel(own.label),
+            source,
+            code: own.code,
+            args: ownCalls.get(from)?.args ?? [],
+          },
+          depth,
+        })
         continue
       }
       const label = FUNCTION_LABELS[t.text]?.label

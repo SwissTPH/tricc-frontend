@@ -558,6 +558,7 @@ export function projectToDoc(project: Project, doc: Y.Doc): void {
     setPlain(meta, 'owner', project.owner)
     setPlain(meta, 'capabilities', project.capabilities?.length ? project.capabilities : undefined)
     setPlain(meta, 'capabilityFiles', project.capabilityFiles)
+    setPlain(meta, 'libraryPaths', project.libraryPaths)
     setPlain(meta, 'aliases', project.aliases)
     const languages = doc.getMap<unknown>('languages')
     languages.set('default', project.languages.default)
@@ -678,6 +679,9 @@ export function projectFromDoc(doc: Y.Doc): Project {
   const capabilities = meta.get('capabilities')
   if (Array.isArray(capabilities) && capabilities.length)
     project.capabilities = structuredClone(capabilities) as CapabilityEntry[]
+  const libraryPaths = meta.get('libraryPaths')
+  if (libraryPaths && typeof libraryPaths === 'object' && Object.keys(libraryPaths).length)
+    project.libraryPaths = structuredClone(libraryPaths) as Record<string, string>
   const capabilityFiles = meta.get('capabilityFiles')
   if (capabilityFiles && typeof capabilityFiles === 'object')
     project.capabilityFiles = structuredClone(capabilityFiles) as Record<string, string>

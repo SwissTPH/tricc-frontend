@@ -4,7 +4,14 @@ import { ActivityEditor } from '../activity/ActivityEditor.js'
 import { BlocksView } from '../blocks/BlocksView.js'
 import { TERMS } from '../blocks/terms.js'
 import { MediaView } from '../media/MediaView.js'
-import { TablesView } from '../tables/TablesView.js'
+import {
+  LOGIC_LIST_LABELS,
+  LogicView,
+  logicListOf,
+  type LogicItem,
+  type LogicList,
+} from '../logic/LogicView.js'
+import { OpenFunctionContext, OpenTableContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
@@ -76,8 +83,14 @@ export function ProjectWorkspace({
   const [discussJump, setDiscussJump] = useState<DiscussionJump | null>(null)
   const [dictionary, setDictionary] = useState(false)
   const [media, setMedia] = useState(false)
-  /** The decision tables view, and the table open in it. */
-  const [tables, setTables] = useState(false)
+  /**
+   * The Logic tab's view (feature/20261201-calculate-functions.md §3): which of its lists is
+   * open (Tables, Functions, Retrievals), and what is open over it.
+   */
+  const [logic, setLogic] = useState(false)
+  const [logicList, setLogicList] = useState<LogicList>('tables')
+  const [logicItem, setLogicItem] = useState<LogicItem | undefined>(undefined)
+  /** The decision table open in the Tables list. */
   const [tableId, setTableId] = useState<string | undefined>(undefined)
   const [blocks, setBlocks] = useState(false)
   /** The Segments or Activities grid, from its navigator tab. */
@@ -88,8 +101,8 @@ export function ProjectWorkspace({
 
   const openNode = useCallback((nextActivity: string, nodeId: string) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
-    setTables(false)
     setBlocks(false)
     setLibrary(null)
     setConcept(undefined)
@@ -98,27 +111,62 @@ export function ProjectWorkspace({
   }, [])
   const openEdge = useCallback((nextActivity: string, edgeId: string) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
-    setTables(false)
     setBlocks(false)
     setLibrary(null)
     setConcept(undefined)
     setFocus({ activityId: nextActivity, edgeId })
     setTrail((t) => nextTrail(t, nextActivity, 'reset'))
   }, [])
-  const openConcept = useCallback((key: ConceptKey) => {
-    setConcept(key)
-    setDictionarySystem(key.system)
-    setMedia(false)
-    setTables(false)
-    setBlocks(false)
-    setLibrary(null)
-    setDictionary(true)
-  }, [])
-  const openActivity = useCallback((id: string | undefined) => {
+  /** An item over its list, or a list (the one last open without either). */
+  const openLogic = useCallback((item?: LogicItem, list?: LogicList) => {
     setDictionary(false)
     setMedia(false)
-    setTables(false)
+    setBlocks(false)
+    setLibrary(null)
+    setConcept(undefined)
+    setLogicList((current) => list ?? logicListOf(item, current))
+    // Each list opens on itself, as the other tabs do: a table left open is closed.
+    if (!item) setTableId(undefined)
+    setLogicItem(item)
+    setLogic(true)
+  }, [])
+  /** From inside the Logic view: the list follows the item opened. */
+  const openLogicItem = useCallback((item: LogicItem | undefined) => {
+    if (item) setLogicList((current) => logicListOf(item, current))
+    setLogicItem(item)
+  }, [])
+  const openFunction = useCallback(
+    (code: string) => openLogic({ kind: 'function', code }),
+    [openLogic],
+  )
+  /** A decision-table call's Open table: Logic › Tables › the table, as a Tables list row. */
+  const openTable = useCallback(
+    (id: string) => {
+      openLogic(undefined, 'tables')
+      setTableId(id)
+    },
+    [openLogic],
+  )
+  const openConcept = useCallback(
+    (key: ConceptKey) => {
+      // A retrieval (`#code`) is on the Logic tab, no longer with the concepts.
+      if (key.code.startsWith('#')) return openLogic({ kind: 'retrieval', code: key.code })
+      setConcept(key)
+      setDictionarySystem(key.system)
+      setLogic(false)
+      setMedia(false)
+      setBlocks(false)
+      setLibrary(null)
+      setDictionary(true)
+    },
+    [openLogic],
+  )
+  const openActivity = useCallback((id: string | undefined) => {
+    setDictionary(false)
+    setLogic(false)
+    setMedia(false)
     setBlocks(false)
     setLibrary(null)
     setConcept(undefined)
@@ -150,8 +198,8 @@ export function ProjectWorkspace({
   /** Through a goto: the activity is added to the breadcrumb. */
   const followActivity = useCallback((next: string) => {
     setDictionary(false)
+    setLogic(false)
     setMedia(false)
-    setTables(false)
     setBlocks(false)
     setLibrary(null)
     setFocus(null)
@@ -163,36 +211,59 @@ export function ProjectWorkspace({
     setTrail((t) => nextTrail(t, caller, 'return'))
   }, [])
   const showView = useCallback((view: OverviewView | null) => {
+    // The decision tables were a tab of their own; they are now a list of the Logic tab.
+    const list = view === 'tables' || view === 'functions' || view === 'retrievals' ? view : null
     setDictionary(view === 'dictionary')
+    setLogic(view === 'logic' || list !== null)
+    if (list) setLogicList(list)
+    setLogicItem(undefined)
     setMedia(view === 'media')
-    setTables(view === 'tables')
-    // Each view opens on its list, as the Activities tab does: the Tables tab leaves an open table.
+    // Each view opens on its list, as the Activities tab does: a table left open is closed.
     setTableId(undefined)
     setBlocks(view === 'blocks')
     setLibrary(view === 'segments' ? 'process' : view === 'activities' ? 'activity' : null)
     setConcept(undefined)
   }, [])
 
-  const sideView = dictionary || media || tables || blocks || library !== null
+  const sideView = dictionary || logic || media || blocks || library !== null
+  /** Logic, its open list, then the table, function or library open over it. */
+  const logicCrumbs = () => {
+    const toList = () => {
+      setLogicItem(undefined)
+      setTableId(undefined)
+    }
+    const item =
+      logicList === 'tables'
+        ? tableId
+        : logicItem?.kind === 'function'
+          ? logicItem.code
+          : logicItem?.kind === 'new-function'
+            ? 'New function'
+            : logicItem?.kind === 'library'
+              ? logicItem.key
+              : undefined
+    return [
+      { label: 'Logic', testId: 'crumb-logic', onClick: toList },
+      item === undefined
+        ? { label: LOGIC_LIST_LABELS[logicList] }
+        : {
+            label: LOGIC_LIST_LABELS[logicList],
+            testId: `crumb-logic-${logicList}`,
+            onClick: toList,
+          },
+      ...(item === undefined ? [] : [{ label: item }]),
+    ]
+  }
   const crumbs = project ? (
     <Breadcrumbs
       trail={sideView ? [] : trail}
       extra={
         dictionary
           ? 'Data dictionary'
-          : media
-            ? 'Media'
-            : tables
-              ? tableId
-                ? [
-                    {
-                      label: 'Decision tables',
-                      testId: 'crumb-tables',
-                      onClick: () => setTableId(undefined),
-                    },
-                    { label: tableId },
-                  ]
-                : 'Decision tables'
+          : logic
+            ? logicCrumbs()
+            : media
+              ? 'Media'
               : blocks
                 ? TERMS.blocks
                 : library === 'process'
@@ -216,86 +287,96 @@ export function ProjectWorkspace({
   ) : null
 
   const body = project ? (
-    <>
-      <GoToCommands onOverview={() => openActivity(undefined)} onShowView={showView} />
-      <ActivityNavigator
-        onSelect={openActivity}
-        selected={sideView ? undefined : activityId}
-        dictionaryOpen={dictionary}
-        dictionarySystem={dictionary ? dictionarySystem : undefined}
-        onOpenDictionary={(system) => {
-          setMedia(false)
-          setTables(false)
-          setBlocks(false)
-          setLibrary(null)
-          setConcept(undefined)
-          setDictionarySystem(system)
-          setDictionary(true)
-        }}
-        onOpenConcept={openConcept}
-        onOpenNode={openNode}
-        mediaOpen={media}
-        onOpenMedia={() => {
-          setDictionary(false)
-          setBlocks(false)
-          setLibrary(null)
-          setMedia(true)
-        }}
-        tablesOpen={tables}
-        onOpenTables={() => {
-          showView('tables')
-        }}
-        blocksOpen={blocks}
-        onOpenBlocks={() => showView('blocks')}
-        libraryOpen={library ?? undefined}
-        onOpenLibrary={(kind) => showView(kind === 'process' ? 'segments' : 'activities')}
-      />
-      {library ? (
-        <LibraryView key={library} kind={library} onOpen={openActivity} />
-      ) : blocks ? (
-        <BlocksView onOpenBlock={openActivity} onOpenNode={openNode} />
-      ) : media ? (
-        <MediaView onOpenConcept={openConcept} />
-      ) : tables ? (
-        <TablesView open={tableId} onOpen={setTableId} onOpenNode={openNode} />
-      ) : dictionary ? (
-        <DictionaryView
-          system={dictionarySystem}
-          open={concept}
-          onOpen={setConcept}
-          onOpenNode={openNode}
-          onOpenActivity={openActivity}
-        />
-      ) : activityId ? (
-        <ActivityEditor
-          activityId={activityId}
-          focusNodeId={focus?.activityId === activityId ? focus.nodeId : undefined}
-          focusEdgeId={focus?.activityId === activityId ? focus.edgeId : undefined}
-          onOpen={openNode}
-          onOpenEdge={openEdge}
-          onOpenActivity={followActivity}
-          onOpenCaller={openCaller}
-          focusDiscussion={discussJump ?? undefined}
-          onDeleted={() => {
-            const gone = activityId
-            setFocus(null)
-            setTrail((t) => t.filter((a) => a !== gone))
-          }}
-        />
-      ) : (
-        <ProjectOverview
-          onOpen={openNode}
-          onOpenEdge={openEdge}
-          onOpenConcept={openConcept}
+    <OpenFunctionContext.Provider value={openFunction}>
+      <OpenTableContext.Provider value={openTable}>
+        <GoToCommands onOverview={() => openActivity(undefined)} onShowView={showView} />
+        <ActivityNavigator
           onSelect={openActivity}
-          onRename={onRename}
-          onShowView={showView}
-          initialSettingsOpen={initialSettingsOpen}
-          deleteNote={deleteNote}
-          onDelete={onDelete}
+          selected={sideView ? undefined : activityId}
+          dictionaryOpen={dictionary}
+          dictionarySystem={dictionary ? dictionarySystem : undefined}
+          onOpenDictionary={(system) => {
+            setLogic(false)
+            setMedia(false)
+            setBlocks(false)
+            setLibrary(null)
+            setConcept(undefined)
+            setDictionarySystem(system)
+            setDictionary(true)
+          }}
+          onOpenConcept={openConcept}
+          onOpenNode={openNode}
+          logicOpen={logic}
+          logicList={logicList}
+          onOpenLogic={(list) => openLogic(undefined, list)}
+          mediaOpen={media}
+          onOpenMedia={() => {
+            setDictionary(false)
+            setLogic(false)
+            setBlocks(false)
+            setLibrary(null)
+            setMedia(true)
+          }}
+          blocksOpen={blocks}
+          onOpenBlocks={() => showView('blocks')}
+          libraryOpen={library ?? undefined}
+          onOpenLibrary={(kind) => showView(kind === 'process' ? 'segments' : 'activities')}
         />
-      )}
-    </>
+        {library ? (
+          <LibraryView key={library} kind={library} onOpen={openActivity} />
+        ) : blocks ? (
+          <BlocksView onOpenBlock={openActivity} onOpenNode={openNode} />
+        ) : media ? (
+          <MediaView onOpenConcept={openConcept} />
+        ) : logic ? (
+          <LogicView
+            list={logicList}
+            open={logicItem}
+            tableId={tableId}
+            onOpen={openLogicItem}
+            onOpenTable={setTableId}
+            onOpenNode={openNode}
+            onOpenActivity={openActivity}
+          />
+        ) : dictionary ? (
+          <DictionaryView
+            system={dictionarySystem}
+            open={concept}
+            onOpen={setConcept}
+            onOpenNode={openNode}
+            onOpenActivity={openActivity}
+          />
+        ) : activityId ? (
+          <ActivityEditor
+            activityId={activityId}
+            focusNodeId={focus?.activityId === activityId ? focus.nodeId : undefined}
+            focusEdgeId={focus?.activityId === activityId ? focus.edgeId : undefined}
+            onOpen={openNode}
+            onOpenEdge={openEdge}
+            onOpenActivity={followActivity}
+            onOpenCaller={openCaller}
+            focusDiscussion={discussJump ?? undefined}
+            onDeleted={() => {
+              const gone = activityId
+              setFocus(null)
+              setTrail((t) => t.filter((a) => a !== gone))
+            }}
+          />
+        ) : (
+          <ProjectOverview
+            onOpen={openNode}
+            onOpenEdge={openEdge}
+            onOpenConcept={openConcept}
+            onSelect={openActivity}
+            onRename={onRename}
+            onShowView={showView}
+            initialSettingsOpen={initialSettingsOpen}
+            deleteNote={deleteNote}
+            onDelete={onDelete}
+          />
+        )}
+      </OpenTableContext.Provider>
+    </OpenFunctionContext.Provider>
   ) : null
 
   const framed = frame({ crumbs, body, showDiscussion })
@@ -348,6 +429,34 @@ function GoToCommands({
       label: 'Go to data dictionary',
       keywords: ['concepts', 'terminology'],
       run: () => onShowView('dictionary'),
+    },
+    {
+      id: 'nav.logic',
+      group: 'Go to',
+      label: 'Go to logic',
+      keywords: ['tables', 'functions', 'retrievals', 'library', 'cql'],
+      run: () => onShowView('logic'),
+    },
+    {
+      id: 'nav.tables',
+      group: 'Go to',
+      label: 'Go to decision tables',
+      keywords: ['logic', 'dmn', 'dose'],
+      run: () => onShowView('tables'),
+    },
+    {
+      id: 'nav.functions',
+      group: 'Go to',
+      label: 'Go to functions',
+      keywords: ['logic', 'cql'],
+      run: () => onShowView('functions'),
+    },
+    {
+      id: 'nav.retrievals',
+      group: 'Go to',
+      label: 'Go to retrievals',
+      keywords: ['logic', 'prefill', 'record'],
+      run: () => onShowView('retrievals'),
     },
     {
       id: 'nav.media',

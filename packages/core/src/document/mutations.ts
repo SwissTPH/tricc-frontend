@@ -41,6 +41,15 @@ import { coerceArg, planParamRename } from '../params/rename.js'
 import { calculateCodeSystem } from '../terminology/dictionaries.js'
 import { planMoveToRetrieval } from '../terminology/retrieval-migration.js'
 import {
+  libraryNameFor,
+  newLibraryText,
+  removeEntry,
+  replaceEntry,
+  type FunctionSave,
+  type LibraryEntry,
+} from '../terminology/logic-library.js'
+import type { RetrievalSave } from '../terminology/retrieval-library.js'
+import {
   expressionToY,
   localizedToY,
   newText,
@@ -436,17 +445,14 @@ export class Mutations {
   // ------------------------------------------------------------- terminology
 
   /**
-   * Move a prefilled value to the retrieval dictionary: the entry is created (or an identical
-   * one reused), references become `"#code"`, the node's edges are bridged and the node is
-   * removed (feature/20261109-project-retrievals.md §5). Returns the retrieval code.
+   * Move a prefilled value to a retrieval of the logic library: the entry is written (or an
+   * identical one reused), references become `"#code"`, the node's edges are bridged and the
+   * node is removed (feature/20261109-project-retrievals.md §5,
+   * feature/20261201-calculate-functions.md §4). Returns the retrieval code.
    */
   moveToRetrieval(activityId: string, nodeId: string): string {
     const move = planMoveToRetrieval(projectFromDoc(this.doc), activityId, nodeId)
-    if (move.createCodeSystem) {
-      this.addCodeSystem(move.createCodeSystem)
-      this.setMeta('retrieveCodeSystem', move.createCodeSystem.url)
-    }
-    if (move.concept) this.upsertConcept(move.system, move.concept)
+    if (move.save) this.saveRetrieval(move.save)
     for (const { activityId: a, node } of move.nodes) this.updateNodeOnly(a, node)
     for (const { activityId: a, edge } of move.edges) this.updateEdge(a, edge)
     for (const { activityId: a, expression } of move.applicability)
@@ -655,14 +661,71 @@ export class Mutations {
     const libs = this.doc.getMap<Y.Text>('libraries')
     const existing = libs.get(name)
     if (existing) {
-      const current = existing.toString()
-      if (current !== source) {
-        existing.delete(0, current.length)
-        if (source) existing.insert(0, source)
-      }
+      // Only the changed middle is replaced, so an edit as text merges with others.
+      applyTextDiff(existing, existing.toString(), source)
     } else {
       libs.set(name, newText(source))
     }
+  }
+
+  /**
+   * Write one entry of a library (feature/20261201-calculate-functions.md §1): only the
+   * characters that differ inside that entry's range change, so two authors editing two entries
+   * do not conflict. A library that does not exist yet is created with its `library` line.
+   *
+   * @throws Error when the library does not scan; it is never rewritten.
+   */
+  setLibraryEntry(library: string, code: string, text: string, kind?: LibraryEntry['kind']): void {
+    const libs = this.doc.getMap<Y.Text>('libraries')
+    const existing = libs.get(library)
+    const current = existing?.toString() ?? newLibraryText(libraryNameFor(library))
+    const next = replaceEntry(library, current, code, text, kind)
+    if (!existing) libs.set(library, newText(next))
+    else applyTextDiff(existing, current, next)
+  }
+
+  /** Save a function from its page (`planFunctionSave`): the entry, then its concept. */
+  saveFunction(plan: FunctionSave): void {
+    if (plan.previous) this.removeLibraryEntry(plan.library, plan.previous, 'function')
+    this.setLibraryEntry(plan.library, plan.code, plan.text, 'function')
+    if (plan.createCodeSystem) this.addCodeSystem(plan.createCodeSystem)
+    if (plan.previousConcept) this.removeConcept(plan.system, plan.previousConcept)
+    this.upsertConcept(plan.system, plan.concept)
+  }
+
+  /**
+   * Save a retrieval into the logic library (`planRetrievalSave`): its `define "#code"`, then
+   * its label concept in the calculate dictionary.
+   */
+  saveRetrieval(plan: RetrievalSave): void {
+    if (plan.previous) {
+      this.removeLibraryEntry(plan.library, plan.previous, 'define')
+      if (this.hasConcept(plan.system, plan.previous))
+        this.removeConcept(plan.system, plan.previous)
+    }
+    this.setLibraryEntry(plan.library, plan.code, plan.text, 'define')
+    if (plan.createCodeSystem) this.addCodeSystem(plan.createCodeSystem)
+    if (plan.concept) this.upsertConcept(plan.system, plan.concept)
+    else if (this.hasConcept(plan.system, plan.code)) this.removeConcept(plan.system, plan.code)
+  }
+
+  /** Remove a library retrieval and its label concept. */
+  removeRetrieval(library: string, code: string, labelSystem?: string): void {
+    this.removeLibraryEntry(library, code, 'define')
+    if (labelSystem && this.hasConcept(labelSystem, code)) this.removeConcept(labelSystem, code)
+  }
+
+  private hasConcept(systemUrl: string, code: string): boolean {
+    const cs = this.doc.getMap<Y.Map<unknown>>('codeSystems').get(systemUrl)
+    return !!(cs?.get('concepts') as Y.Map<unknown> | undefined)?.has(code)
+  }
+
+  /** Remove one entry of a library; nothing when it is not there. */
+  removeLibraryEntry(library: string, code: string, kind?: LibraryEntry['kind']): void {
+    const existing = this.doc.getMap<Y.Text>('libraries').get(library)
+    if (!existing) return
+    const current = existing.toString()
+    applyTextDiff(existing, current, removeEntry(library, current, code, kind))
   }
 
   removeLibrary(name: string): void {
@@ -707,6 +770,21 @@ export class Mutations {
   setProjectOwner(owner: ProjectOwner | undefined): void {
     setPlain(this.doc.getMap<unknown>('meta'), 'owner', owner)
   }
+}
+
+/** Replace the differing middle of `current` by that of `next`: common prefix and suffix stay. */
+function applyTextDiff(text: Y.Text, current: string, next: string): void {
+  if (current === next) return
+  let start = 0
+  const max = Math.min(current.length, next.length)
+  while (start < max && current[start] === next[start]) start++
+  let end = 0
+  while (end < max - start && current[current.length - 1 - end] === next[next.length - 1 - end])
+    end++
+  const removed = current.length - start - end
+  if (removed > 0) text.delete(start, removed)
+  const inserted = next.slice(start, next.length - end)
+  if (inserted) text.insert(start, inserted)
 }
 
 function isCallType(type: unknown): boolean {

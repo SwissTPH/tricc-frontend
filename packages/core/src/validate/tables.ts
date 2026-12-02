@@ -1,6 +1,8 @@
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
+import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
 import {
+  bindTableCall,
   boundArguments,
   callPolicy,
   callResultType,
@@ -152,30 +154,16 @@ function callIssues(
         ),
       )
     }
-    if (call.args.length > call.alias.args.length) {
-      out.push(
-        issue(
-          'E_DMN_ARITY',
-          'error',
-          `${call.name} takes ${call.alias.args.length} arguments; this call has ${call.args.length}.`,
-          where,
-        ),
-      )
-    }
-  } else if (call.args.length - 1 > table.inputs.length) {
-    out.push(
-      issue(
-        'E_DMN_ARITY',
-        'error',
-        `${call.name}('${table.id}', …) takes up to ${table.inputs.length} value${table.inputs.length === 1 ? '' : 's'} (${table.inputs.map((c) => c.name).join(', ')}); this call passes ${call.args.length - 1}.`,
-        where,
-      ),
-    )
+  }
+  for (const p of bindTableCall(call, table).problems) {
+    // An alias naming an input the table lacks is reported once, above.
+    if (p.code !== 'E_ALIAS_UNKNOWN_INPUT') out.push(issue(p.code, 'error', p.message, where))
   }
   const mismatch = resultTypeIssue(call, table, text) ?? quantityResultIssue(call, table, text)
   if (mismatch) out.push(issue('E_DMN_TYPE', 'error', mismatch, where))
   const bound = boundArguments(call, table)
   table.inputs.forEach((col, i) => {
+    if (bound[i] === 'null') return
     if (col.type === 'quantity' && col.unit && validateUnit(col.unit).valid) {
       const given = bound[i] !== undefined && bound[i] !== ''
       const value = given
@@ -187,12 +175,12 @@ function callIssues(
       if (problem) out.push(problem)
     }
     if (bound[i] !== undefined && bound[i] !== '') return
-    if (col.concept) return
+    if (col.concept || col.retrievals?.length) return
     out.push(
       issue(
-        'E_DMN_ARITY',
+        'E_CALL_ARITY',
         'error',
-        `${call.name}('${table.id}', …) gives no value for "${col.name}", and that input has no concept to read it from. Pass the value, or pick a concept for the column.`,
+        `${call.name}('${table.id}', …) gives no value for "${col.name}", and that input has no concept or retrieval to read it from. Pass the value, or pick a concept for the column.`,
         where,
       ),
     )
@@ -260,6 +248,7 @@ function columnIssues(project: Project, table: DecisionTable): Issue[] {
     )
   }
   const seen = new Set<string>()
+  const retrievals = projectRetrievalCodes(project)
   ;[...table.inputs, ...table.outputs].forEach((col, i) => {
     if (seen.has(col.name)) {
       out.push(
@@ -284,6 +273,17 @@ function columnIssues(project: Project, table: DecisionTable): Issue[] {
           ),
         )
       }
+    }
+    const unknown = (col.retrievals ?? []).filter((r) => !retrievals.has(r))
+    if (unknown.length) {
+      out.push(
+        issue(
+          'E_PARAM_RETRIEVAL_UNKNOWN',
+          'error',
+          `Table "${table.id}", column "${col.name}": ${unknown.join(', ')} ${unknown.length === 1 ? 'is not a retrieval' : 'are not retrievals'} of the project. Add ${unknown.length === 1 ? 'it' : 'them'} on the Logic tab, or remove ${unknown.length === 1 ? 'it' : 'them'} from the column.`,
+          at(i),
+        ),
+      )
     }
     if (col.concept && !conceptExists(project, col.concept)) {
       out.push(

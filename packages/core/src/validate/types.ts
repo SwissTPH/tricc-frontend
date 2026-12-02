@@ -21,6 +21,9 @@ export interface IssueLocation {
   row?: number
   column?: number
   field?: string
+  /** A CQL library (key of `project.libraries`), and a function in it. */
+  library?: string
+  functionCode?: string
 }
 
 export interface Issue {

@@ -16,7 +16,6 @@ import {
   type CompletionContext,
   type NameScope,
 } from './complete.js'
-import { FUNCTION_LABELS } from './function-labels.js'
 import { TableAssist, tableNamePrefix } from './TableAssist.js'
 import type { CqlMark } from './lint.js'
 
@@ -154,7 +153,7 @@ export const CqlSource = forwardRef<
   const key = completion ? `${completion.kind}:${completion.from}:${value}` : null
   const shown = completion && dismissed !== key ? completion : undefined
   const typingTable = typing && cursor !== null && !!tableNamePrefix(value, cursor, project)
-  const call = cursor !== null ? functionCallAt(value, cursor) : undefined
+  const call = cursor !== null ? functionCallAt(value, cursor, complete.functions) : undefined
 
   const track = (el: HTMLTextAreaElement) => {
     last.current = { start: el.selectionStart, end: el.selectionEnd }
@@ -358,7 +357,7 @@ export const CqlSource = forwardRef<
         <p className="tricc-cql__signature" data-testid={`${testId}-fn-signature`}>
           <code>
             {call.name}(
-            {FUNCTION_LABELS[call.name]!.params.map((p, i) => (
+            {call.params.map((p, i) => (
               <span key={p}>
                 {i > 0 && ', '}
                 {i === call.arg ? <strong>{p}</strong> : p}
@@ -366,7 +365,7 @@ export const CqlSource = forwardRef<
             ))}
             )
           </code>{' '}
-          — {FUNCTION_LABELS[call.name]!.help}
+          — {call.help}
         </p>
       )}
     </div>

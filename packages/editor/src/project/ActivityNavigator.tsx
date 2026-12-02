@@ -9,6 +9,7 @@ import {
   effectiveParams,
   mergeImages,
   projectDictionaries,
+  projectFunctions,
   readActivityFile,
   resolve,
   type ConceptKey,
@@ -24,6 +25,12 @@ import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { Icon } from '../theme/Icon.js'
 import { TERMS } from '../blocks/terms.js'
+import {
+  LOGIC_LIST_LABELS,
+  LOGIC_LISTS,
+  retrievalRows,
+  type LogicList,
+} from '../logic/LogicView.js'
 import {
   EMPTY_SEGMENT,
   NewSegmentFields,
@@ -64,14 +71,15 @@ export function ActivityNavigator({
   onOpenDictionary,
   mediaOpen,
   onOpenMedia,
-  tablesOpen,
-  onOpenTables,
   onOpenConcept,
   onOpenNode,
   blocksOpen,
   onOpenBlocks,
   libraryOpen,
   onOpenLibrary,
+  logicOpen,
+  logicList,
+  onOpenLogic,
 }: {
   selected: string | undefined
   onSelect: (id: string | undefined) => void
@@ -88,10 +96,6 @@ export function ActivityNavigator({
   mediaOpen?: boolean
   /** Shows the Media tab; choosing it opens the image library in the main area. */
   onOpenMedia?: () => void
-  /** Whether the decision tables fill the main area. */
-  tablesOpen?: boolean
-  /** Shows the Tables tab; choosing it opens the decision tables in the main area. */
-  onOpenTables?: () => void
   /** A concept found by the project search. */
   onOpenConcept?: (key: ConceptKey) => void
   /** A node found by the project search. */
@@ -104,6 +108,15 @@ export function ActivityNavigator({
   libraryOpen?: 'process' | 'activity'
   /** Shows the Segments or Activities grid in the main area, from its tab. */
   onOpenLibrary?: (kind: 'process' | 'activity') => void
+  /** Whether the Logic tab's view fills the main area, and which of its lists is open. */
+  logicOpen?: boolean
+  logicList?: LogicList
+  /**
+   * Shows the Logic tab (feature/20261201-calculate-functions.md §3), which lists Tables,
+   * Functions and Retrievals like the dictionaries; choosing one opens its list in the main area.
+   * The tab itself opens the list last open.
+   */
+  onOpenLogic?: (list?: LogicList) => void
 }) {
   const project = useProjectSnapshot()
   const canWrite = useCanWrite()
@@ -112,7 +125,7 @@ export function ActivityNavigator({
   const [draft, setDraft] = useState<LibraryDraft | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [tab, setTab] = useState<LibraryTab | 'dictionary' | 'media' | 'tables'>('activity')
+  const [tab, setTab] = useState<LibraryTab | 'dictionary' | 'logic' | 'media'>('activity')
   const [expanded, setExpanded] = useState(false)
   const [blockQuery, setBlockQuery] = useState('')
   const [overflows, setOverflows] = useState(false)
@@ -154,7 +167,13 @@ export function ActivityNavigator({
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
   }, [closeSearch, openPalette])
-  const dictionaries = projectDictionaries(project)
+  // Retrievals are listed on the Logic tab, not with the concepts.
+  const dictionaries = projectDictionaries(project).filter((d) => d.kind !== 'retrieve')
+  const logicCounts: Record<LogicList, number> = {
+    tables: Object.keys(project.decisionTables ?? {}).length,
+    functions: projectFunctions(project).length,
+    retrievals: retrievalRows(project).length,
+  }
 
   const ids = Object.keys(project.activities).sort()
   const processActivities = ids.filter((id) => activityKind(project.activities[id]!) === 'process')
@@ -166,8 +185,8 @@ export function ActivityNavigator({
       if (n.type === 'block' && n.link) blockUses.set(n.link, (blockUses.get(n.link) ?? 0) + 1)
     }
   }
-  const conceptCount = Object.values(project.codeSystems).reduce(
-    (n, cs) => n + cs.conceptOrder.length,
+  const conceptCount = dictionaries.reduce(
+    (n, d) => n + (d.codeSystem?.conceptOrder.length ?? 0),
     0,
   )
   const selectedActivity = selected ? project.activities[selected] : undefined
@@ -184,17 +203,17 @@ export function ActivityNavigator({
   // The dictionary and media tabs follow the main area: open there, selected here.
   useEffect(() => {
     if (dictionaryOpen) setTab('dictionary')
+    else if (logicOpen) setTab('logic')
     else if (mediaOpen) setTab('media')
-    else if (tablesOpen) setTab('tables')
     else if (blocksOpen) setTab('block')
     else if (libraryOpen) setTab(libraryOpen)
     else
       setTab((current) =>
-        current === 'dictionary' || current === 'media' || current === 'tables'
+        current === 'dictionary' || current === 'logic' || current === 'media'
           ? (selectedKind ?? 'activity')
           : current,
       )
-  }, [dictionaryOpen, mediaOpen, tablesOpen, blocksOpen, libraryOpen, selectedKind])
+  }, [dictionaryOpen, logicOpen, mediaOpen, blocksOpen, libraryOpen, selectedKind])
 
   const label = (id: string) => resolve(project.activities[id]?.title, lang, lang) ?? id
   const taken = new Set(ids)
@@ -453,6 +472,26 @@ export function ActivityNavigator({
               <span className="tricc-nav__count">{conceptCount}</span>
             </button>
           )}
+          {onOpenLogic && (
+            <button
+              type="button"
+              role="tab"
+              id="tab-logic"
+              aria-selected={tab === 'logic'}
+              aria-controls="logic-panel"
+              data-testid="tab-logic"
+              title="Decision tables, functions and retrievals: how values are obtained"
+              onClick={() => {
+                setTab('logic')
+                onOpenLogic()
+              }}
+            >
+              Logic
+              <span className="tricc-nav__count" data-testid="tab-logic-count">
+                {logicCounts.tables + logicCounts.functions + logicCounts.retrievals}
+              </span>
+            </button>
+          )}
           {onOpenMedia && (
             <button
               type="button"
@@ -468,25 +507,6 @@ export function ActivityNavigator({
             >
               Media
               <span className="tricc-nav__count">{Object.keys(project.images ?? {}).length}</span>
-            </button>
-          )}
-          {onOpenTables && (
-            <button
-              type="button"
-              role="tab"
-              id="tab-tables"
-              aria-selected={tab === 'tables'}
-              aria-controls="tables-panel"
-              data-testid="tab-tables"
-              onClick={() => {
-                setTab('tables')
-                onOpenTables()
-              }}
-            >
-              Tables
-              <span className="tricc-nav__count">
-                {Object.keys(project.decisionTables ?? {}).length}
-              </span>
             </button>
           )}
         </div>
@@ -507,7 +527,7 @@ export function ActivityNavigator({
             onClick={() => openPalette('search')}
           />
         </span>
-        {tab !== 'dictionary' && tab !== 'media' && tab !== 'tables' && (
+        {tab !== 'dictionary' && tab !== 'logic' && tab !== 'media' && (
           <>
             {canWrite && (
               <span className="tricc-nav__create">
@@ -563,16 +583,28 @@ export function ActivityNavigator({
         ))}
       </datalist>
 
-      {tab === 'tables' ? (
-        <p
-          id="tables-panel"
-          role="tabpanel"
-          aria-labelledby="tab-tables"
-          className="tricc-nav__note"
-        >
-          Decision tables: doses and other values looked up from inputs. Expressions call them with
-          DMN('name', …).
-        </p>
+      {tab === 'logic' ? (
+        <section id="logic-panel" role="tabpanel" aria-labelledby="tab-logic">
+          <ul data-testid="logic-list">
+            {LOGIC_LISTS.map((list) => (
+              <li key={list}>
+                <button
+                  type="button"
+                  className="tricc-chip"
+                  data-testid={`nav-logic-${list}`}
+                  data-kind="logic"
+                  aria-current={logicOpen && logicList === list}
+                  onClick={() => onOpenLogic?.(list)}
+                >
+                  {LOGIC_LIST_LABELS[list]}
+                  <span className="tricc-nav__process" data-testid={`nav-logic-${list}-count`}>
+                    {logicCounts[list]}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : tab === 'media' ? (
         <p id="media-panel" role="tabpanel" aria-labelledby="tab-media" className="tricc-nav__note">
           The pictures of the project. Texts show them; add, rename or replace them here.
