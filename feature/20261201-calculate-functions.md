@@ -259,9 +259,7 @@ Same codes as the engine, plain-word messages:
 
 ## Open questions
 
-1. A decision table input left out with neither a concept nor a retrieval is an editor error
-   (`E_CALL_ARITY`); the engine binds it to no value with `W_PARAM_NO_VALUE`. Relax it to a
-   warning? Not decided (2026-12-02); it stays an error until then.
+None.
 
 ## Decisions
 
@@ -290,3 +288,6 @@ Same codes as the engine, plain-word messages:
   here is identical to tricc's. (@delcroip)
 - 2026-12-02: The status stays Implemented. Recursion detection in the engine is tracked in
   SwissTPH/tricc#113, not here. (@delcroip)
+- 2026-12-02: A table input with neither a concept nor a retrieval stays an error (E_CALL_ARITY):
+  naming a concept keeps a table comprehensive, although the value is meant to come from the call
+  sites. Revisit if it gets in the way. (@delcroip)
