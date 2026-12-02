@@ -25,6 +25,10 @@ import {
 } from './logic-library.js'
 import { functionUsage } from './usage.js'
 
+/**
+ * A copy of `tricc/tests/data/projects/calculate_functions/` (SwissTPH/tricc#110), kept identical
+ * to it: `diff -r` against the tricc folder shows nothing.
+ */
 const FIXTURE = fileURLToPath(new URL('./__fixtures__/calculate_functions', import.meta.url))
 
 /** The tricc fixture `tests/data/projects/calculate_functions/`, as files. */
