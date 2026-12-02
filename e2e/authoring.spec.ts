@@ -242,7 +242,7 @@ test('the storage mode is stated persistently, and per project', async ({ page, 
   const indicator = page.getByTestId('storage-mode')
   await expect(indicator).toBeVisible()
 
-  // Chromium can bind a project to a folder; Firefox cannot, and the user must be told.
+  // Chrome and Edge can bind a project to a folder; Safari cannot, and the user must be told.
   if (browserName === 'chromium') {
     await expect(indicator).toContainText('until you save them to a folder')
   } else {

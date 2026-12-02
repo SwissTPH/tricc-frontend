@@ -3,7 +3,12 @@ import { defineConfig, devices } from '@playwright/test'
 /**
  * E2E runs against the built app in a real browser — the File System Access API and
  * IndexedDB cannot be exercised in jsdom, and neither can the storage-mode split that
- * separates Chromium from Firefox.
+ * separates Chrome and Edge (File System Access API, a project can be bound to a folder)
+ * from Safari (no File System Access API, browser storage and downloads only).
+ *
+ * The matrix is the three most used desktop browsers, each in its stable channel: Google
+ * Chrome, Microsoft Edge and Safari (Playwright's WebKit). Firefox is not in the matrix.
+ * Chrome and Edge report `browserName` 'chromium', Safari 'webkit'.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -21,8 +26,9 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+    { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
     command: 'pnpm --filter @tricc/app-local preview',
