@@ -31,7 +31,6 @@ import {
   processOf,
   rootNode,
   type Anchor,
-  type ConceptKey,
   type NodeType,
   type TriccEdge,
   type SelectOption,

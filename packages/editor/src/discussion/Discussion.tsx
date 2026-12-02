@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  anchorKey,
   attentionFor,
   anchorKindName,
   decisionLog,
@@ -653,8 +652,4 @@ export function DiscussionsButton({
       )}
     </>
   )
-}
-
-export function discussionAnchorKey(anchor: Anchor): string {
-  return anchorKey(anchor)
 }

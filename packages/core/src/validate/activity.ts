@@ -5,7 +5,6 @@ import {
   hasInternalName,
   isExtensionTarget,
   isSelect,
-  isSequenceNode,
   isTextNode,
   needsName,
 } from '../format/schema/node-types.js'
@@ -396,9 +395,6 @@ function expressionFields(n: TriccNode): [string, NonNullable<TriccNode['relevan
 const AFFIRMATIVE = new Set(['yes', 'oui'])
 const NEGATIVE = new Set(['no', 'non'])
 const DEPRECATED_CONTINUE = new Set(['follow', 'suivre'])
-
-/** The canonical spelling. `follow`/`suivre` are read but never written. */
-export const CONTINUE = 'continue'
 
 function validateEdges(activity: Activity): Issue[] {
   const issues: Issue[] = []

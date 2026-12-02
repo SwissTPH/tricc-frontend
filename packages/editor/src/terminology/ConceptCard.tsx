@@ -6,9 +6,6 @@ import {
   conceptRichText,
   conceptText,
   conceptUsage,
-  designationText,
-  designationUse,
-  isUnscoped,
   defaultConceptType,
   dictionaryForType,
   lookupConcept,
@@ -17,10 +14,7 @@ import {
   withConceptText,
   type Concept,
   type ConceptKey,
-  type DesignationUse,
-  type DisplayText,
   type Project,
-  type Mutations,
   type TriccNode,
 } from '@tricc/core'
 import { useMutate, useProjectSnapshot } from '../runtime/context.js'

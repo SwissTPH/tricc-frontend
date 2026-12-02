@@ -74,10 +74,6 @@ export function heldClipboard(): CanvasClipboard | undefined {
   return held?.clip
 }
 
-export function clearClipboard(): void {
-  held = undefined
-}
-
 /**
  * How far this paste sits from the copied positions.
  * The first paste of a cut back home, and the first paste into another activity, land

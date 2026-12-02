@@ -170,31 +170,6 @@ interface Found {
   files: number
 }
 
-export function ImportFromRepoButton({
-  onImport,
-}: {
-  /** Adopt the files as a new project; resolves to it, or undefined when they were refused. */
-  onImport: (files: ProjectFiles, fallbackName: string) => Promise<ProjectRef | undefined>
-}) {
-  const [openDialog, setOpenDialog] = useState(false)
-  return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        type="button"
-        data-testid="import-repo"
-        onClick={() => setOpenDialog(true)}
-      >
-        Import from GitHub or GitLab…
-      </Button>
-      {openDialog && (
-        <ImportFromRepoDialog onImport={onImport} onClose={() => setOpenDialog(false)} />
-      )}
-    </>
-  )
-}
-
 export function ImportFromRepoDialog({
   onImport,
   onClose,

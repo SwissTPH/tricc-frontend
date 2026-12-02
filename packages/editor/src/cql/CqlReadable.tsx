@@ -7,9 +7,8 @@ import { callableOf, useOpenFunction, type CallableFunction } from './project-fu
 import { bindFunctionCall, planRows, type PlanRow, type PlanStep } from '@tricc/core'
 import { Button } from '../components/ui/button.js'
 
-/** Up to this many lines are shown in full; more shows `CLAMP_SHOWN` and Show all (§1.3). */
+/** Up to this many lines are shown in full; more folds to three (CSS) and Show all (§1.3). */
 export const CLAMP_FULL = 5
-export const CLAMP_SHOWN = 3
 
 /**
  * The readable version of an expression (feature/20261128-cql-editor-and-readable-view.md §1.1).

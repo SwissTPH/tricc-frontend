@@ -1,11 +1,4 @@
-import type {
-  Activity,
-  Concept,
-  Project,
-  Retrieval,
-  RetrievalContext,
-  TriccNode,
-} from '../model/types.js'
+import type { Activity, Project, Retrieval, RetrievalContext, TriccNode } from '../model/types.js'
 import type { DataType } from '../format/schema/concept.js'
 
 /**

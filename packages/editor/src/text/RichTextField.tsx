@@ -9,7 +9,6 @@ import {
   lookupConcept,
   nodeConceptKey,
   resolve,
-  toPlain,
   type DisplayText,
   type PmNode,
   type Project,
