@@ -36,6 +36,7 @@ test('a function is made on the Logic tab and called from a calculation', async 
   await page.getByTestId('create-project').click()
 
   await page.getByTestId('tab-logic').click()
+  await page.getByTestId('nav-logic-functions').click()
   await expect(page.getByTestId('no-functions')).toBeVisible()
   await page.getByTestId('function-add').click()
   await page.getByTestId('function-code').fill('Twice')
@@ -45,7 +46,7 @@ test('a function is made on the Logic tab and called from a calculation', async 
   await page.getByTestId('function-body').pressSequentially('x * 2')
   await page.getByTestId('function-save').click()
   await expect(page.getByTestId('function-view')).toContainText('Function Twice')
-  await expect(page.getByTestId('nav-function-Twice')).toBeVisible()
+  await expect(page.getByTestId('nav-logic-functions-count')).toHaveText('1')
 
   await page.getByTestId('tab-activities').click()
   await page.getByTestId('add-activity').click()
@@ -68,4 +69,42 @@ test('a function is made on the Logic tab and called from a calculation', async 
   await page.getByTestId('field-calculate-display').getByText('Open function').click()
   await expect(page.getByTestId('function-view')).toContainText('Function Twice')
   await expect(page.getByTestId('function-called')).toBeVisible()
+})
+
+test('the Logic tab lists Tables, Functions and Retrievals, each opening its list', async ({
+  page,
+}) => {
+  await page.getByTestId('new-project').click()
+  await page.getByTestId('new-project-name').fill('Logic lists')
+  await page.getByTestId('create-project').click()
+
+  // The decision tables are no longer a tab of their own.
+  await expect(page.getByTestId('tab-tables')).toHaveCount(0)
+  await page.getByTestId('tab-logic').click()
+  await expect(page.getByTestId('logic-list').getByRole('button')).toHaveText([
+    /^Tables\s*0$/,
+    /^Functions\s*0$/,
+    /^Retrievals\s*0$/,
+  ])
+
+  for (const [list, empty, add] of [
+    ['tables', 'no-tables', 'table-add'],
+    ['functions', 'no-functions', 'function-add'],
+    ['retrievals', 'no-retrievals', 'retrieval-add'],
+  ] as const) {
+    await page.getByTestId(`nav-logic-${list}`).click()
+    await expect(page.getByTestId(`nav-logic-${list}`)).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByTestId(empty)).toBeVisible()
+    await expect(page.getByTestId(add)).toBeVisible()
+  }
+
+  await page.getByTestId('nav-logic-tables').click()
+  await page.getByTestId('table-add').click()
+  await expect(page.getByTestId('table-editor')).toBeVisible()
+  await expect(page.getByTestId('nav-logic-tables-count')).toHaveText('1')
+  await expect(page.getByTestId('tab-logic-count')).toHaveText('1')
+  await page.getByTestId('crumb-logic-tables').click()
+  await expect(page.getByTestId('table-row-table')).toBeVisible()
+  await page.getByTestId('table-row-table').press('Enter')
+  await expect(page.getByTestId('table-editor')).toBeVisible()
 })

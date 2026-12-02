@@ -56,6 +56,7 @@ test('a prefilled value moves to the logic library, and a retrieval is made ther
   await page.getByTestId('tab-dictionary').click()
   await expect(page.locator('[data-dictionary="retrieve"]')).toHaveCount(0)
   await page.getByTestId('tab-logic').click()
+  await page.getByTestId('nav-logic-retrievals').click()
   await expect(page.getByTestId('logic-retrieve-note')).toBeVisible()
   await expect(page.getByTestId('retrieval-row-#prev_weight')).toContainText('History')
   await expect(page.getByTestId('retrieval-row-#prev_weight')).toContainText('P30D')
@@ -70,7 +71,7 @@ test('a prefilled value moves to the logic library, and a retrieval is made ther
   await expect(page.getByTestId('retrieval-dialog')).toHaveCount(0)
   await expect(page.getByTestId('retrieval-row-#age_months')).toContainText('Age in months')
   // Both are in the logic library, which opens as text.
-  await page.getByTestId('nav-library-logic').click()
+  await page.getByTestId('logic-library-logic').click()
   await expect(page.getByTestId('library-text-display')).toContainText(
     '@retrieval.function: AgeInMonths',
   )

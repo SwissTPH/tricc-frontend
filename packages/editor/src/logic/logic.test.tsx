@@ -20,6 +20,7 @@ import {
 } from '@tricc/adapters-memory'
 import { TriccRuntimeProvider } from '../runtime/context.js'
 import { ProjectWorkspace } from '../project/ProjectWorkspace.js'
+import { retrievalReads } from '../terminology/DictionaryView.js'
 
 /** The Logic tab and the function page (feature/20261201-calculate-functions.md §3, phase 2). */
 
@@ -124,11 +125,31 @@ const snapshot = (h: Harness) => h.open.document.snapshot()
 
 beforeEach(cleanup)
 
+/** The Logic tab, then one of its three lists. */
+async function openLogicList(
+  user: ReturnType<typeof userEvent.setup>,
+  list: 'tables' | 'functions' | 'retrievals',
+) {
+  await user.click(screen.getByTestId('tab-logic'))
+  await user.click(screen.getByTestId(`nav-logic-${list}`))
+}
+
 describe('the Logic tab', () => {
-  it('lists functions and retrievals; the Dictionary tab no longer lists retrievals', async () => {
+  it('lists Tables, Functions and Retrievals with counts, each opening its list; no Tables tab', async () => {
     const user = userEvent.setup()
-    const h = await harness()
+    const project = seed()
+    project.decisionTables = {
+      t: {
+        id: 't',
+        hitPolicy: 'first',
+        inputs: [{ name: 'age', type: 'integer', concept: 'age_years' }],
+        outputs: [{ name: 'band', type: 'string' }],
+        rules: [['>= 18', 'adult']],
+      },
+    }
+    const h = await harness(project)
     renderWorkspace(h)
+    expect(screen.queryByTestId('tab-tables')).toBeNull()
 
     await user.click(screen.getByTestId('tab-dictionary'))
     const dictionaries = screen.getByTestId('dictionary-list')
@@ -136,32 +157,64 @@ describe('the Logic tab', () => {
     expect(within(dictionaries).getByTestId('nav-dictionary-test-guideline')).toBeInTheDocument()
 
     await user.click(screen.getByTestId('tab-logic'))
-    expect(screen.getByTestId('logic-view')).toBeInTheDocument()
-    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Logic')
-    expect(screen.getByTestId('tab-logic-count')).toHaveTextContent('2')
-    expect(screen.getByTestId('nav-function-Twice')).toBeInTheDocument()
-    expect(screen.getByTestId('nav-retrieval-#age_years')).toBeInTheDocument()
-    expect(screen.getByTestId('function-row-Twice')).toHaveTextContent('helpers')
-    expect(screen.getByTestId('function-row-Twice')).toHaveTextContent('1')
-    expect(screen.getByTestId('retrieval-row-#age_years')).toHaveTextContent('Age in years')
+    expect(screen.getByTestId('tab-logic-count')).toHaveTextContent('3')
+    const entries = within(screen.getByTestId('logic-list')).getAllByRole('button')
+    expect(entries.map((e) => e.getAttribute('data-testid'))).toEqual([
+      'nav-logic-tables',
+      'nav-logic-functions',
+      'nav-logic-retrievals',
+    ])
+    expect(screen.getByTestId('nav-logic-tables-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('nav-logic-functions-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('nav-logic-retrievals-count')).toHaveTextContent('1')
+    // The tab opens the first list.
+    expect(screen.getByTestId('tables-list')).toBeInTheDocument()
+    expect(screen.getByTestId('nav-logic-tables')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Tables')
 
-    await user.type(screen.getByTestId('logic-function-filter'), 'zzz')
-    expect(screen.queryByTestId('nav-function-Twice')).toBeNull()
+    await user.click(screen.getByTestId('nav-logic-functions'))
+    expect(screen.getByTestId('logic-view')).toHaveAttribute('data-list', 'functions')
+    expect(screen.getByTestId('nav-logic-functions')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByTestId('nav-logic-tables')).toHaveAttribute('aria-current', 'false')
+    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Functions')
+    const twice = screen.getByTestId('function-row-Twice')
+    expect(twice).toHaveTextContent('x')
+    expect(twice).toHaveTextContent('Decimal')
+    expect(twice).toHaveTextContent('1')
+    expect(screen.getByTestId('logic-library-helpers')).toBeInTheDocument()
+    await user.type(screen.getByTestId('function-search'), 'zzz')
+    expect(screen.queryByTestId('function-row-Twice')).toBeNull()
+    expect(screen.getByTestId('no-functions')).toHaveTextContent('No function matches')
 
-    // A retrieval opens in the same form as before.
-    await user.click(screen.getByTestId('nav-retrieval-#age_years'))
+    await user.click(screen.getByTestId('nav-logic-retrievals'))
+    expect(screen.getByTestId('logic-view')).toHaveAttribute('data-list', 'retrievals')
+    const row = screen.getByTestId('retrieval-row-#age_years')
+    // Code, label, what it reads (the dictionary's one-liner), uses.
+    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
+      '#age_years',
+      'Age in years',
+      retrievalReads({ context: 'patient', function: 'AgeInYears' }),
+      '—',
+    ])
+    expect(screen.getByTestId('logic-library-helpers')).toBeInTheDocument()
+
+    // A retrieval opens in the same form as before, with the keyboard too.
+    screen.getByTestId('retrieval-row-#age_years').focus()
+    await user.keyboard('{Enter}')
     expect(screen.getByTestId('concept-dialog')).toBeInTheDocument()
     expect(screen.getByTestId('retrieval-context')).toBeInTheDocument()
   })
 
-  it('opens a library as text', async () => {
+  it('opens a library as text from the Functions list', async () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
-    await user.click(screen.getByTestId('nav-library-helpers'))
+    await openLogicList(user, 'functions')
+    await user.click(screen.getByTestId('logic-library-helpers'))
     expect(screen.getByTestId('library-text-view')).toHaveTextContent('Library Helpers')
-    expect(screen.getByTestId('crumb-logic')).toBeInTheDocument()
+    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('helpers')
+    await user.click(screen.getByTestId('crumb-logic-functions'))
+    expect(screen.getByTestId('function-row-Twice')).toBeInTheDocument()
   })
 })
 
@@ -170,7 +223,7 @@ describe('the function page', () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
+    await openLogicList(user, 'functions')
     await user.click(screen.getByTestId('function-add'))
     expect(screen.getByTestId('function-view')).toHaveTextContent('New function')
 
@@ -225,7 +278,7 @@ describe('the function page', () => {
     }
     const h = await harness(project)
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
+    await openLogicList(user, 'functions')
     await user.click(screen.getByTestId('function-add'))
     await user.type(screen.getByTestId('function-code'), 'Small')
     for (const [i, pick, option] of [
@@ -254,8 +307,8 @@ describe('the function page', () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
-    await user.click(screen.getByTestId('nav-function-Twice'))
+    await openLogicList(user, 'functions')
+    await user.click(screen.getByTestId('function-row-Twice'))
     expect(screen.getByTestId('function-library')).toHaveTextContent('helpers')
     expect(screen.getByTestId('function-called-node-c')).toHaveTextContent('double_weight')
 
@@ -277,7 +330,7 @@ describe('the function page', () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
+    await openLogicList(user, 'functions')
     await user.click(screen.getByTestId('function-add'))
     await user.type(screen.getByTestId('function-code'), 'Twice')
     expect(screen.getByTestId('function-save')).toBeDisabled()
@@ -331,8 +384,8 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     const user = userEvent.setup()
     const h = await harness(withIsAdult())
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
-    await user.click(screen.getByTestId('nav-function-Twice'))
+    await openLogicList(user, 'functions')
+    await user.click(screen.getByTestId('function-row-Twice'))
     // "Called in" counts the call from a function body.
     expect(screen.getByTestId('function-called-function-IsAdult')).toBeInTheDocument()
     await user.click(screen.getByTestId('function-called-function-IsAdult'))
@@ -374,8 +427,8 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     const user = userEvent.setup()
     const h = await harness(withIsAdult())
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
-    await user.click(screen.getByTestId('nav-function-Twice'))
+    await openLogicList(user, 'functions')
+    await user.click(screen.getByTestId('function-row-Twice'))
     await user.click(screen.getByTestId('function-body-edit'))
     await user.click(screen.getByTestId('function-body-insert'))
     // Twice is the function itself, and IsAdult calls it: neither is offered.
@@ -383,7 +436,8 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     expect(screen.queryByTestId('function-body-insert-project-function-IsAdult')).toBeNull()
     expect(screen.getByTestId('function-body-insert-parameter-x')).toBeInTheDocument()
 
-    await user.click(screen.getByTestId('nav-function-IsAdult'))
+    await user.click(screen.getByTestId('crumb-logic-functions'))
+    await user.click(screen.getByTestId('function-row-IsAdult'))
     await user.click(screen.getByTestId('function-body-edit'))
     await user.click(screen.getByTestId('function-body-insert'))
     await user.click(screen.getByTestId('function-body-insert-project-function-Twice'))
@@ -408,7 +462,7 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     }
     const h = await harness(project)
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-tables'))
+    await openLogicList(user, 'tables')
     await user.click(await screen.findByTestId('table-row-t'))
     await user.type(screen.getByTestId('table-input-0-retrieval-search'), 'age')
     await user.click(screen.getByTestId('table-input-0-retrieval-search-option-#age_years'))
@@ -424,7 +478,7 @@ describe('retrievals in the logic library (phase 4)', () => {
     delete project.codeSystems[RET]
     const h = await harness(project)
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
+    await openLogicList(user, 'retrievals')
     await user.click(screen.getByTestId('retrieval-add'))
     expect(screen.getByTestId('retrieval-dialog')).toHaveTextContent('New retrieval')
     const code = screen.getByTestId('retrieval-code')
@@ -444,14 +498,14 @@ describe('retrievals in the logic library (phase 4)', () => {
     )
     expect(calculateCodeSystem(saved)?.concepts['#age_months']?.display).toBe('Age in months')
     expect(screen.getByTestId('retrieval-row-#age_months')).toHaveTextContent('Age in months')
-    expect(screen.getByTestId('nav-retrieval-#age_months')).toBeInTheDocument()
+    expect(screen.getByTestId('nav-logic-retrievals-count')).toHaveTextContent('1')
   })
 
   it('writes a new retrieval to the logic library also when a retrieval dictionary exists', async () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWorkspace(h)
-    await user.click(screen.getByTestId('tab-logic'))
+    await openLogicList(user, 'retrievals')
     await user.click(screen.getByTestId('retrieval-add'))
     expect(screen.getByTestId('retrieval-dialog')).toHaveTextContent('New retrieval')
     const code = screen.getByTestId('retrieval-code')

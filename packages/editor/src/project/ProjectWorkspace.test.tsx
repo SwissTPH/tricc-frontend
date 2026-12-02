@@ -145,7 +145,7 @@ describe('ProjectWorkspace', () => {
     expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('goes back from an open table to the list by the breadcrumbs and the Tables tab', async () => {
+  it('goes back from an open table to the list by the breadcrumbs and Logic > Tables', async () => {
     const user = userEvent.setup()
     const project = seed()
     project.decisionTables = {
@@ -179,20 +179,29 @@ describe('ProjectWorkspace', () => {
       </TriccRuntimeProvider>,
     )
 
-    await user.click(screen.getByTestId('tab-tables'))
+    expect(screen.queryByTestId('tab-tables')).toBeNull()
+    await user.click(screen.getByTestId('tab-logic'))
+    await user.click(screen.getByTestId('nav-logic-tables'))
     await user.click(screen.getByTestId('table-row-dose'))
     expect(screen.getByTestId('table-editor')).toBeInTheDocument()
     expect(screen.getByTestId('crumb-extra')).toHaveTextContent('dose')
 
-    await user.click(screen.getByTestId('crumb-tables'))
+    await user.click(screen.getByTestId('crumb-logic-tables'))
     expect(screen.queryByTestId('table-editor')).not.toBeInTheDocument()
     expect(screen.getByTestId('tables-list')).toBeInTheDocument()
-    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Decision tables')
+    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Tables')
 
     await user.click(screen.getByTestId('table-row-dose'))
-    await user.click(screen.getByTestId('tab-tables'))
+    await user.click(screen.getByTestId('nav-logic-tables'))
     expect(screen.queryByTestId('table-editor')).not.toBeInTheDocument()
     expect(screen.getByTestId('tables-list')).toBeInTheDocument()
+
+    // The overview's Decision tables link, which opened the old Tables tab, opens Logic > Tables.
+    await user.click(screen.getByTestId('nav-overview'))
+    await user.click(within(screen.getByTestId('info-tables')).getByRole('button'))
+    expect(screen.getByTestId('tables-list')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-logic')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('nav-logic-tables')).toHaveAttribute('aria-current', 'true')
   })
 
   it('opens the building blocks and names them in the breadcrumbs', async () => {
