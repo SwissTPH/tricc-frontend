@@ -1,0 +1,187 @@
+# Codebase summary
+
+What is in this repository and how it fits together, as of the quality pass of 2026-12-02
+(branch `refactor/code-quality`). Names below are files, functions and types you can search for.
+The per-file detail, coverage and smells are in [codebase-inventory.md](./codebase-inventory.md);
+the specs that explain intent are in [`feature/`](../feature/README.md).
+
+## Purpose
+
+DrawTRICC is a browser app for authoring TRICC clinical decision-support guidelines. It replaces
+draw.io as the authoring surface and writes a native project folder (`tricc.yaml`, one YAML file per
+activity, FHIR `CodeSystem` JSON, decision tables, CQL libraries) that the Python converter
+`tricc_oo` (sibling repository `tricc`) reads. The code is a set of libraries plus one thin app.
+
+## Layout
+
+A pnpm 9 workspace driven by Turborepo (`pnpm-workspace.yaml`, `turbo.json`); Node 20+.
+
+| Path                       | Package                  | Role                                                                              |
+| -------------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `packages/core`            | `@tricc/core`            | Model, project format, Yjs document, validation, terminology, ports. No React.    |
+| `packages/editor`          | `@tricc/editor`          | React UI: activity canvas, inspector, CQL, tables, logic, discussion, runtime.    |
+| `packages/adapters-local`  | `@tricc/adapters-local`  | Browser implementations of the core ports (folder, IndexedDB, download).          |
+| `packages/adapters-memory` | `@tricc/adapters-memory` | In-memory ports; private, used to test the ports and the runtime.                 |
+| `apps/local`               | `@tricc/app-local`       | The shell: `createLocalRuntime()`, home page, git host import, `tricc-local` CLI. |
+| `docs`                     | VitePress site           | User docs. `codebase-*.md` here are excluded from the site (`srcExclude`).        |
+| `e2e`                      | Playwright specs         | One spec per journey, run against the built app.                                  |
+| `scripts`                  | Node scripts             | `sync-lang.mjs`, `generate-lang-parsers.mjs` (see Cross-repo contracts).          |
+
+## Architecture and layers
+
+Dependencies point one way: `apps/local` -> `@tricc/editor` and `@tricc/adapters-local` ->
+`@tricc/core`. `@tricc/core` imports nothing from the others (its `src/index.ts` header says
+"Framework-free"). Package entry points are the barrels `packages/core/src/index.ts` (plus the
+subpaths `@tricc/core/lang` and `@tricc/core/testing`) and `packages/editor/src/index.ts`.
+
+Inside core, by folder under `packages/core/src`:
+
+- `model/` domain types (`types.ts`: `Project`, `Activity`, `TriccNode`, `DecisionTable`, ...).
+- `format/` the on-disk format: `schema/` (zod schemas, node specs), `serialize/` (`readProject`,
+  `writeProject`, `writeChanged`), `codec.ts`, `drawio.ts` and `import-activity.ts` (importers).
+- `document/` the collaborative document: `ProjectDocument` (`doc.ts`), `Mutations`
+  (`mutations.ts`), `UndoController` (`undo.ts`), Yjs codecs (`codec.ts`).
+- `validate/`, `params/`, `terminology/`, `decision-table/`, `lang/`, `text/`, `units/`
+  domain logic over a `Project` value.
+- `ports/` the interfaces an environment supplies; `runtime.ts` composes them.
+
+### Patterns in use
+
+- Ports and adapters. Interfaces in `core/src/ports/`: `PersistencePort`, `ProjectCatalogPort`,
+  `IdentityPort`, `CollaborationPort`, `NotificationsPort`, `PreferencesPort`, `TelemetryPort`,
+  `CapabilityRegistry`. Adapters: `adapters-local` (`FileSystemPersistence`, `DownloadPersistence`,
+  `BrowserStoragePersistence`, `LocalProjectCatalog`, `IndexedDbCollaboration`, `LocalPreferences`)
+  and `adapters-memory` (`MemoryPersistence`, `MemoryCatalog`, `MemoryIdentity`,
+  `MemoryCollaboration`). Conformance suites in `@tricc/core/testing` (`testPersistencePort`,
+  `testCatalogPort`, `testIdentityPort`) run against every adapter.
+- Composition root: `TriccRuntime` / `createTriccRuntime` in `core/src/runtime.ts`; the app builds
+  one in `apps/local/src/adapters.ts` (`createLocalRuntime`).
+- Command/mutation object: every document change goes through `ProjectDocument.transact(fn)`, which
+  hands a `Mutations` instance to `fn` and checks the `project.write` capability.
+- Observer: `ProjectDocument` notifies listeners after each transaction; React reads it through
+  `useProjectSnapshot`, `useActivity`, `useMutate` (`editor/src/runtime/context.tsx`).
+- Registry: the editor command palette (`editor/src/commands/registry.tsx`); node type specs
+  (`NODE_TYPE_SPECS` in `core/src/format/schema/node-spec.ts`).
+- Visitor: the generated ANTLR parsers in `core/src/lang/generated/` (not edited by hand).
+- Context/provider: `TriccRuntimeProvider`, `OpenProjectProvider` in `editor/src/runtime/context.tsx`.
+
+## Main data flows
+
+### Project folder -> Yjs document -> editor -> folder
+
+1. A persistence adapter returns `ProjectFiles` (`Record<path, string | bytes>`).
+2. `TriccRuntime.open(ref)` calls `readProject(files)` (`format/serialize/index.ts`), which parses
+   `tricc.yaml` and per-activity files with the zod schemas and returns `{ project, migratedFrom }`.
+3. `ProjectDocument.fromProject(project)` loads it into a `Y.Doc` through `projectToDoc`
+   (`document/codec.ts`). Discussions live in a second doc, `discussionDoc`, so undo never removes a
+   comment.
+4. The editor reads `document.snapshot()` (cached `projectFromDoc`) and writes only through
+   `transact`. Components import `useOpenProject`, `useProjectSnapshot`, `useMutate`.
+5. `useSave` (`editor/src/runtime/useSave.ts`) debounces and calls `TriccRuntime.save(open)`:
+   `writeChanged(snapshot, baseline)` returns the files that changed or were removed, the
+   persistence port writes only those, `baseline` is updated, the catalog description refreshed.
+6. `hasUnsavedChanges` compares the same way. A project migrated on read (`migratedFrom`) opens with
+   the on-disk files as baseline, so the first save writes the migrated form.
+
+### CQL text -> parser -> validation and readable view
+
+- Expressions are stored as strings on nodes (`relevance`, `calculate`, `expression`, `constraint`).
+- `core/src/lang/cql.ts`: `parseCql`, `cqlErrors`, `cqlUses`, `cqlKind` over the ANTLR parser
+  generated from the grammar pinned from `tricc` (`lang/lang.lock.json`).
+- `validateProject` (`validate/project.ts`) runs the activity checks (`validateActivity`, five named
+  passes), then `validateParams`, `validateRetrievals`, `validateTables`, `validateFunctions`, and
+  `options.lang.validateExpressions` when the caller passes the `lang` bundle
+  (`langValidation` in `lang/index.ts`, which wraps `validateExpressions` in `lang/validate.ts`).
+  Issues are `Issue` values with a rule id (`validate/types.ts`).
+- In the editor, `cql/lint.ts` and `cql/CqlEditor.tsx` show errors while typing;
+  `cql/readable.ts` and `cql/CqlReadable.tsx` render the chip view; `cql/names.ts` resolves names.
+
+### Decision tables
+
+- Model `DecisionTable` (`model/types.ts`). Files `tables/<id>.yaml` through `encodeTableFile` /
+  `decodeTableFile` (`decision-table/file.ts`). Evaluation: `compileTable`, `evaluateTable`,
+  `tableProblems` (`decision-table/evaluate.ts`). Calls from expressions: `tableCalls`,
+  `bindTableCall` (`decision-table/calls.ts`), checked by `validateTables` (`validate/tables.ts`).
+- Import and export: `tableToRows`/`rowsToTable`, CSV, XLSX and DMN XML (`decision-table/interchange.ts`).
+- UI: `editor/src/tables/TablesView.tsx`, reached from the Logic tab.
+
+### Logic library: functions and retrievals
+
+- A project keeps CQL libraries as text (`Project.libraries`). `readLibrary`, `projectLibraries`,
+  `libraryEntries` (`terminology/logic-library.ts`) split them into tagged entries.
+- Functions: `projectFunctions`, `planFunctionSave`, `recursionPath`, `callersOf`
+  (`logic-library.ts`); checked by `validateFunctions` (`validate/functions.ts`).
+- Retrievals: `projectRetrievals`, `planRetrievalSave`, `retrievalCqlBody`
+  (`terminology/retrieval-library.ts`); `retrieval-migration.ts` moves old prefilled values.
+- Call binding by name or position for functions and table calls: `lang/call-binding.ts`
+  (`bindFunctionCall`, `planRows`; error codes `E_CALL_ARITY`, `E_CALL_ARG_UNKNOWN`,
+  `E_CALL_ARG_TWICE`).
+- UI: `editor/src/logic/` (`LogicView`, `FunctionView`, `RetrievalDialog`, `LibraryTextView`).
+  Spec: `feature/20261201-calculate-functions.md`.
+
+## Extension points
+
+- A new environment: implement the ports and pass them to `createTriccRuntime`; run the
+  conformance suites from `@tricc/core/testing`.
+- A new node type: `core/src/format/schema/node-spec.ts` and the schemas beside it.
+- A new validation rule: add it to `validate/*` and register the call in `validateProject`.
+- A new palette command: `editor/src/commands/registry.tsx`.
+- Capability statements (output formats): `CapabilityRegistry` port, `core/src/capabilities/`,
+  `editor/src/project/CapabilitiesPanel.tsx`.
+
+## Cross-repo contracts
+
+- Grammar, function catalogue, error codes: `packages/core/src/lang/` is a pinned copy of
+  `tricc_oo/lang/` from the `tricc` repository. `node scripts/sync-lang.mjs --check` and
+  `generate-lang-parsers.mjs --check` (run by `pnpm --filter @tricc/core lang:check`) fail on drift.
+  The generated parsers need Java to regenerate (`lang/lang.test.ts` and the script call it).
+- The project format (`FORMAT_VERSION` in `format/schema/project.ts`) is what `tricc_oo` reads; a
+  format change needs a mirror spec in `tricc/feature/`.
+- The `calculate_functions` fixture under `terminology/__fixtures__/` must stay identical to the one
+  in `tricc`; this is kept by a comment only, there is no check script. The same holds for the
+  vendored `decision-table/__fixtures__/drugs.cjs`.
+- `tricc_platform` has no TypeScript today. What the hosted platform would take from these packages
+  is in `feature/20261013-hosting-groundwork.md` and `feature/20261021-hosted-platform.md` (this
+  repo); `tricc_platform/feature/20261013-hosted-platform.md` is its counterpart.
+
+## Testing and checks
+
+- Unit tests: Vitest, colocated `*.test.ts(x)`. core runs in node, editor in jsdom
+  (`packages/editor/vitest.config.ts`, `vitest.setup.ts`). `packages/editor/src/integration.test.tsx`
+  drives the whole editor over memory adapters.
+- Browser tests: `e2e/*.spec.ts` (Playwright, `playwright.config.ts`, against the built app on port
+  4173). Chrome-like and Firefox projects in this branch's config; run them in the Playwright Docker
+  image, not on the host.
+- Commands (root `package.json`): `pnpm build`, `pnpm typecheck`, `pnpm test`,
+  `pnpm format:check`, `pnpm test:e2e`. `pnpm lint` runs Turborepo but no package defines a `lint`
+  script, so it runs zero tasks (no ESLint in the repo).
+- Coverage: `pnpm exec vitest run --coverage` inside a package (`@vitest/coverage-v8` 4.1.11 at the
+  root). Core's thresholds in `packages/core/vitest.config.ts` count the generated parsers, so they
+  fail when coverage is on; the numbers are in the inventory and the report.
+
+## Conventions
+
+- Commit messages `<Type>: :<gitmoji>: <summary>`; specs in `feature/` and `fix/` follow
+  `.claude/skills/tricc-workflow` of the workspace (Draft -> Approved -> Implemented).
+- Prettier (`.prettierrc.json`) formats ts, tsx, json and yaml; Markdown is not checked.
+- ESM everywhere (`"type": "module"`, `.js` suffix on relative imports), `strict`,
+  `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (`tsconfig.base.json`).
+- Text for authors is plain language, no internal names; error codes mirror `tricc_oo`.
+
+## Known debt (listed, not fixed)
+
+The full list with file and line is in the inventory and in `REPORT-code-quality.md`. The main items:
+
+- Behaviour bugs found while reading: two `CapabilityError` classes (`document/doc.ts`,
+  `document/errors.ts`); the undo scope omits the `images` map (`document/undo.ts`);
+  `readProject` never checks `formatVersion` (`migrations/index.ts` is dead machinery);
+  `anchorFromParam` cannot read a `concept` anchor whose system contains a slash;
+  `lang/validate.ts` `nodeExpressions` checks fewer fields than `terminology/retrieval.ts`.
+- God files: `ActivityEditor.tsx` (about 2000 lines), `TablesView.tsx`, `ActivityNavigator.tsx`,
+  `ConceptDialog.tsx`, `Canvas.tsx`, `document/mutations.ts`, `terminology/logic-library.ts`.
+- Repeated whole-project scans (`projectFromDoc` per mutation, CQL libraries re-parsed per
+  validation, `ConceptIndex` rebuilt per search keystroke).
+- The main `@tricc/core` entry loads the ANTLR runtime because `decision-table/cell.ts` imports
+  `lang/feel.ts`.
+- Duplicated helpers (`slugId`, FileReader wrappers, e2e `createProject` / `placeNode` per spec).
+- No linter; CI (`.github/workflows/ci.yml`) does not run `pnpm lint`.

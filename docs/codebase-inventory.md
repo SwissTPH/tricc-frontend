@@ -932,3 +932,31 @@ Package manifests (imports grepped against `package.json`):
 - `apps/local`: all imports declared (everything is a devDependency because the app is bundled by Vite into `dist`); `@xyflow/react` is used for its CSS only (`main.tsx:3`); `@tricc/core` is imported (8 files) and declared.
 - `packages/adapters-local`: `idb`, `y-indexeddb`, `yjs`, `@tricc/core` all used; `fake-indexeddb` test-only. `packages/adapters-memory`: `yjs`, `@tricc/core` used.
 - Root: `@playwright/test`, `@vitest/coverage-v8`, `vitest`, `turbo`, `prettier`, `@types/node` declared; no source imports found for undeclared packages.
+
+## 8. Final state (end of the quality pass)
+
+Dead code removed (pass 2, commit `Refactor: :fire: remove dead code confirmed by knip and tsc`):
+unused imports and locals reported by `tsc` (core: `Concept`, `isSequenceNode`, `slug`; editor:
+`ConceptKey`, `NodeType`, six in `ConceptCard.tsx`, `toPlain`, `anchorKey`), `CONTINUE`,
+`clearClipboard`, `CLAMP_SHOWN`, `discussionAnchorKey`, `ImportFromRepoButton`, and the `fast-check`
+devDependency. Items that stay because they are reachable through the `@tricc/core` barrels
+(`needsMigration` and `migrate` are not, but are the unwired format-version check; see the summary,
+known debt): `decodeProjectMeta`, `encodeProjectMeta`, `TRICC_PROPERTIES`, `nodeSpec`,
+`isRetrievalCode`, `cqlTypeOf`, `functionConcept`. Unused shadcn primitives in `components/ui/`
+stay as the vendored kit.
+
+Refactors (pass 3): `validateTables` builds the retrieval and concept sets once (129.8 ms to
+11.2 ms on 300 tables, 150 activities, same 5100 issues); `validateActivity` split into five named
+passes; `uniqueId` moved out of `project/Overview.tsx` to `lib/unique-id.ts`; `errorMessage` helper.
+
+Coverage after (lines %, generated parsers excluded; before in brackets):
+
+| package         | lines       | statements  | branches    | functions   |
+| --------------- | ----------- | ----------- | ----------- | ----------- |
+| core            | 90.3 [88.9] | 87.2 [85.8] | 78.3 [76.9] | 89.0 [87.3] |
+| editor          | 74.5 [74.4] | 72.1 [72.1] | 67.6 [67.3] | 68.7 [68.6] |
+| adapters-local  | 87.6 [87.6] | 85.0 [85.0] | 66.7 [66.7] | 83.9 [83.9] |
+| adapters-memory | 72.9 [66.1] | 70.3 [60.8] | 75.0 [50.0] | 58.6 [51.7] |
+| local           | 74.8 [74.8] | 72.7 [72.7] | 64.6 [64.6] | 67.5 [67.5] |
+
+New tests: core +15 (discussion anchors and decision log, validateTables column concepts), editor +4 (table column helpers), adapters-memory +6 (TriccRuntime).

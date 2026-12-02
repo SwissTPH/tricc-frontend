@@ -199,6 +199,9 @@ for example `pnpm --filter @tricc/editor build`.
 | `pnpm format`                          | Prettier on the repository                        |
 | `pnpm --filter @tricc/app-local start` | The packaged local app, as `npx @tricc/app-local` |
 
+How the code is laid out, and where each data flow lives: [docs/codebase-summary.md](docs/codebase-summary.md).
+File-by-file inventory with coverage and known smells: [docs/codebase-inventory.md](docs/codebase-inventory.md).
+
 ## Contributing
 
 Follow the `feature/` gate: specify, get approval, then implement. New capabilities get a dated
