@@ -56,3 +56,11 @@ export function callableOf(
 export const OpenFunctionContext = createContext<((code: string) => void) | undefined>(undefined)
 
 export const useOpenFunction = () => useContext(OpenFunctionContext)
+
+/**
+ * Open a decision table in Logic › Tables; the workspace provides it (`ProjectWorkspace`).
+ * A decision-table call links to its table like a function call to its function.
+ */
+export const OpenTableContext = createContext<((id: string) => void) | undefined>(undefined)
+
+export const useOpenTable = () => useContext(OpenTableContext)

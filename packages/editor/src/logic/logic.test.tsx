@@ -423,6 +423,87 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     expect(screen.getByTestId('function-view')).toHaveTextContent('Function IsAdult')
   })
 
+  /** The seed with a table `t` and a calculate that calls it with `expression`. */
+  function withTableCall(expression: string): Project {
+    const project = seed()
+    project.decisionTables = {
+      t: {
+        id: 't',
+        title: 'Age band',
+        hitPolicy: 'first',
+        inputs: [
+          { name: 'age', type: 'integer', concept: 'age_years', retrievals: ['#age_years'] },
+          { name: 'w', type: 'decimal', concept: 'weight' },
+          { name: 'flag', type: 'boolean', concept: 'weight' },
+        ],
+        outputs: [{ name: 'band', type: 'string' }],
+        rules: [['>= 18', '-', '-', 'adult']],
+      },
+    }
+    project.activities['triage']!.nodes['c']!.calculate = { expression }
+    return project
+  }
+
+  async function openCalculate(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByTestId('tab-activities'))
+    await user.click(screen.getByTestId('library-card-triage'))
+    fireEvent.click(await screen.findByTestId('node-c'))
+    return screen.findByTestId('field-calculate-display')
+  }
+
+  it('shows where each table input comes from in a table call, and opens the table', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withTableCall(`DMN('t', Tuple{ w: "weight", flag: null })`))
+    renderWorkspace(h)
+    const field = await openCalculate(user)
+    const ref = within(field).getByText('Age band')
+    expect(ref).toHaveAttribute('data-table', 't')
+    const index = ref.getAttribute('data-testid')!.replace('field-calculate-table-ref-', '')
+    await user.click(screen.getByTestId(`field-calculate-table-about-${index}`))
+    const card = screen.getByTestId(`field-calculate-table-card-${index}`)
+    expect(card).toHaveTextContent(`DMN('t', age, w, flag)`)
+    expect(screen.getByTestId('field-calculate-table-row-age')).toHaveTextContent(
+      'left out — the latest Age (years) (age_years), else what an earlier call passed, else the record (#age_years), else no value',
+    )
+    expect(screen.getByTestId('field-calculate-table-row-w')).toHaveTextContent('given — "weight"')
+    expect(screen.getByTestId('field-calculate-table-row-flag')).toHaveTextContent(
+      'no value (null)',
+    )
+    await user.click(screen.getByTestId(`field-calculate-open-table-${index}`))
+    // Logic › Tables › t, as a row of the Tables list opens it.
+    expect(screen.getByTestId('table-editor')).toHaveTextContent(`DMN('t', age, w, flag)`)
+    expect(screen.getByTestId('crumb-logic-tables')).toBeInTheDocument()
+    expect(screen.getByTestId('nav-logic-tables')).toHaveAttribute('aria-current')
+  })
+
+  it('opens the table from the signature of the call being edited', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withTableCall(`DMN('t', 12)`))
+    renderWorkspace(h)
+    await openCalculate(user)
+    fireEvent.click(screen.getByTestId('field-calculate-edit'))
+    const source = screen.getByTestId('field-calculate') as HTMLTextAreaElement
+    source.focus()
+    source.setSelectionRange(10, 10)
+    fireEvent.select(source)
+    expect(screen.getByTestId('field-calculate-signature')).toHaveTextContent("DMN('t'")
+    await user.click(screen.getByTestId('field-calculate-open-table'))
+    expect(screen.getByTestId('table-editor')).toBeInTheDocument()
+    expect(screen.getByTestId('crumb-logic-tables')).toBeInTheDocument()
+  })
+
+  it('gives an unknown table no card and no link; its error stays', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withTableCall(`DMN('nope', 12)`))
+    renderWorkspace(h)
+    const field = await openCalculate(user)
+    const ref = within(field).getByText('nope')
+    const index = ref.getAttribute('data-testid')!.replace('field-calculate-table-ref-', '')
+    expect(screen.queryByTestId(`field-calculate-table-about-${index}`)).toBeNull()
+    expect(screen.queryByTestId(`field-calculate-open-table-${index}`)).toBeNull()
+    expect(screen.getByTestId('field-calculate-lint')).toHaveTextContent('nope')
+  })
+
   it('offers project functions in Insert and completion, not the function itself in its body', async () => {
     const user = userEvent.setup()
     const h = await harness(withIsAdult())

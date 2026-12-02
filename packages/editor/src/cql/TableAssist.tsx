@@ -7,6 +7,8 @@ import {
   type DecisionTable,
   type Project,
 } from '@tricc/core'
+import { useOpenTable } from './project-functions.js'
+import { Button } from '../components/ui/button.js'
 
 /** The call text `Insert a table…` adds: each input's concept as its argument. */
 export function tableCallText(table: DecisionTable): string {
@@ -57,6 +59,7 @@ export function TableAssist({
   /** Replace `[from, cursor)` by `insert`. */
   onComplete: (from: number, insert: string) => void
 }) {
+  const openTable = useOpenTable()
   const tables = project.decisionTables ?? {}
   if (cursor === null || Object.keys(tables).length === 0) return null
 
@@ -128,6 +131,22 @@ export function TableAssist({
         {result.type}
         {result.unit ? ` (${result.unit})` : ''}
       </code>
+      {openTable && (
+        <>
+          {' '}
+          <Button
+            variant="link"
+            size="sm"
+            type="button"
+            className="tricc-cql__open-table"
+            data-testid={`${testId}-open-table`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => openTable(table.id)}
+          >
+            Open table
+          </Button>
+        </>
+      )}
     </p>
   )
 }

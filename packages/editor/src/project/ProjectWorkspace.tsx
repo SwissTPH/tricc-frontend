@@ -11,7 +11,7 @@ import {
   type LogicItem,
   type LogicList,
 } from '../logic/LogicView.js'
-import { OpenFunctionContext } from '../cql/project-functions.js'
+import { OpenFunctionContext, OpenTableContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
@@ -139,6 +139,14 @@ export function ProjectWorkspace({
   }, [])
   const openFunction = useCallback(
     (code: string) => openLogic({ kind: 'function', code }),
+    [openLogic],
+  )
+  /** A decision-table call's Open table: Logic › Tables › the table, as a Tables list row. */
+  const openTable = useCallback(
+    (id: string) => {
+      openLogic(undefined, 'tables')
+      setTableId(id)
+    },
     [openLogic],
   )
   const openConcept = useCallback(
@@ -280,92 +288,94 @@ export function ProjectWorkspace({
 
   const body = project ? (
     <OpenFunctionContext.Provider value={openFunction}>
-      <GoToCommands onOverview={() => openActivity(undefined)} onShowView={showView} />
-      <ActivityNavigator
-        onSelect={openActivity}
-        selected={sideView ? undefined : activityId}
-        dictionaryOpen={dictionary}
-        dictionarySystem={dictionary ? dictionarySystem : undefined}
-        onOpenDictionary={(system) => {
-          setLogic(false)
-          setMedia(false)
-          setBlocks(false)
-          setLibrary(null)
-          setConcept(undefined)
-          setDictionarySystem(system)
-          setDictionary(true)
-        }}
-        onOpenConcept={openConcept}
-        onOpenNode={openNode}
-        logicOpen={logic}
-        logicList={logicList}
-        onOpenLogic={(list) => openLogic(undefined, list)}
-        mediaOpen={media}
-        onOpenMedia={() => {
-          setDictionary(false)
-          setLogic(false)
-          setBlocks(false)
-          setLibrary(null)
-          setMedia(true)
-        }}
-        blocksOpen={blocks}
-        onOpenBlocks={() => showView('blocks')}
-        libraryOpen={library ?? undefined}
-        onOpenLibrary={(kind) => showView(kind === 'process' ? 'segments' : 'activities')}
-      />
-      {library ? (
-        <LibraryView key={library} kind={library} onOpen={openActivity} />
-      ) : blocks ? (
-        <BlocksView onOpenBlock={openActivity} onOpenNode={openNode} />
-      ) : media ? (
-        <MediaView onOpenConcept={openConcept} />
-      ) : logic ? (
-        <LogicView
-          list={logicList}
-          open={logicItem}
-          tableId={tableId}
-          onOpen={openLogicItem}
-          onOpenTable={setTableId}
-          onOpenNode={openNode}
-          onOpenActivity={openActivity}
-        />
-      ) : dictionary ? (
-        <DictionaryView
-          system={dictionarySystem}
-          open={concept}
-          onOpen={setConcept}
-          onOpenNode={openNode}
-          onOpenActivity={openActivity}
-        />
-      ) : activityId ? (
-        <ActivityEditor
-          activityId={activityId}
-          focusNodeId={focus?.activityId === activityId ? focus.nodeId : undefined}
-          focusEdgeId={focus?.activityId === activityId ? focus.edgeId : undefined}
-          onOpen={openNode}
-          onOpenEdge={openEdge}
-          onOpenActivity={followActivity}
-          onOpenCaller={openCaller}
-          focusDiscussion={discussJump ?? undefined}
-          onDeleted={() => {
-            const gone = activityId
-            setFocus(null)
-            setTrail((t) => t.filter((a) => a !== gone))
-          }}
-        />
-      ) : (
-        <ProjectOverview
-          onOpen={openNode}
-          onOpenEdge={openEdge}
-          onOpenConcept={openConcept}
+      <OpenTableContext.Provider value={openTable}>
+        <GoToCommands onOverview={() => openActivity(undefined)} onShowView={showView} />
+        <ActivityNavigator
           onSelect={openActivity}
-          onRename={onRename}
-          onShowView={showView}
-          initialSettingsOpen={initialSettingsOpen}
-          deleteNote={deleteNote}
-          onDelete={onDelete}
+          selected={sideView ? undefined : activityId}
+          dictionaryOpen={dictionary}
+          dictionarySystem={dictionary ? dictionarySystem : undefined}
+          onOpenDictionary={(system) => {
+            setLogic(false)
+            setMedia(false)
+            setBlocks(false)
+            setLibrary(null)
+            setConcept(undefined)
+            setDictionarySystem(system)
+            setDictionary(true)
+          }}
+          onOpenConcept={openConcept}
+          onOpenNode={openNode}
+          logicOpen={logic}
+          logicList={logicList}
+          onOpenLogic={(list) => openLogic(undefined, list)}
+          mediaOpen={media}
+          onOpenMedia={() => {
+            setDictionary(false)
+            setLogic(false)
+            setBlocks(false)
+            setLibrary(null)
+            setMedia(true)
+          }}
+          blocksOpen={blocks}
+          onOpenBlocks={() => showView('blocks')}
+          libraryOpen={library ?? undefined}
+          onOpenLibrary={(kind) => showView(kind === 'process' ? 'segments' : 'activities')}
         />
-      )}
+        {library ? (
+          <LibraryView key={library} kind={library} onOpen={openActivity} />
+        ) : blocks ? (
+          <BlocksView onOpenBlock={openActivity} onOpenNode={openNode} />
+        ) : media ? (
+          <MediaView onOpenConcept={openConcept} />
+        ) : logic ? (
+          <LogicView
+            list={logicList}
+            open={logicItem}
+            tableId={tableId}
+            onOpen={openLogicItem}
+            onOpenTable={setTableId}
+            onOpenNode={openNode}
+            onOpenActivity={openActivity}
+          />
+        ) : dictionary ? (
+          <DictionaryView
+            system={dictionarySystem}
+            open={concept}
+            onOpen={setConcept}
+            onOpenNode={openNode}
+            onOpenActivity={openActivity}
+          />
+        ) : activityId ? (
+          <ActivityEditor
+            activityId={activityId}
+            focusNodeId={focus?.activityId === activityId ? focus.nodeId : undefined}
+            focusEdgeId={focus?.activityId === activityId ? focus.edgeId : undefined}
+            onOpen={openNode}
+            onOpenEdge={openEdge}
+            onOpenActivity={followActivity}
+            onOpenCaller={openCaller}
+            focusDiscussion={discussJump ?? undefined}
+            onDeleted={() => {
+              const gone = activityId
+              setFocus(null)
+              setTrail((t) => t.filter((a) => a !== gone))
+            }}
+          />
+        ) : (
+          <ProjectOverview
+            onOpen={openNode}
+            onOpenEdge={openEdge}
+            onOpenConcept={openConcept}
+            onSelect={openActivity}
+            onRename={onRename}
+            onShowView={showView}
+            initialSettingsOpen={initialSettingsOpen}
+            deleteNote={deleteNote}
+            onDelete={onDelete}
+          />
+        )}
+      </OpenTableContext.Provider>
     </OpenFunctionContext.Provider>
   ) : null
 

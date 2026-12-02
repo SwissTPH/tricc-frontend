@@ -1,4 +1,10 @@
-import { findCalls, tableCalls, type DecisionTable, type FunctionAlias } from '@tricc/core'
+import {
+  findCalls,
+  tableCalls,
+  type DecisionTable,
+  type FunctionAlias,
+  type TableCall,
+} from '@tricc/core'
 import { callableOf, type CallableFunction } from './project-functions.js'
 import { FUNCTION_LABELS } from './function-labels.js'
 import { truncateLabel, type ExpressionName } from './names.js'
@@ -35,6 +41,8 @@ export interface ReadableSegment {
   unknown?: boolean
   /** A project function call: its arguments as written. */
   args?: string[]
+  /** A decision-table call: the call, to bind its arguments to the table inputs. */
+  call?: TableCall
 }
 
 export interface ReadableLine {
@@ -148,6 +156,7 @@ export function readableCql(text: string, ctx: ReadableContext): ReadableCql {
             source: [from, call.end],
             code: tableId,
             unknown: !!tableId && !ctx.tables?.[tableId],
+            call,
           },
           depth,
         })
