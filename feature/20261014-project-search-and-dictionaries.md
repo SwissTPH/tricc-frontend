@@ -22,10 +22,15 @@ Typing a word and pressing **Enter** opens a window with what matches, by source
 
 - **Data dictionary**: concepts (code, display, any text), with the dictionary they are in;
 - **Processes** and **Activities**: by title, id, or the process started;
-- **Nodes**: by label, name, or the display of their concept, with the activity they are in.
+- **Nodes**: by label, name, or the display of their concept, with the activity they are in;
+- **CQL** (since 2026-12-03, [fix/20261203-search-misses-cql-variables.md](../fix/20261203-search-misses-cql-variables.md)):
+  the text of every expression — a node found only through its relevance, calculation or other
+  expression is listed after the other node hits, showing the field and the expression; a
+  decision link whose condition matches is listed under **Links**; an activity whose
+  applicability matches is listed with the activities.
 
-Choosing a hit opens it: the concept in its dictionary, the activity, or the node selected on
-its canvas. Escape, Close and the backdrop close the window. Matching ignores case.
+Choosing a hit opens it: the concept in its dictionary, the activity, or the node or link
+selected on its canvas. Escape, Close and the backdrop close the window. Matching ignores case.
 
 ### 2. Several data dictionaries
 
