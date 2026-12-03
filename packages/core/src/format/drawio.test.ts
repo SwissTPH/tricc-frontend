@@ -291,7 +291,9 @@ describe('draw.io pages', () => {
     expect(activity?.nodes['s1']).toMatchObject({ type: 'activity_start', name: 'visit_start' })
     expect(activity?.nodes['s1']?.form_id).toBeUndefined()
     expect(activity?.nodes['w1']?.label).toEqual({ en: 'Weight' })
-    expect(activity?.nodes['w1']?.filter).toBeUndefined()
+    expect(
+      (activity?.nodes['w1'] as Record<string, unknown> | undefined)?.['filter'],
+    ).toBeUndefined()
     // Shapes tricc_oo ignores become comments on the diagram, not nodes it would convert.
     expect(activity?.nodes['u1']).toBeUndefined()
     expect(activity?.nodes['loose']).toBeUndefined()

@@ -946,7 +946,7 @@ describe('process activities versus activities', () => {
     const cough = new File([COUGH_YAML], 'cough.activity.yaml', { type: 'text/yaml' })
     const airway = new File([AIRWAY_YAML], 'airway.activity.yaml', { type: 'text/yaml' })
 
-    await user.upload(screen.getByTestId('import-activity-file', { hidden: true }), cough)
+    await user.upload(screen.getByTestId('import-activity-file'), cough)
     await waitFor(() =>
       expect(screen.getByTestId('import-modal')).toHaveTextContent(
         'Nothing is added until you import.',
@@ -956,7 +956,7 @@ describe('process activities versus activities', () => {
     await user.click(screen.getByTestId('import-cancel'))
     expect(h.open.document.snapshot().activities.cough).toBeUndefined()
 
-    await user.upload(screen.getByTestId('import-activity-file', { hidden: true }), cough)
+    await user.upload(screen.getByTestId('import-activity-file'), cough)
     await waitFor(() => expect(screen.getByTestId('import-confirm')).toBeEnabled())
     await user.click(screen.getByTestId('import-confirm'))
     expect(screen.queryByTestId('import-modal')).not.toBeInTheDocument()
@@ -965,14 +965,14 @@ describe('process activities versus activities', () => {
     })
     expect(screen.getByTestId('library-card-cough')).toBeInTheDocument()
 
-    await user.upload(screen.getByTestId('import-activity-file', { hidden: true }), cough)
+    await user.upload(screen.getByTestId('import-activity-file'), cough)
     await waitFor(() =>
       expect(screen.getByTestId('import-id-cough-2')).toHaveTextContent('saved as cough-2'),
     )
     await user.click(screen.getByTestId('import-cancel'))
 
     // A process file imported from the Activities tab is listed, and imported, as a process.
-    await user.upload(screen.getByTestId('import-activity-file', { hidden: true }), airway)
+    await user.upload(screen.getByTestId('import-activity-file'), airway)
     await waitFor(() =>
       expect(screen.getByTestId('import-group-process')).toHaveTextContent('Segments (1)'),
     )
@@ -1373,7 +1373,7 @@ describe('node text', () => {
     const listeners = new Set<() => void>()
     let lines = 3
     const preferences = {
-      current: () => ({ labelLines: lines }),
+      current: () => ({ ...DEFAULT_PREFERENCES, labelLines: lines }),
       update: () => undefined,
       onChange: (cb: () => void) => {
         listeners.add(cb)
@@ -1601,7 +1601,7 @@ describe('texts live in the dictionary', () => {
       '',
     ].join('\n')
     await user.upload(
-      screen.getByTestId('import-activity-file', { hidden: true }),
+      screen.getByTestId('import-activity-file'),
       new File([yaml], 'weight.activity.yaml', { type: 'text/yaml' }),
     )
     await waitFor(() => expect(screen.getByTestId('import-confirm')).toBeEnabled())

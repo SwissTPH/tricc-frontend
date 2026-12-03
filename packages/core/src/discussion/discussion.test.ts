@@ -126,7 +126,7 @@ describe('sticky note', () => {
     expect(resolveAnchor(gone, noteAnchor())).toBeUndefined()
     expect(gone.discussions?.[onNote]?.about).toEqual(noteAnchor())
     expect(gone.discussions?.[onNote]?.label).toBe('Check the dose')
-    expect(resolveAnchor(gone, nodeAnchor())?.id).toBe('n-weight')
+    expect((resolveAnchor(gone, nodeAnchor()) as { id?: string } | undefined)?.id).toBe('n-weight')
     expect(gone.discussions?.[onNode]?.about).toEqual(nodeAnchor())
 
     doc.undo.undo()

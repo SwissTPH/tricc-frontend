@@ -138,14 +138,13 @@ describe('sync', () => {
     const files = writeProject(project)
     const old = {
       ...files,
-      'blocks/temp.block.yaml': files['blocks/temp.block.yaml']!.replace(
+      'blocks/temp.block.yaml': (files['blocks/temp.block.yaml'] as string).replace(
         'type: block_start',
         'type: snippet_start',
       ),
-      'activities/danger.activity.yaml': files['activities/danger.activity.yaml']!.replace(
-        'type: block',
-        'type: snippet',
-      ),
+      'activities/danger.activity.yaml': (
+        files['activities/danger.activity.yaml'] as string
+      ).replace('type: block', 'type: snippet'),
     }
     expect(old['blocks/temp.block.yaml']).toContain('snippet_start')
     const { project: back } = readProject(old)
