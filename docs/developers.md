@@ -28,7 +28,7 @@ pnpm --filter @tricc/app-local dev     # http://localhost:5173
 | ------------------------------------ | ------------------------------------------------- |
 | `pnpm test`                          | Unit tests (Vitest)                               |
 | `pnpm test:e2e`                      | Browser tests (Playwright), against the built app |
-| `pnpm typecheck`                     | TypeScript across the workspace                   |
+| `pnpm typecheck`                     | TypeScript across the workspace, tests included   |
 | `pnpm --filter @tricc/docs docs:dev` | This site                                         |
 
 ## Releasing

@@ -47,7 +47,7 @@ describe('retrieval bodies', () => {
   it('match what the engine writes for FHIR (shared vectors)', () => {
     for (const c of vectors.cases) {
       const project = withReads(c)
-      const r = toRetrieval(project, c.retrieval as Record<string, string>)
+      const r = toRetrieval(project, c.retrieval as unknown as Record<string, string>)
       expect([c.code, retrievalCqlBody(project, r)]).toEqual([c.code, c.cql])
     }
   })
@@ -57,7 +57,7 @@ describe('retrievals in the logic library', () => {
   it('writes tags and reads them back as the same retrieval', () => {
     const project = withReads()
     for (const c of vectors.cases) {
-      const r = toRetrieval(project, c.retrieval as Record<string, string>)
+      const r = toRetrieval(project, c.retrieval as unknown as Record<string, string>)
       project.libraries[LOGIC_LIBRARY] =
         (project.libraries[LOGIC_LIBRARY] ?? "library Logic version '1.0.0'\n") +
         '\n' +
@@ -67,7 +67,7 @@ describe('retrievals in the logic library', () => {
     expect(readLibrary(LOGIC_LIBRARY, project.libraries[LOGIC_LIBRARY]!).error).toBeUndefined()
     const read = new Map(projectRetrievals(project).map((p) => [p.code, p]))
     for (const c of vectors.cases) {
-      const expected = toRetrieval(project, c.retrieval as Record<string, string>)
+      const expected = toRetrieval(project, c.retrieval as unknown as Record<string, string>)
       expect([c.code, read.get(c.code)?.retrieval]).toEqual([c.code, expected])
       expect(read.get(c.code)?.problems).toEqual([])
     }

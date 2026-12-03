@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Discussion, Identity, Project } from '../model/types.js'
-import type { IdentityPort } from '../ports/identity.js'
+import type { Discussion, Project } from '../model/types.js'
+import type { Identity, IdentityPort } from '../ports/identity.js'
 import type { ProjectCatalogPort, ProjectSummary } from '../ports/catalog.js'
 import { ALL_CAPABILITIES } from '../document/doc.js'
 import { attentionFor } from '../discussion/attention.js'

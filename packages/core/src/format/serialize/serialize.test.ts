@@ -74,7 +74,7 @@ describe('project round-trip', () => {
       activities: [{ ref: 'triage-danger-signs' }],
     })
     const files = writeProject(project)
-    const yaml = files['tricc.yaml'] ?? ''
+    const yaml = (files['tricc.yaml'] as string | undefined) ?? ''
     const mentions = yaml.split('activities/triage-danger-signs.activity.yaml').length - 1
     expect(mentions).toBe(2)
     expect(
@@ -137,7 +137,7 @@ describe('incremental write', () => {
     const canonical = Object.keys(files).find((p) => p.startsWith('terminology/'))!
     files['dd/demo_codesystem.json'] = files[canonical]!
     delete files[canonical]
-    files['tricc.yaml'] = files['tricc.yaml']!.replace(canonical, 'dd/*.json')
+    files['tricc.yaml'] = (files['tricc.yaml'] as string).replace(canonical, 'dd/*.json')
     const { project } = readProject(files)
     const cs = Object.values(project.codeSystems)[0]!
     expect(cs.path).toBe('dd/demo_codesystem.json')
@@ -153,7 +153,7 @@ describe('incremental write', () => {
     const odd = canonical.replace(/[^/]+$/, 'Renamed.yaml')
     files[odd] = files[canonical]!
     delete files[canonical]
-    files['tricc.yaml'] = files['tricc.yaml']!.split(canonical).join(odd)
+    files['tricc.yaml'] = (files['tricc.yaml'] as string).split(canonical).join(odd)
     const { project, migratedFrom } = readProject(files)
     expect(migratedFrom).toBe('activity-paths')
     const { changed, removed } = writeChanged(project, files)
@@ -353,7 +353,7 @@ describe('shorthands', () => {
     const listed = project.interventions[0]!.activities[0]!.ref
     const path = `activities/${listed}.activity.yaml`
     // Make the first listed activity a legacy process page that still carries form_id.
-    files[path] = (files[path] ?? '')
+    files[path] = ((files[path] as string | undefined) ?? '')
       .replace(/type: activity_start/, 'type: start')
       .replace(/^nodes:/m, 'form_id: questionaire\nnodes:')
     const back = readProject(files).project
@@ -417,7 +417,7 @@ describe('shorthands', () => {
 
   it('writes the intervention name, never code, and reads the older code key', () => {
     const files = writeProject(sampleProject())
-    const yaml = files['tricc.yaml'] ?? ''
+    const yaml = (files['tricc.yaml'] as string | undefined) ?? ''
     expect(yaml).toContain('name: sick-child')
     const interventions = yaml.slice(yaml.indexOf('\ninterventions:'))
     expect(interventions).not.toMatch(/^ +code:/m)
@@ -449,7 +449,7 @@ describe('labels and owner', () => {
 
   it('reads labels typed as one comma-separated string, trimmed and without duplicates', () => {
     const files = writeProject(sampleProject())
-    files['tricc.yaml'] = (files['tricc.yaml'] ?? '').replace(
+    files['tricc.yaml'] = ((files['tricc.yaml'] as string | undefined) ?? '').replace(
       /^id: /m,
       'labels: " triage, child,, triage "\nowner: Ada\nid: ',
     )
@@ -629,7 +629,7 @@ describe('page groups', () => {
   it('moves a group title into the concept its name stands for', () => {
     const files = writeProject(sampleProject())
     const path = 'activities/triage-danger-signs.activity.yaml'
-    files[path] = files[path]!.replace(
+    files[path] = (files[path] as string).replace(
       /^nodes:/m,
       'groups:\n  - id: g\n    name: danger_signs\n    label: Danger signs\nnodes:',
     )
