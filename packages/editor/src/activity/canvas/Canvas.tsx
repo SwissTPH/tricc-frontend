@@ -595,6 +595,11 @@ function CanvasInner({
     const optionId = el?.closest<HTMLElement>('[data-option-id]')?.dataset['optionId']
     return { wrapper, nodeId: node.id, ...(optionId ? { optionId } : {}) }
   }
+  // What the right-drag listeners read when the gesture ends. A ref, not effect dependencies:
+  // the activity is a new object after every transaction, and re-installing the listeners
+  // mid-drag would drop the gesture in progress (issue #90).
+  const boxLatest = useRef({ activity, onBoxSelect })
+  boxLatest.current = { activity, onBoxSelect }
   useEffect(() => {
     const frame = frameRef.current
     if (!frame) return
@@ -725,7 +730,8 @@ function CanvasInner({
       window.setTimeout(() => {
         justBoxed.current = false
       }, 0)
-      onBoxSelect(dragSelection(hits, (id) => parentFlowId(id, activity)))
+      const latest = boxLatest.current
+      latest.onBoxSelect(dragSelection(hits, (id) => parentFlowId(id, latest.activity)))
     }
     // The menu arrives after pointerup, and the release can be outside the canvas.
     let swallowMenu = false
@@ -774,7 +780,8 @@ function CanvasInner({
       window.clearTimeout(additiveTimer)
       stopPan()
     }
-  }, [activity, onBoxSelect])
+    // Installed once per mounted frame: a re-run would reset the gesture held in this closure.
+  }, [])
 
   const marked = useRef<HTMLElement | null>(null)
   const markDrop = (el: HTMLElement | null) => {

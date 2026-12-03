@@ -1363,6 +1363,43 @@ test('a right-drag past 6 pixels selects the elements underneath', async ({ page
   expect(after.y - before.y).toBeGreaterThan(24)
 })
 
+test('a right-drag survives a document change in the middle of the gesture (issue #90)', async ({
+  page,
+}) => {
+  await newActivity(page, 'Marquee change')
+  await placeNode(page, 'integer')
+  await placeNode(page, 'note')
+  await page.locator('.react-flow__controls-fitview').click()
+  // Its own undo step, so Ctrl+Z below changes the document without touching the two nodes.
+  await page.waitForTimeout(700)
+  await placeNode(page, 'decimal')
+  const integer = page.locator('.react-flow__node[data-id="n-integer"]')
+  const note = page.locator('.react-flow__node[data-id="n-note"]')
+  // Leave the Label field, which keeps its own native undo.
+  await page.locator('.react-flow__node[data-id="n-integer"]').click()
+  const a = (await integer.boundingBox())!
+  const b = (await note.boundingBox())!
+  const left = Math.min(a.x, b.x) - 16
+  const top = Math.min(a.y, b.y) - 16
+  const right = Math.max(a.x + a.width, b.x + b.width) + 16
+  const bottom = Math.max(a.y + a.height, b.y + b.height) + 16
+  await page.mouse.move(left, top)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move((left + right) / 2, (top + bottom) / 2, { steps: 6 })
+  await expect(page.getByTestId('selection-marquee')).toBeVisible()
+
+  // A change arrives mid-gesture: here an undo, in a shared project a collaborator's edit.
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.react-flow__node[data-id="n-decimal"]')).toHaveCount(0)
+
+  await page.mouse.move(right, bottom, { steps: 6 })
+  await page.mouse.up({ button: 'right' })
+  await expect(page.getByTestId('selection-marquee')).toHaveCount(0)
+  await expect(page.getByTestId('multi-selection')).toContainText('2 elements selected')
+  await expect(integer).toHaveClass(/selected/)
+  await expect(note).toHaveClass(/selected/)
+})
+
 test('a right-drag selects only elements that sit fully inside the rectangle', async ({ page }) => {
   await newActivity(page, 'Partial')
   await placeNode(page, 'integer')
