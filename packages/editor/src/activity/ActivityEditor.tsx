@@ -490,6 +490,8 @@ export function ActivityEditor({
     if (type === 'acknowledge') node.required = true
     mutate((tx) => tx.addNode(activityId, node))
     chooseNode(id)
+    // A clicked node lands below the diagram, possibly off-screen: pan to it (issue #92).
+    if (!at) placementRef.current?.ensureVisible(id)
   }
 
   return (

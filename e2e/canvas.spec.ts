@@ -788,6 +788,11 @@ test('read-only removes dragging and the palette but keeps the canvas readable',
   expect(Math.abs(locked.canvas.width - writable.canvas.width)).toBeLessThan(2)
 
   const node = page.getByTestId('node-n-note')
+  // The node's place in the diagram, not on screen: a drag on a read-only node may pan the
+  // canvas (WebKit does), which moves the node on screen but not in the diagram.
+  const flowPosition = () =>
+    node.evaluate((el) => (el.closest('.react-flow__node') as HTMLElement).style.transform)
+  const placed = await flowPosition()
   const before = await node.boundingBox()
   if (!before) throw new Error('node not rendered')
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
@@ -795,8 +800,7 @@ test('read-only removes dragging and the palette but keeps the canvas readable',
   await page.mouse.move(before.x + 200, before.y + 120, { steps: 10 })
   await page.mouse.up()
 
-  const after = await node.boundingBox()
-  expect(Math.abs(after!.x - before.x)).toBeLessThan(4)
+  expect(await flowPosition()).toBe(placed)
 
   await page.setViewportSize({ width: 390, height: 700 })
   // Shrinking past 900px collapses the inspector to its rail on the right edge. The collapse
@@ -1411,6 +1415,29 @@ test('a right-drag selects only elements that sit fully inside the rectangle', a
   await page.mouse.up({ button: 'right' })
   await expect(page.getByTestId('multi-selection')).toHaveCount(0)
   await expect(integer).not.toHaveClass(/selected/)
+})
+
+test('a node placed from the palette lands in view (issue #92)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await newActivity(page, 'In view')
+  const canvas = (await page.getByTestId('activity-canvas').boundingBox())!
+  for (const type of ['integer', 'note', 'decimal', 'text']) {
+    await placeNode(page, type)
+    const node = page.locator(`.react-flow__node[data-id="n-${type}"]`)
+    await expect(node).toBeVisible()
+    // Wait for any pan to settle, then the whole node is inside the canvas.
+    await expect
+      .poll(async () => {
+        const box = (await node.boundingBox())!
+        return (
+          box.y >= canvas.y &&
+          box.y + box.height <= canvas.y + canvas.height &&
+          box.x >= canvas.x &&
+          box.x + box.width <= canvas.x + canvas.width
+        )
+      })
+      .toBe(true)
+  }
 })
 
 test('Ctrl+click adds an element to the selection', async ({ page }) => {
