@@ -788,6 +788,11 @@ test('read-only removes dragging and the palette but keeps the canvas readable',
   expect(Math.abs(locked.canvas.width - writable.canvas.width)).toBeLessThan(2)
 
   const node = page.getByTestId('node-n-note')
+  // The node's place in the diagram, not on screen: a drag on a read-only node may pan the
+  // canvas (WebKit does), which moves the node on screen but not in the diagram.
+  const flowPosition = () =>
+    node.evaluate((el) => (el.closest('.react-flow__node') as HTMLElement).style.transform)
+  const placed = await flowPosition()
   const before = await node.boundingBox()
   if (!before) throw new Error('node not rendered')
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
@@ -795,8 +800,7 @@ test('read-only removes dragging and the palette but keeps the canvas readable',
   await page.mouse.move(before.x + 200, before.y + 120, { steps: 10 })
   await page.mouse.up()
 
-  const after = await node.boundingBox()
-  expect(Math.abs(after!.x - before.x)).toBeLessThan(4)
+  expect(await flowPosition()).toBe(placed)
 
   await page.setViewportSize({ width: 390, height: 700 })
   // Shrinking past 900px collapses the inspector to its rail on the right edge. The collapse
@@ -1363,6 +1367,43 @@ test('a right-drag past 6 pixels selects the elements underneath', async ({ page
   expect(after.y - before.y).toBeGreaterThan(24)
 })
 
+test('a right-drag survives a document change in the middle of the gesture (issue #90)', async ({
+  page,
+}) => {
+  await newActivity(page, 'Marquee change')
+  await placeNode(page, 'integer')
+  await placeNode(page, 'note')
+  await page.locator('.react-flow__controls-fitview').click()
+  // Its own undo step, so Ctrl+Z below changes the document without touching the two nodes.
+  await page.waitForTimeout(700)
+  await placeNode(page, 'decimal')
+  const integer = page.locator('.react-flow__node[data-id="n-integer"]')
+  const note = page.locator('.react-flow__node[data-id="n-note"]')
+  // Leave the Label field, which keeps its own native undo.
+  await page.locator('.react-flow__node[data-id="n-integer"]').click()
+  const a = (await integer.boundingBox())!
+  const b = (await note.boundingBox())!
+  const left = Math.min(a.x, b.x) - 16
+  const top = Math.min(a.y, b.y) - 16
+  const right = Math.max(a.x + a.width, b.x + b.width) + 16
+  const bottom = Math.max(a.y + a.height, b.y + b.height) + 16
+  await page.mouse.move(left, top)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move((left + right) / 2, (top + bottom) / 2, { steps: 6 })
+  await expect(page.getByTestId('selection-marquee')).toBeVisible()
+
+  // A change arrives mid-gesture: here an undo, in a shared project a collaborator's edit.
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.react-flow__node[data-id="n-decimal"]')).toHaveCount(0)
+
+  await page.mouse.move(right, bottom, { steps: 6 })
+  await page.mouse.up({ button: 'right' })
+  await expect(page.getByTestId('selection-marquee')).toHaveCount(0)
+  await expect(page.getByTestId('multi-selection')).toContainText('2 elements selected')
+  await expect(integer).toHaveClass(/selected/)
+  await expect(note).toHaveClass(/selected/)
+})
+
 test('a right-drag selects only elements that sit fully inside the rectangle', async ({ page }) => {
   await newActivity(page, 'Partial')
   await placeNode(page, 'integer')
@@ -1374,6 +1415,29 @@ test('a right-drag selects only elements that sit fully inside the rectangle', a
   await page.mouse.up({ button: 'right' })
   await expect(page.getByTestId('multi-selection')).toHaveCount(0)
   await expect(integer).not.toHaveClass(/selected/)
+})
+
+test('a node placed from the palette lands in view (issue #92)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await newActivity(page, 'In view')
+  const canvas = (await page.getByTestId('activity-canvas').boundingBox())!
+  for (const type of ['integer', 'note', 'decimal', 'text']) {
+    await placeNode(page, type)
+    const node = page.locator(`.react-flow__node[data-id="n-${type}"]`)
+    await expect(node).toBeVisible()
+    // Wait for any pan to settle, then the whole node is inside the canvas.
+    await expect
+      .poll(async () => {
+        const box = (await node.boundingBox())!
+        return (
+          box.y >= canvas.y &&
+          box.y + box.height <= canvas.y + canvas.height &&
+          box.x >= canvas.x &&
+          box.x + box.width <= canvas.x + canvas.width
+        )
+      })
+      .toBe(true)
+  }
 })
 
 test('Ctrl+click adds an element to the selection', async ({ page }) => {

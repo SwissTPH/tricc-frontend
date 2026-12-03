@@ -74,6 +74,26 @@ interface PendingBranch {
 export interface CanvasPlacement {
   /** Diagram point under a screen coordinate, snapped to the canvas grid. */
   atClient: (clientX: number, clientY: number) => { x: number; y: number } | undefined
+  /**
+   * Pan, without zooming or animating, just enough that the node is fully inside the canvas.
+   * Waits for React Flow to measure a node that was only just added (issue #92).
+   */
+  ensureVisible: (id: string) => void
+}
+
+/** The initial fit: never zoom in past 100 % (issue #92). */
+const FIT_VIEW_OPTIONS = { maxZoom: 1 }
+
+/** Room kept between a revealed node and the canvas edge, in screen pixels. */
+const VISIBLE_MARGIN = 16
+/** Frames to wait for a new node's measured size before giving up. */
+const MEASURE_FRAMES = 10
+
+/** The smallest shift that brings [start, end] inside [min, max]; aligns the start if too big. */
+function shiftInto(start: number, end: number, min: number, max: number): number {
+  if (start < min || end - start > max - min) return min - start
+  if (end > max) return max - end
+  return 0
 }
 
 export interface CanvasProps {
@@ -184,6 +204,37 @@ function CanvasInner({
         const flow = instance.current
         if (!flow) return undefined
         return flow.screenToFlowPosition({ x: clientX, y: clientY }, { snapToGrid: true })
+      },
+      ensureVisible: (id) => {
+        let frames = 0
+        const attempt = () => {
+          const flow = instance.current
+          const frame = frameRef.current
+          const node = flow?.getInternalNode(id)
+          const width = node?.measured.width
+          const height = node?.measured.height
+          if (!flow || !frame || !node || !width || !height) {
+            if (++frames < MEASURE_FRAMES) requestAnimationFrame(attempt)
+            return
+          }
+          const view = flow.getViewport()
+          const bounds = frame.getBoundingClientRect()
+          const topLeft = flow.flowToScreenPosition(node.internals.positionAbsolute)
+          const dx = shiftInto(
+            topLeft.x,
+            topLeft.x + width * view.zoom,
+            bounds.left + VISIBLE_MARGIN,
+            bounds.right - VISIBLE_MARGIN,
+          )
+          const dy = shiftInto(
+            topLeft.y,
+            topLeft.y + height * view.zoom,
+            bounds.top + VISIBLE_MARGIN,
+            bounds.bottom - VISIBLE_MARGIN,
+          )
+          if (dx || dy) void flow.setViewport({ x: view.x + dx, y: view.y + dy, zoom: view.zoom })
+        }
+        requestAnimationFrame(attempt)
       },
     }),
     [],
@@ -595,6 +646,11 @@ function CanvasInner({
     const optionId = el?.closest<HTMLElement>('[data-option-id]')?.dataset['optionId']
     return { wrapper, nodeId: node.id, ...(optionId ? { optionId } : {}) }
   }
+  // What the right-drag listeners read when the gesture ends. A ref, not effect dependencies:
+  // the activity is a new object after every transaction, and re-installing the listeners
+  // mid-drag would drop the gesture in progress (issue #90).
+  const boxLatest = useRef({ activity, onBoxSelect })
+  boxLatest.current = { activity, onBoxSelect }
   useEffect(() => {
     const frame = frameRef.current
     if (!frame) return
@@ -725,7 +781,8 @@ function CanvasInner({
       window.setTimeout(() => {
         justBoxed.current = false
       }, 0)
-      onBoxSelect(dragSelection(hits, (id) => parentFlowId(id, activity)))
+      const latest = boxLatest.current
+      latest.onBoxSelect(dragSelection(hits, (id) => parentFlowId(id, latest.activity)))
     }
     // The menu arrives after pointerup, and the release can be outside the canvas.
     let swallowMenu = false
@@ -774,7 +831,8 @@ function CanvasInner({
       window.clearTimeout(additiveTimer)
       stopPan()
     }
-  }, [activity, onBoxSelect])
+    // Installed once per mounted frame: a re-run would reset the gesture held in this closure.
+  }, [])
 
   const marked = useRef<HTMLElement | null>(null)
   const markDrop = (el: HTMLElement | null) => {
@@ -847,6 +905,8 @@ function CanvasInner({
           snapToGrid
           snapGrid={[8, 8]}
           fitView
+          // The start of a new activity at 100 %, the same cap as a reveal; not React Flow's 200 %.
+          fitViewOptions={FIT_VIEW_OPTIONS}
           proOptions={{ hideAttribution: true }}
           // Past this many nodes the cost of rendering off-screen elements shows up in
           // interaction latency.

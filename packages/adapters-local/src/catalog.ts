@@ -53,6 +53,11 @@ export class LocalProjectCatalog implements ProjectCatalogPort {
   /**
    * Prompts for a folder. Resolves undefined when the user cancels, which is a normal
    * outcome and not an error.
+   *
+   * A folder is known by its directory handle (`isSameEntry`), never by its name: the name
+   * is only a label, and two projects may share it. An unmatched folder gets a new
+   * generated id, so it is always its own entry; an entry without a handle (a project kept
+   * in the browser) is never matched.
    */
   async open(): Promise<ProjectRef | undefined> {
     const picker = (globalThis as { showDirectoryPicker?: () => Promise<unknown> })
@@ -66,7 +71,7 @@ export class LocalProjectCatalog implements ProjectCatalogPort {
     }
     const name = (handle as { name?: string }).name ?? 'Project'
     const db = await this.connect()
-    const existing = ((await db.getAll(STORE)) as StoredProject[]).find((p) => p.name === name)
+    const existing = await findSameFolder((await db.getAll(STORE)) as StoredProject[], handle)
     const ref: ProjectRef = existing
       ? { id: existing.id, name: existing.name, handle }
       : { id: this.newId(), name, handle }
@@ -111,6 +116,24 @@ export class LocalProjectCatalog implements ProjectCatalogPort {
     const existing = (await db.get(STORE, ref.id)) as StoredProject | undefined
     return existing?.handle
   }
+}
+
+/** The stored entry whose directory handle points at the same folder as `picked`. */
+async function findSameFolder(
+  entries: StoredProject[],
+  picked: unknown,
+): Promise<StoredProject | undefined> {
+  const isSameEntry = (picked as { isSameEntry?: (other: unknown) => Promise<boolean> }).isSameEntry
+  if (typeof isSameEntry !== 'function') return undefined
+  for (const entry of entries) {
+    if (entry.handle === undefined) continue
+    try {
+      if (await isSameEntry.call(picked, entry.handle)) return entry
+    } catch {
+      // A handle the browser can no longer resolve is simply not this folder.
+    }
+  }
+  return undefined
 }
 
 function defaultId(): string {
