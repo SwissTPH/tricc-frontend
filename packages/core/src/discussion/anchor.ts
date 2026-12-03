@@ -48,33 +48,66 @@ export function anchorKindName(kind: Anchor['kind']): string {
   }
 }
 
-/** `node:weight_check/n-weight`. Undefined when the text is not an anchor. */
+/**
+ * The anchor as one URL-safe text, e.g. `node:weight_check/n-weight`. Each id part is
+ * percent-encoded, so a `/` inside a system url or a code cannot be mistaken for the separator.
+ */
 export function anchorToParam(anchor: Anchor): string {
-  return anchorKey(anchor)
+  const enc = encodeURIComponent
+  switch (anchor.kind) {
+    case 'project':
+      return 'project'
+    case 'intervention':
+      return `intervention:${enc(anchor.interventionId)}`
+    case 'activity':
+      return `activity:${enc(anchor.activityId)}`
+    case 'node':
+      return `node:${enc(anchor.activityId)}/${enc(anchor.nodeId)}`
+    case 'edge':
+      return `edge:${enc(anchor.activityId)}/${enc(anchor.edgeId)}`
+    case 'group':
+      return `group:${enc(anchor.activityId)}/${enc(anchor.groupId)}`
+    case 'comment':
+      return `comment:${enc(anchor.activityId)}/${enc(anchor.commentId)}`
+    case 'concept':
+      return `concept:${enc(anchor.system)}/${enc(anchor.code)}`
+    case 'image':
+      return `image:${enc(anchor.imageId)}`
+  }
 }
 
+function decodePart(part: string): string | undefined {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return undefined
+  }
+}
+
+/** Reads what `anchorToParam` writes. Undefined when the text is not an anchor. */
 export function anchorFromParam(param: string): Anchor | undefined {
   if (param === 'project') return { kind: 'project' }
   const split = param.indexOf(':')
   if (split < 0) return undefined
   const kind = param.slice(0, split)
   const rest = param.slice(split + 1)
-  if (kind === 'intervention') return { kind: 'intervention', interventionId: rest }
-  if (kind === 'activity') return { kind: 'activity', activityId: rest }
-  if (kind === 'concept') {
-    const slash = rest.indexOf('/')
-    if (slash < 0) return undefined
-    return { kind: 'concept', system: rest.slice(0, slash), code: rest.slice(slash + 1) }
+  if (kind === 'intervention' || kind === 'activity' || kind === 'image') {
+    const id = decodePart(rest)
+    if (id === undefined) return undefined
+    if (kind === 'intervention') return { kind, interventionId: id }
+    if (kind === 'activity') return { kind, activityId: id }
+    return { kind, imageId: id }
   }
-  if (kind === 'image') return { kind: 'image', imageId: rest }
   const slash = rest.indexOf('/')
   if (slash < 0) return undefined
-  const activityId = rest.slice(0, slash)
-  const id = rest.slice(slash + 1)
-  if (kind === 'node') return { kind: 'node', activityId, nodeId: id }
-  if (kind === 'edge') return { kind: 'edge', activityId, edgeId: id }
-  if (kind === 'group') return { kind: 'group', activityId, groupId: id }
-  if (kind === 'comment') return { kind: 'comment', activityId, commentId: id }
+  const first = decodePart(rest.slice(0, slash))
+  const second = decodePart(rest.slice(slash + 1))
+  if (first === undefined || second === undefined) return undefined
+  if (kind === 'concept') return { kind: 'concept', system: first, code: second }
+  if (kind === 'node') return { kind: 'node', activityId: first, nodeId: second }
+  if (kind === 'edge') return { kind: 'edge', activityId: first, edgeId: second }
+  if (kind === 'group') return { kind: 'group', activityId: first, groupId: second }
+  if (kind === 'comment') return { kind: 'comment', activityId: first, commentId: second }
   return undefined
 }
 

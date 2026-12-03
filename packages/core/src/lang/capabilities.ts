@@ -4,6 +4,7 @@
  * on the shared parser's reading of each expression.
  */
 import type { Project, TriccNode } from '../model/types.js'
+import type { ExpressionSite } from '../terminology/retrieval.js'
 import { issue, type Issue } from '../validate/types.js'
 import { projectStatements } from '../capabilities/project.js'
 import {
@@ -12,8 +13,8 @@ import {
   type ResolvedStatement,
 } from '../capabilities/statement.js'
 import { projectRetrievals } from '../terminology/retrieval-library.js'
-import { FUNCTIONS, cqlUses, isExpressionArg, type CqlUse } from './cql.js'
-import { nodeExpressions } from './validate.js'
+import { FUNCTIONS, cqlUses, type CqlUse } from './cql.js'
+import { cqlSites, siteLocation } from './validate.js'
 import lock from './lang.lock.json' with { type: 'json' }
 
 /** The outputs the editor writes into `tricc.yaml` `output_strategies`. */
@@ -29,41 +30,56 @@ const operatorLabel = (op: string) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join('')
 
-/** Fields always written in the `inline` context by outputs that have one (FHIR: FHIRPath). */
-const INLINE_FIELDS = new Set(['relevance', 'constraint'])
+/**
+ * Fields always written in the `inline` context by outputs that have one (FHIR: FHIRPath): the
+ * conditions — relevance, constraint, a decision-link condition (`value`), an applicability and an
+ * option's relevance (`options.<id>`), as tricc_oo's `INLINE_ATTRIBUTES`.
+ */
+const INLINE_FIELDS = new Set(['relevance', 'constraint', 'value', 'applicability'])
+const isInline = (field: string) => INLINE_FIELDS.has(field) || field.startsWith('options.')
 
 /**
- * The context a node field is written in: the output's only one (`form`), FHIR's `inline` for a
+ * The context a field is written in: the output's only one (`form`), FHIR's `inline` for a
  * condition, and undefined for a calculation (the writer picks FHIRPath or CQL: either will do).
  */
 const contextOf = (s: ResolvedStatement, field: string): string | undefined =>
-  s.contexts.size === 1 ? [...s.contexts][0]! : INLINE_FIELDS.has(field) ? 'inline' : undefined
+  s.contexts.size === 1 ? [...s.contexts][0]! : isInline(field) ? 'inline' : undefined
 
 interface Use {
-  node: TriccNode
-  activityId: string
-  field: string
+  site: ExpressionSite
   use: CqlUse
 }
 
+/** Every CQL site of the project (the shared `projectExpressions` list) and what it uses. */
 function uses(project: Project): Use[] {
-  const out: Use[] = []
-  for (const activityId of Object.keys(project.activities).sort()) {
-    const activity = project.activities[activityId]
-    if (!activity) continue
-    for (const node of Object.values(activity.nodes)) {
-      for (const [field, text] of nodeExpressions(node))
-        out.push({ node, activityId, field, use: cqlUses(text) })
-      for (const value of Object.values(node.args ?? {}))
-        if (typeof value === 'string' && isExpressionArg(value))
-          out.push({ node, activityId, field: 'args', use: cqlUses(value) })
-    }
-  }
-  return out
+  return cqlSites(project).map((site) => ({ site, use: cqlUses(site.text) }))
 }
 
 const nodeName = (node: TriccNode, activityId: string) =>
   `'${node.name ?? node.id}' (${activityId})`
+
+/** The site as an author reads it: a node, the condition of a link, an applicability. */
+function siteName(project: Project, site: ExpressionSite): string {
+  const { activityId, nodeId, edgeId, interventionId } = site
+  if (activityId !== undefined && nodeId !== undefined) {
+    const node = project.activities[activityId]?.nodes[nodeId]
+    return node ? nodeName(node, activityId) : `'${nodeId}' (${activityId})`
+  }
+  if (activityId !== undefined && edgeId !== undefined)
+    return `The condition of a link in '${activityId}'`
+  if (activityId !== undefined) return `The applicability of '${activityId}'`
+  return `The applicability of intervention '${interventionId}'`
+}
+
+/** The id a repeated finding is counted once for: the node, link, activity or intervention. */
+const siteKey = (site: ExpressionSite) =>
+  site.nodeId
+    ? `node:${site.activityId}/${site.nodeId}`
+    : site.edgeId
+      ? `edge:${site.activityId}/${site.edgeId}`
+      : site.activityId !== undefined
+        ? `activity:${site.activityId}`
+        : `intervention:${site.interventionId}`
 
 /** `output.unsupported`, `output.limit`, `output.no-statement` and the statements' own issues. */
 export function checkCapabilities(project: Project): Issue[] {
@@ -90,15 +106,16 @@ export function checkCapabilities(project: Project): Issue[] {
       seen.add(key)
       issues.push(issue('output.unsupported', 'error', message, location))
     }
-    for (const { node, activityId, field, use } of all) {
-      const at = { activityId, nodeId: node.id, field }
-      const who = nodeName(node, activityId)
-      const context = contextOf(statement, field)
+    for (const { site, use } of all) {
+      const at = siteLocation(site)
+      const who = siteName(project, site)
+      const key = siteKey(site)
+      const context = contextOf(statement, site.field)
       for (const op of use.operators) {
         if (op === 'NATIVE' || statementWrites(statement, op, context)) continue
         const where = context && statement.contexts.size > 1 ? ` ${context}` : ''
         report(
-          `${node.id}:${op}`,
+          `${key}:${op}`,
           `${who} uses ${operatorLabel(op)}, which the ${statement.strategy} output cannot write${where} (${label}).`,
           at,
         )
@@ -106,7 +123,7 @@ export function checkCapabilities(project: Project): Issue[] {
       for (const fn of use.functions) {
         if (!CATALOGUE.has(fn) || statement.functions.has(fn)) continue
         report(
-          `${node.id}:${fn}`,
+          `${key}:${fn}`,
           `${who} uses ${fn}(), which the ${statement.strategy} output cannot write (${label}).`,
           at,
         )
@@ -127,7 +144,7 @@ export function checkCapabilities(project: Project): Issue[] {
         const ctx = retrievals.get(code)?.context
         if (!ctx || statement.retrieval_contexts.has(ctx)) continue
         report(
-          `${node.id}:${code}`,
+          `${key}:${code}`,
           `${who} reads ${code}, a retrieval from the ${ctx} context, which the ${statement.strategy} output cannot write (${label}).`,
           at,
         )
@@ -139,7 +156,7 @@ export function checkCapabilities(project: Project): Issue[] {
         const ctx = node.context ?? 'patient'
         if (statement.populate_contexts.has(ctx)) continue
         report(
-          `${node.id}:populate`,
+          `node:${activityId}/${node.id}:populate`,
           `${nodeName(node, activityId)} is a prefilled value from the ${ctx} context, which the ${statement.strategy} output cannot write (${label}).`,
           { activityId, nodeId: node.id, field: 'context' },
         )

@@ -306,6 +306,7 @@ export function ProjectWorkspace({
           }}
           onOpenConcept={openConcept}
           onOpenNode={openNode}
+          onOpenEdge={openEdge}
           logicOpen={logic}
           logicList={logicList}
           onOpenLogic={(list) => openLogic(undefined, list)}

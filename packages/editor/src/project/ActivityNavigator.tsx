@@ -73,6 +73,7 @@ export function ActivityNavigator({
   onOpenMedia,
   onOpenConcept,
   onOpenNode,
+  onOpenEdge,
   blocksOpen,
   onOpenBlocks,
   libraryOpen,
@@ -100,6 +101,8 @@ export function ActivityNavigator({
   onOpenConcept?: (key: ConceptKey) => void
   /** A node found by the project search. */
   onOpenNode?: (activityId: string, nodeId: string) => void
+  /** A decision link found by the project search (its condition matched). */
+  onOpenEdge?: (activityId: string, edgeId: string) => void
   /** Whether the building blocks list fills the main area. */
   blocksOpen?: boolean
   /** Shows the Building blocks list in the main area, from its tab. */
@@ -702,6 +705,7 @@ export function ActivityNavigator({
         onOpenActivity={(id) => onSelect(id)}
         {...(onOpenConcept ? { onOpenConcept } : {})}
         {...(onOpenNode ? { onOpenNode } : {})}
+        {...(onOpenEdge ? { onOpenEdge } : {})}
       />
       {preview && canWrite && (
         <ImportDialog

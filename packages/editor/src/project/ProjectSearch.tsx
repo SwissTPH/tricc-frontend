@@ -23,7 +23,8 @@ export type PaletteMode = 'search' | 'commands'
 
 /**
  * The project search as a command palette: what the query finds, by source (segments,
- * activities, dictionary concepts, nodes). The query stays editable here; picking a hit
+ * activities, dictionary concepts, nodes, decision links). Nodes and links are also found by
+ * the CQL they hold. The query stays editable here; picking a hit
  * opens where it lives and closes the palette. Escape and the backdrop close it.
  *
  * In `commands` mode the registered actions come first, narrowed by the same query.
@@ -37,6 +38,7 @@ export function ProjectSearchCommand({
   onOpenConcept,
   onOpenActivity,
   onOpenNode,
+  onOpenEdge,
 }: {
   open: boolean
   mode?: PaletteMode
@@ -46,6 +48,7 @@ export function ProjectSearchCommand({
   onOpenConcept?: (key: ConceptKey) => void
   onOpenActivity: (activityId: string) => void
   onOpenNode?: (activityId: string, nodeId: string) => void
+  onOpenEdge?: (activityId: string, edgeId: string) => void
 }) {
   const project = useProjectSnapshot()
   // Typing stays responsive on big projects; the hits catch up a frame later.
@@ -91,8 +94,8 @@ export function ProjectSearchCommand({
       title={mode === 'commands' ? 'Commands and project search' : 'Search the project'}
       description={
         mode === 'commands'
-          ? 'Actions, then concepts, segments, activities and nodes. Pick one to run or open it.'
-          : 'Concepts, segments, activities and nodes. Pick one to open it.'
+          ? 'Actions, then concepts, segments, activities, nodes and links. Pick one to run or open it.'
+          : 'Concepts, segments, activities, nodes and links. Pick one to open it.'
       }
       className="sm:max-w-2xl"
       // Hits come from searchProject, so cmdk must not filter or re-sort them.
@@ -124,7 +127,7 @@ export function ProjectSearchCommand({
         <CommandEmpty data-testid={query.trim() ? 'project-search-none' : undefined}>
           {query.trim()
             ? 'Nothing in the project matches.'
-            : 'Type to search concepts, segments, activities and nodes.'}
+            : 'Type to search concepts, segments, activities, nodes and links.'}
         </CommandEmpty>
         {COMMAND_GROUPS.map((group) => {
           const inGroup = commands.filter((c) => c.group === group)
@@ -197,8 +200,21 @@ export function ProjectSearchCommand({
                   testId={`search-hit-node-${hit.activityId}-${hit.nodeId}`}
                   disabled={!onOpenNode}
                   onSelect={go(() => onOpenNode?.(hit.activityId, hit.nodeId))}
-                  main={hit.text}
+                  main={hit.field ? `${hit.field}: ${hit.text}` : hit.text}
                   detail={`${hit.type} · ${hit.activityTitle}`}
+                />
+              ))}
+            </Hits>
+            <Hits source="links" title="Links" count={result.links.length}>
+              {result.links.map((hit) => (
+                <Hit
+                  key={`${hit.activityId}|${hit.edgeId}`}
+                  value={`link|${hit.activityId}|${hit.edgeId}`}
+                  testId={`search-hit-link-${hit.activityId}-${hit.edgeId}`}
+                  disabled={!onOpenEdge}
+                  onSelect={go(() => onOpenEdge?.(hit.activityId, hit.edgeId))}
+                  main={hit.text}
+                  detail={`Condition · ${hit.activityTitle}`}
                 />
               ))}
             </Hits>

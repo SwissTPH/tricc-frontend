@@ -5,18 +5,34 @@ import { NODE_TYPE_SPECS } from '../format/schema/node-spec.js'
 import { ConceptIndex, type ConceptMatch } from './index-search.js'
 import { lookupConcept, nodeConceptKey } from './usage.js'
 import { projectDictionaries } from './dictionaries.js'
+import { projectExpressions, type ExpressionSite } from './retrieval.js'
 
 /**
- * Search the whole project: dictionary concepts, processes, activities and nodes
- * (feature/20261014-project-search-and-dictionaries.md §1). Matching ignores case.
+ * Search the whole project: dictionary concepts, processes, activities and nodes, and the CQL of
+ * every expression site (`projectExpressions`): node expressions, decision-link conditions and
+ * activity applicability (feature/20261014-project-search-and-dictionaries.md §1). Matching
+ * ignores case.
  */
 export interface ProjectSearchResult {
   /** Concepts, best match first, each with the id of its dictionary. */
   concepts: (ConceptMatch & { dictionary: string })[]
   processes: { activityId: string; title: string; process?: string }[]
   activities: { activityId: string; title: string }[]
-  /** Nodes by activity, then node order. `text` is what matched: label, name or concept display. */
-  nodes: { activityId: string; activityTitle: string; nodeId: string; type: string; text: string }[]
+  /**
+   * Nodes by activity, then node order. `text` is what matched: label, name or concept display.
+   * Nodes found only through their CQL come after, with `field` the expression field and `text`
+   * the expression.
+   */
+  nodes: {
+    activityId: string
+    activityTitle: string
+    nodeId: string
+    type: string
+    text: string
+    field?: string
+  }[]
+  /** Decision links whose condition (CQL) matches, by activity. `text` is the condition. */
+  links: { activityId: string; activityTitle: string; edgeId: string; text: string }[]
 }
 
 export function searchProject(
@@ -26,7 +42,13 @@ export function searchProject(
 ): ProjectSearchResult {
   const q = query.trim().toLowerCase()
   const limit = opts.limit ?? 200
-  const empty: ProjectSearchResult = { concepts: [], processes: [], activities: [], nodes: [] }
+  const empty: ProjectSearchResult = {
+    concepts: [],
+    processes: [],
+    activities: [],
+    nodes: [],
+    links: [],
+  }
   if (!q) return empty
   const lang = project.languages.default
   const has = (value: string | undefined) => Boolean(value && value.toLowerCase().includes(q))
@@ -36,16 +58,34 @@ export function searchProject(
     .search(q, { limit })
     .map((m) => ({ ...m, dictionary: dictionaryOf.get(m.concept.system) ?? m.concept.system }))
 
-  const out: ProjectSearchResult = { ...empty, concepts }
+  // The CQL sites that match, by activity: the same list the usage and validation code read.
+  const cql = new Map<string, ExpressionSite[]>()
+  for (const site of projectExpressions(project)) {
+    if (site.activityId === undefined || !has(site.text)) continue
+    const list = cql.get(site.activityId) ?? []
+    list.push(site)
+    cql.set(site.activityId, list)
+  }
+
+  const out: ProjectSearchResult = {
+    concepts,
+    processes: [],
+    activities: [],
+    nodes: [],
+    links: [],
+  }
+  const cqlNodes: ProjectSearchResult['nodes'] = []
   for (const activityId of Object.keys(project.activities).sort()) {
     const activity = project.activities[activityId]!
     const title = resolve(activity.title, lang, lang) ?? activityId
+    const sites = cql.get(activityId) ?? []
+    const applicable = sites.some((site) => !site.nodeId && !site.edgeId)
     if (activityKind(activity) === 'process') {
       const process = processOf(activity)
-      if (has(title) || has(activityId) || has(process)) {
+      if (has(title) || has(activityId) || has(process) || applicable) {
         out.processes.push({ activityId, title, ...(process ? { process } : {}) })
       }
-    } else if (has(title) || has(activityId)) {
+    } else if (has(title) || has(activityId) || applicable) {
       out.activities.push({ activityId, title })
     }
     for (const nodeId of activity.nodeOrder) {
@@ -54,16 +94,42 @@ export function searchProject(
       if (!node) continue
       const label = resolve(node.label, lang, lang)
       const display = lookupConcept(project, nodeConceptKey(project, node))?.display
+      const type = NODE_TYPE_SPECS[node.type]?.label ?? node.type
       const text = [label, display, node.name].find(has)
-      if (!text) continue
-      out.nodes.push({
-        activityId,
-        activityTitle: title,
-        nodeId,
-        type: NODE_TYPE_SPECS[node.type]?.label ?? node.type,
-        text: text === node.name ? (display ?? label ?? text) : text,
-      })
+      if (text) {
+        out.nodes.push({
+          activityId,
+          activityTitle: title,
+          nodeId,
+          type,
+          text: text === node.name ? (display ?? label ?? text) : text,
+        })
+        continue
+      }
+      const site = sites.find((item) => item.nodeId === nodeId)
+      if (site) {
+        cqlNodes.push({
+          activityId,
+          activityTitle: title,
+          nodeId,
+          type,
+          text: site.text.trim(),
+          field: site.field,
+        })
+      }
+    }
+    for (const site of sites) {
+      if (out.links.length >= limit) break
+      if (site.edgeId)
+        out.links.push({
+          activityId,
+          activityTitle: title,
+          edgeId: site.edgeId,
+          text: site.text.trim(),
+        })
     }
   }
+  // Hits found before CQL was searched keep their place; the CQL ones follow.
+  out.nodes.push(...cqlNodes.slice(0, Math.max(0, limit - out.nodes.length)))
   return out
 }
