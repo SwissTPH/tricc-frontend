@@ -1,6 +1,26 @@
 import * as Y from 'yjs'
 
 /**
+ * The root types of the project `Y.Doc` that undo covers, by kind. Every root type is listed:
+ * discussions live in a separate `discussionDoc`, so nothing here is left out on purpose. A
+ * test compares this list with `doc.share` so a new root type cannot miss undo (issue #85).
+ */
+export const UNDO_ROOTS: Readonly<Record<string, 'map' | 'array'>> = {
+  meta: 'map',
+  languages: 'map',
+  title: 'map',
+  description: 'map',
+  interventions: 'map',
+  interventionOrder: 'array',
+  activities: 'map',
+  codeSystems: 'map',
+  libraries: 'map',
+  decisionTables: 'map',
+  contexts: 'array',
+  images: 'map',
+}
+
+/**
  * Undo/redo.
  *
  * One stack over the whole document, tracking only local origins — so undo reverses your
@@ -11,19 +31,9 @@ export class UndoController {
   private readonly manager: Y.UndoManager
 
   constructor(doc: Y.Doc, localOrigin: unknown, captureTimeout = 500) {
-    const scope = [
-      doc.getMap('meta'),
-      doc.getMap('languages'),
-      doc.getMap('title'),
-      doc.getMap('description'),
-      doc.getMap('interventions'),
-      doc.getArray('interventionOrder'),
-      doc.getMap('activities'),
-      doc.getMap('codeSystems'),
-      doc.getMap('libraries'),
-      doc.getMap('decisionTables'),
-      doc.getArray('contexts'),
-    ]
+    const scope = Object.entries(UNDO_ROOTS).map(([name, kind]) =>
+      kind === 'map' ? doc.getMap(name) : doc.getArray(name),
+    )
     this.manager = new Y.UndoManager(scope, {
       trackedOrigins: new Set([localOrigin]),
       captureTimeout,

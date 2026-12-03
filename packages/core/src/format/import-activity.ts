@@ -3,6 +3,7 @@ import type { Activity, ProjectImage } from '../model/types.js'
 import { decodeActivity } from './codec.js'
 import { activitiesFromDrawio } from './drawio.js'
 import { fromYaml } from './serialize/yaml.js'
+import { checkFileFormat } from './migrations/index.js'
 
 /**
  * One activity read from a file the author picked.
@@ -36,7 +37,7 @@ export function readActivityFile(
   if (!body) throw new Error('This file is empty.')
   const parsed = isDrawio(filename, body)
     ? drawioActivities(body, taken, lang)
-    : [yamlActivity(body, taken, lang)]
+    : [yamlActivity(filename, body, taken, lang)]
   // An imported page joins no intervention yet, so a legacy `form_id` has nowhere to go.
   for (const { activity } of parsed) {
     for (const node of Object.values(activity.nodes)) delete node.form_id
@@ -89,7 +90,12 @@ function drawioActivities(body: string, taken: Set<string>, lang: string): Parse
   })
 }
 
-function yamlActivity(body: string, taken: Set<string>, lang: string): ParsedActivity {
+function yamlActivity(
+  filename: string,
+  body: string,
+  taken: Set<string>,
+  lang: string,
+): ParsedActivity {
   let parsed: unknown
   try {
     parsed = fromYaml(body)
@@ -104,9 +110,11 @@ function yamlActivity(body: string, taken: Set<string>, lang: string): ParsedAct
   if ('interventions' in record && !Array.isArray(record.nodes)) {
     throw new Error('This is a project file. Choose an activity file or a draw.io diagram.')
   }
+  // Another major or an unreadable format version throws FormatVersionError, naming the file.
+  const checked = checkFileFormat(parsed, filename)
   let activity: Activity
   try {
-    activity = decodeActivity(parsed, lang)
+    activity = decodeActivity(checked.raw, lang)
   } catch (error) {
     throw new Error(schemaMessage(error))
   }

@@ -7,6 +7,7 @@ import {
   ALL_CAPABILITIES,
 } from './doc.js'
 import { projectFromDoc, projectToDoc } from './codec.js'
+import { UNDO_ROOTS } from './undo.js'
 import { sampleProject, minimalActivity } from '../format/__fixtures__.js'
 import { readProject, writeProject } from '../format/serialize/index.js'
 import type { Project, TriccNode } from '../model/types.js'
@@ -221,6 +222,30 @@ describe('undo', () => {
     a.undo.undo() // nothing local to undo
     expect(a.snapshot().activities['hp-cough']?.title?.en).toBe('Edited remotely')
     expect(a.undo.canUndo).toBe(false)
+  })
+
+  it('reverses an image change (issue #85)', () => {
+    const doc = docOf()
+    const image = {
+      id: 'cough',
+      contentType: 'image/png',
+      data: new Uint8Array([1, 2, 3]),
+    } as const
+    doc.transact((tx) => tx.addImage(image))
+    doc.undo.breakGesture()
+    doc.transact((tx) => tx.renameImage('cough', 'cough-2'))
+    expect(Object.keys(doc.snapshot().images ?? {})).toEqual(['cough-2'])
+
+    doc.undo.undo()
+    expect(Object.keys(doc.snapshot().images ?? {})).toEqual(['cough'])
+    doc.undo.undo()
+    expect(doc.snapshot().images ?? {}).toEqual({})
+    expect(doc.undo.canUndo).toBe(false)
+  })
+
+  it('covers every root type of the document (issue #85)', () => {
+    const doc = docOf()
+    expect([...doc.doc.share.keys()].sort()).toEqual(Object.keys(UNDO_ROOTS).sort())
   })
 
   it('redo restores', () => {

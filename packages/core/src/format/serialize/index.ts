@@ -44,7 +44,7 @@ import {
   labelsToFile,
 } from '../../discussion/files.js'
 import { FORMAT_VERSION } from '../schema/project.js'
-import { FormatVersionError } from '../migrations/index.js'
+import { FormatVersionError, checkFileFormat } from '../migrations/index.js'
 
 /** One file: text, or bytes for the images under `<media_path>/images/`. */
 export type FileContent = string | Uint8Array
@@ -81,8 +81,14 @@ export function sameContent(a: FileContent | undefined, b: FileContent | undefin
 
 export interface ReadResult {
   project: Project
-  /** Files that were migrated from an older format version. */
+  /**
+   * Why the files differ from what the next save writes, when they do: `drawio`,
+   * `activity-paths`, `concept-texts`, `params`, `image-names`, `inline-instance`, or
+   * `format-version` (an activity file declared an older format version and was migrated).
+   */
   migratedFrom?: string
+  /** Files read although they declare a newer minor format version than this build. */
+  warnings?: string[]
 }
 
 /** Serialize a whole project to its file set. `project.json` is never written. */
@@ -250,7 +256,12 @@ export function readProject(files: ProjectFiles): ReadResult {
  */
 function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   const languages = peekTriccLanguages(triccRaw)
-  const { project: loaded, idByPath } = attachFiles(
+  const {
+    project: loaded,
+    idByPath,
+    formatMigrated,
+    formatWarnings,
+  } = attachFiles(
     {
       formatVersion: FORMAT_VERSION,
       id: 'project',
@@ -307,6 +318,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   // A goto's `instance: -1` becomes Show as: Inline, with a discussion on the node.
   const inlined = migrateInlineInstances(loaded)
   const result: ReadResult = { project: loaded }
+  if (formatWarnings.length > 0) result.warnings = formatWarnings
   // Opening a diagram is unsaved until activity YAML is written, so the next
   // save points tricc.yaml at those files and the edit is not lost.
   if (meta.expandedDrawio) result.migratedFrom = 'drawio'
@@ -327,6 +339,8 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   // An image file whose name is not a valid id is saved under its id, once.
   else if (renamedImages) result.migratedFrom = 'image-names'
   else if (inlined > 0) result.migratedFrom = 'inline-instance'
+  // An activity file in an older format version was migrated: the next save writes the current one.
+  else if (formatMigrated) result.migratedFrom = 'format-version'
   return result
 }
 
@@ -493,17 +507,29 @@ function attachFiles(
   meta: Omit<Project, 'activities' | 'codeSystems' | 'libraries'>,
   files: ProjectFiles,
   lang: string,
-): { project: Project; idByPath: Map<string, string> } {
+): {
+  project: Project
+  idByPath: Map<string, string>
+  formatMigrated: boolean
+  formatWarnings: string[]
+} {
   const project: Project = { ...meta, activities: {}, codeSystems: {}, libraries: {} }
   const idByPath = new Map<string, string>()
+  let formatMigrated = false
+  const formatWarnings: string[] = []
   for (const path of Object.keys(files).sort()) {
     if (isBinaryPath(path)) continue
     const content = fileText(files[path]) as string
     if (ACTIVITY_RE.test(path)) {
       let activity
       try {
-        activity = decodeActivity(fromYaml(content), lang)
+        const checked = checkFileFormat(fromYaml(content), path)
+        if (checked.migrated) formatMigrated = true
+        if (checked.warning) formatWarnings.push(checked.warning)
+        activity = decodeActivity(checked.raw, lang)
       } catch (e) {
+        // A format version this build cannot read keeps its class, so callers can tell it apart.
+        if (e instanceof FormatVersionError) throw e
         const message = e instanceof Error ? e.message : String(e)
         throw new Error(
           `${path} could not be read as an activity (${message}). Fix that file, or remove it from the folder, then import again.`,
@@ -528,7 +554,7 @@ function attachFiles(
     if (CAPABILITY_RE.test(path)) (project.capabilityFiles ??= {})[path] = content
   }
   readDiscussionsInto(project, files)
-  return { project, idByPath }
+  return { project, idByPath, formatMigrated, formatWarnings }
 }
 
 /** An empty project, ready to author into. */

@@ -10,13 +10,9 @@ import {
 import { LOCAL_ORIGIN, projectFromDoc, projectToDoc } from './codec.js'
 import { Mutations } from './mutations.js'
 import { UndoController } from './undo.js'
+import { CapabilityError } from './errors.js'
 
-export class CapabilityError extends Error {
-  constructor(readonly required: Capability) {
-    super(`this action requires the "${required}" capability`)
-    this.name = 'CapabilityError'
-  }
-}
+export { CapabilityError }
 
 export interface ProjectDocumentOptions {
   /** Consulted on every mutation. Defaults to full access. */
