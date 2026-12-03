@@ -275,6 +275,73 @@ describe('LocalProjectCatalog', () => {
     expect(list.map((p) => p.id)).toContain(second.id)
   })
 
+  describe('open() with folders of the same name (issue #89)', () => {
+    /**
+     * A directory handle as Chromium gives it: same name, identity by `isSameEntry`. The
+     * method is on the prototype so IndexedDB can clone the handle, as it does a real one.
+     */
+    class Folder {
+      readonly name: string
+      constructor(readonly path: string) {
+        this.name = path.split('/').pop()!
+      }
+      async isSameEntry(other: unknown): Promise<boolean> {
+        return (other as { path?: string } | undefined)?.path === this.path
+      }
+    }
+    const folder = (path: string) => new Folder(path)
+    const pick = (handle: unknown) => {
+      ;(globalThis as { showDirectoryPicker?: () => Promise<unknown> }).showDirectoryPicker =
+        async () => handle
+    }
+    const unpick = () => {
+      delete (globalThis as { showDirectoryPicker?: unknown }).showDirectoryPicker
+    }
+
+    it('keeps two folders with the same name as two projects', async () => {
+      const catalog = new LocalProjectCatalog(() => `same-${Math.random().toString(36).slice(2)}`)
+      for (const p of await catalog.list()) await catalog.remove(p)
+      try {
+        const a = folder('/work/a/guideline')
+        const b = folder('/work/b/guideline')
+        pick(a)
+        const refA = await catalog.open()
+        pick(b)
+        const refB = await catalog.open()
+
+        expect(refB?.id).not.toBe(refA?.id)
+        expect(await catalog.list()).toHaveLength(2)
+        expect(await catalog.handleFor(refA!)).toMatchObject({ path: a.path })
+        expect(await catalog.handleFor(refB!)).toMatchObject({ path: b.path })
+
+        // Reopening the same folder still finds its entry, also after a rename in the list.
+        await catalog.rename(refA!, 'guideline (a)')
+        pick(folder('/work/a/guideline'))
+        const again = await catalog.open()
+        expect(again?.id).toBe(refA?.id)
+        expect(again?.name).toBe('guideline (a)')
+        expect(await catalog.list()).toHaveLength(2)
+      } finally {
+        unpick()
+      }
+    })
+
+    it('does not take over a browser-stored project of the same name', async () => {
+      const catalog = new LocalProjectCatalog(() => `brw-${Math.random().toString(36).slice(2)}`)
+      for (const p of await catalog.list()) await catalog.remove(p)
+      try {
+        const created = await catalog.create('guideline')
+        pick(folder('/work/guideline'))
+        const opened = await catalog.open()
+
+        expect(opened?.id).not.toBe(created.id)
+        expect(await catalog.handleFor(created)).toBeUndefined()
+      } finally {
+        unpick()
+      }
+    })
+  })
+
   it('resolves undefined when no directory picker exists', async () => {
     // Firefox and Safari: the port must report "cannot", not throw.
     expect(await new LocalProjectCatalog().open()).toBeUndefined()
