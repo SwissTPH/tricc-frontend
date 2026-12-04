@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { Anchor, ConceptKey, OpenProject } from '@tricc/core'
 import { ActivityEditor } from '../activity/ActivityEditor.js'
 import { BlocksView } from '../blocks/BlocksView.js'
@@ -159,7 +167,10 @@ export function ProjectWorkspace({
   /** The last route the host and the workspace agreed on, so neither echoes the other. */
   const agreedPath = useRef(incomingPath ?? currentPath)
   const latest = useRef({ route, current, onRouteChange })
-  latest.current = { route, current, onRouteChange }
+  // Updated after render, before the effects below read it (react-hooks/refs).
+  useLayoutEffect(() => {
+    latest.current = { route, current, onRouteChange }
+  })
 
   // The host's route changed (back / forward, a link): show it.
   useEffect(() => {

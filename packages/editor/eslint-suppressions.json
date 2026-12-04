@@ -90,7 +90,7 @@
   },
   "src/terminology/ConceptDialog.tsx": {
     "react-hooks/refs": {
-      "count": 7
+      "count": 6
     }
   }
 }
