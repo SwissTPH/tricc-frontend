@@ -56,7 +56,16 @@ export class FileSystemPersistence implements PersistencePort {
     for (const path of req.removed) {
       await removePath(root, path)
     }
-    await this.recordMtimes(ref, root, Object.keys(req.files))
+    // Only what this write moved is stat'ed again; every other file keeps the time it had, so
+    // a change made outside the tool to it is still seen (fix/20261204-project-rescans.md R5).
+    const known = this.mtimes.get(ref.id)
+    if (!known) return this.recordMtimes(ref, root, Object.keys(req.files))
+    for (const path of req.removed) known.delete(path)
+    for (const path of req.changed) {
+      const handle = await resolveFile(root, path, false)
+      if (handle) known.set(path, (await handle.getFile()).lastModified)
+      else known.delete(path)
+    }
   }
 
   /**

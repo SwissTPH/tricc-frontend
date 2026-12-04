@@ -451,12 +451,20 @@ time('searchProject one query (ProjectSearch per keystroke)', () =>
 // 4. autosave: serialise and diff, then write into a temporary copy of the folder.
 let baseline = core.writeProject(snap)
 let edited
-time('autosave: writeChanged (serialise all + diff)', () => core.writeChanged(edited, baseline), {
-  setup: () => {
-    doc.transact((tx) => tx.updateNode(plainPage, { ...plainNode, label: { en: `L${k++}` } }))
-    edited = doc.snapshot()
+// The runtime keeps one file cache per open document (TriccRuntime.save); older builds have
+// none and serialise everything.
+const fileCache = core.FileCache ? new core.FileCache() : undefined
+if (fileCache) core.writeChanged(doc.snapshot(), baseline, { cache: fileCache })
+time(
+  'autosave: writeChanged (serialise all + diff)',
+  () => core.writeChanged(edited, baseline, { cache: fileCache }),
+  {
+    setup: () => {
+      doc.transact((tx) => tx.updateNode(plainPage, { ...plainNode, label: { en: `L${k++}` } }))
+      edited = doc.snapshot()
+    },
   },
-})
+)
 const tmp = await mkdtemp(join(tmpdir(), 'tricc-bench-'))
 try {
   for (const [path, content] of Object.entries(baseline)) {
@@ -471,7 +479,7 @@ try {
   const xs = []
   for (let i = 0; i < 6; i++) {
     doc.transact((tx) => tx.updateNode(plainPage, { ...plainNode, label: { en: `W${k++}` } }))
-    const req = core.writeChanged(doc.snapshot(), baseline)
+    const req = core.writeChanged(doc.snapshot(), baseline, { cache: fileCache })
     fsCalls.getFile = 0
     fsCalls.dirHops = 0
     const t = performance.now()

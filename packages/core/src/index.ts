@@ -27,6 +27,7 @@ export {
   createProcessActivity,
   createBlock,
   pagePath,
+  FileCache,
   FormatVersionError,
   toYaml,
   fromYaml,
