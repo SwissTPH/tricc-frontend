@@ -548,6 +548,7 @@ function attachFiles(
         const message = e instanceof Error ? e.message : String(e)
         throw new Error(
           `${path} could not be read as an activity (${message}). Fix that file, or remove it from the folder, then import again.`,
+          { cause: e },
         )
       }
       if (project.activities[activity.id]) {

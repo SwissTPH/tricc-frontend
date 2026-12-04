@@ -226,6 +226,7 @@ export function ImportFromRepoDialog({
   // Look up a link the dialog was opened with, once, as if the author had pressed Find.
   useEffect(() => {
     if (initialUrl) void look()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on open only, not on each edit of the link
   }, [])
 
   const importNow = async () => {
@@ -504,6 +505,7 @@ export function ChooseCopyDialog({
       cancelled = true
     }
     // The list is read once per dialog; the chosen branch does not change it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc])
   const moved = state && check.head && check.head !== state.baseCommit
   return (

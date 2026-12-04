@@ -602,7 +602,7 @@ describe('the start node is the activity', () => {
     expect(activity.nodes['m']).toEqual({ id: 'm', type: 'start' })
     const yaml = toYaml(encodeActivity(activity, 'en', '1.0.0'))
     expect(yaml).toContain('process: registration')
-    expect(yaml).toMatch(/nodes:\n  - id: m\n    type: start\n/)
+    expect(yaml).toMatch(/nodes:\n {2}- id: m\n {4}type: start\n/)
   })
 
   it('keeps the activity value when the root disagrees', () => {

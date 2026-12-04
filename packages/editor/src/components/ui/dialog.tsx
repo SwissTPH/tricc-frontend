@@ -6,11 +6,7 @@ import { Icon } from '../../theme/Icon.js'
 
 const Dialog = DialogPrimitive.Root
 
-const DialogTrigger = DialogPrimitive.Trigger
-
 const DialogPortal = DialogPrimitive.Portal
-
-const DialogClose = DialogPrimitive.Close
 
 // React 18 does not pass `ref` through as a prop, so this keeps shadcn's forwardRef form.
 const DialogOverlay = React.forwardRef<
@@ -99,12 +95,10 @@ DialogDescription.displayName = DialogPrimitive.Description.displayName
 
 export {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogOverlay,
   DialogPortal,
   DialogTitle,
-  DialogTrigger,
 }

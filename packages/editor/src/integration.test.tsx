@@ -1243,7 +1243,6 @@ describe('goto targets', () => {
     triage.nodes['g'] = { id: 'g', type: 'goto', link: 'deleted-activity', ui: { x: 0, y: 100 } }
     triage.nodeOrder.push('g')
     const h = await harness(project)
-    const user = userEvent.setup()
     renderWith(h, <ActivityEditor activityId="triage" />)
 
     selectNode('g')
@@ -1270,7 +1269,6 @@ describe('goto targets', () => {
       }),
     )
     h.identity.setCapabilities(['project.read'])
-    const user = userEvent.setup()
     renderWith(h, <ActivityEditor activityId="triage" />)
 
     selectNode('g')
@@ -2280,7 +2278,7 @@ describe('page groups', () => {
     h.open.document.transact((tx) => tx.setNodeGroup('triage', 'q', 'group', 10, 40))
     await h.runtime.save(h.open)
     const yaml = (await h.persistence.read(h.open.ref))['activities/triage.activity.yaml']!
-    expect(yaml).toMatch(/groups:\n  - id: group\n    name: danger_signs/)
+    expect(yaml).toMatch(/groups:\n {2}- id: group\n {4}name: danger_signs/)
     expect(yaml).toContain('group: group')
 
     await user.click(screen.getByTestId('group-ungroup'))

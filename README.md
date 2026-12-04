@@ -197,8 +197,14 @@ for example `pnpm --filter @tricc/editor build`.
 | `pnpm typecheck`                       | TypeScript in every package                       |
 | `pnpm test`                            | Unit tests (Vitest)                               |
 | `pnpm test:e2e`                        | Browser tests (Playwright) against a built app    |
+| `pnpm lint`                            | ESLint in every package and on the root scripts   |
+| `pnpm knip`                            | Unused files, exports and dependencies            |
 | `pnpm format`                          | Prettier on the repository                        |
 | `pnpm --filter @tricc/app-local start` | The packaged local app, as `npx @tricc/app-local` |
+
+ESLint uses one config, `eslint.config.js` at the root. The React Compiler findings that predate it
+are listed in `packages/editor/eslint-suppressions.json` and `apps/local/eslint-suppressions.json`:
+they pass, a new one fails. After fixing some, run `npx eslint . --prune-suppressions` in that package.
 
 How the code is laid out, and where each data flow lives: [docs/codebase-summary.md](docs/codebase-summary.md).
 File-by-file inventory with coverage and known smells: [docs/codebase-inventory.md](docs/codebase-inventory.md).
