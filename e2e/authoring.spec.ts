@@ -95,23 +95,23 @@ test('the palette never offers an injection-only type', async ({ page }) => {
   await page.getByTestId('create-activity').click()
 
   await expect(page.getByTestId('add-factor')).toHaveCount(0)
-  // bridge, wait, and continue with are drawable, and must be offered.
+  // bridge, wait, and create task are drawable, and must be offered.
   await expect(page.getByTestId('add-bridge')).toBeVisible()
   await expect(page.getByTestId('add-wait')).toBeVisible()
-  await expect(page.getByTestId('add-continue_with')).toBeVisible()
-  await expect(page.getByTestId('add-continue_with')).toHaveText('Continue with')
+  await expect(page.getByTestId('add-create_task')).toBeVisible()
+  await expect(page.getByTestId('add-create_task')).toHaveText('Create task')
 })
 
-test('a continue with node keeps the intervention, condition, and ISO delay', async ({ page }) => {
+test('a create task node keeps the intervention, condition, and ISO delay', async ({ page }) => {
   await createProject(page, 'Follow up guideline')
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('add-activity').click()
   await page.getByTestId('create-activity').click()
 
-  await page.getByTestId('add-continue_with').click()
-  await page.getByTestId('field-continue-intervention').selectOption('intervention')
-  await page.getByTestId('field-continue-condition').fill('AgeInMonths() >= 2')
-  await page.getByTestId('field-continue-delay').fill('P3D')
+  await page.getByTestId('add-create_task').click()
+  await page.getByTestId('field-task-intervention').selectOption('intervention')
+  await page.getByTestId('field-task-condition').fill('AgeInMonths() >= 2')
+  await page.getByTestId('field-task-delay').fill('P3D')
   await expect(page.getByText('An ISO-8601 period, for example P3D.')).toBeVisible()
   await expect(page.getByTestId('field-filter')).toHaveCount(0)
 
@@ -121,10 +121,10 @@ test('a continue with node keeps the intervention, condition, and ISO delay', as
   await page.reload()
   await page.getByTestId('tab-activities').click()
   await page.getByTestId('library-card-activity').click()
-  await page.getByTestId('node-n-continue_with').click()
-  await expect(page.getByTestId('field-continue-intervention')).toHaveValue('intervention')
-  await expect(page.getByTestId('field-continue-condition')).toHaveValue('AgeInMonths() >= 2')
-  await expect(page.getByTestId('field-continue-delay')).toHaveValue('P3D')
+  await page.getByTestId('node-n-create_task').click()
+  await expect(page.getByTestId('field-task-intervention')).toHaveValue('intervention')
+  await expect(page.getByTestId('field-task-condition')).toHaveValue('AgeInMonths() >= 2')
+  await expect(page.getByTestId('field-task-delay')).toHaveValue('P3D')
 })
 
 test('an intent without CQL blocks export and explains why', async ({ page }) => {

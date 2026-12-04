@@ -453,26 +453,60 @@ describe('project scope', () => {
   it('flags an unmatched link-out as an error and an unmatched link-in as a warning', () => {
     const p = clean()
     const a = p.activities['triage-danger-signs']!
-    a.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'to_nowhere' }
-    a.nodeOrder.push('lo')
-    const cough = p.activities['hp-cough']!
-    cough.nodes['li'] = { id: 'li', type: 'link_in', name: 'from_nowhere' }
-    cough.nodeOrder.push('li')
+    a.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'lk_', reference: 'to_nowhere' }
+    a.nodes['li'] = { id: 'li', type: 'link_in', name: 'from_nowhere' }
+    a.nodeOrder.push('lo', 'li')
 
     const issues = validateProject(p)
-    expect(find(issues, 'link.unmatched-out')[0]?.severity).toBe('error')
+    const out = find(issues, 'link.unmatched-out')
+    expect(out[0]?.severity).toBe('error')
+    expect(out[0]?.message).toContain('"to_nowhere"')
     expect(find(issues, 'link.unmatched-in')[0]?.severity).toBe('warning')
   })
 
-  it('is quiet when a link-out has its matching link-in', () => {
+  it('pairs link-outs by reference within the activity (draw.io "lk_" convention)', () => {
     const p = clean()
-    p.activities['triage-danger-signs']!.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'jump' }
+    const a = p.activities['triage-danger-signs']!
+    for (const id of ['lo1', 'lo2']) {
+      a.nodes[id] = { id, type: 'link_out', name: 'lk_', reference: 'is_ceftriaxone' }
+      a.nodeOrder.push(id)
+    }
+    a.nodes['li'] = { id: 'li', type: 'link_in', name: 'is_ceftriaxone' }
+    a.nodeOrder.push('li')
+    const issues = validateProject(p)
+    expect(rules(issues)).not.toContain('link.unmatched-out')
+    expect(rules(issues)).not.toContain('link.unmatched-in')
+  })
+
+  it('a link-in named like the link-out does not receive it: the reference decides', () => {
+    const p = clean()
+    const a = p.activities['triage-danger-signs']!
+    a.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'jump' }
+    a.nodes['li'] = { id: 'li', type: 'link_in', name: 'jump' }
+    a.nodeOrder.push('lo', 'li')
+    const issues = validateProject(p)
+    expect(find(issues, 'link.unmatched-out')[0]?.message).toMatch(/does not say where/)
+    expect(find(issues, 'link.unmatched-in').map((i) => i.location.nodeId)).toEqual(['li'])
+  })
+
+  it('reports a link-in of another activity as link.other-activity', () => {
+    const p = clean()
+    p.activities['triage-danger-signs']!.nodes['lo'] = {
+      id: 'lo',
+      type: 'link_out',
+      reference: 'jump',
+    }
     p.activities['triage-danger-signs']!.nodeOrder.push('lo')
     p.activities['hp-cough']!.nodes['li'] = { id: 'li', type: 'link_in', name: 'jump' }
     p.activities['hp-cough']!.nodeOrder.push('li')
     const issues = validateProject(p)
+    const other = find(issues, 'link.other-activity')
+    expect(other.map((i) => i.location.nodeId)).toEqual(['lo'])
+    expect(other[0]?.severity).toBe('error')
+    expect(other[0]?.message).toContain('"hp-cough"')
     expect(rules(issues)).not.toContain('link.unmatched-out')
-    expect(rules(issues)).not.toContain('link.unmatched-in')
+    // The link-in is in another activity than the link-out, so nothing reaches it.
+    expect(find(issues, 'link.unmatched-in').map((i) => i.location.nodeId)).toEqual(['li'])
   })
 })
 
@@ -588,20 +622,20 @@ describe('process activities', () => {
   })
 })
 
-describe('continue_with', () => {
+describe('create_task', () => {
   it('accepts an ISO delay aimed at an intervention in this project', () => {
     const p = sampleProject()
     const a = p.activities['triage-danger-signs']!
     a.nodes['follow'] = {
       id: 'follow',
-      type: 'continue_with',
+      type: 'create_task',
       intervention: 'sick-child',
       condition: 'AgeInMonths() < 2',
       delay: 'P3D',
     }
     a.nodeOrder.push('follow')
-    expect(rules(validateProject(p))).not.toContain('continue_with.missing-intervention')
-    expect(rules(validateProject(p))).not.toContain('continue_with.delay')
+    expect(rules(validateProject(p))).not.toContain('create_task.missing-intervention')
+    expect(rules(validateProject(p))).not.toContain('create_task.delay')
   })
 
   it('reports a missing intervention and a delay that is not an ISO period', () => {
@@ -609,13 +643,13 @@ describe('continue_with', () => {
     const a = p.activities['triage-danger-signs']!
     a.nodes['follow'] = {
       id: 'follow',
-      type: 'continue_with',
+      type: 'create_task',
       intervention: 'not-in-project',
       delay: '3 d',
     }
     a.nodeOrder.push('follow')
-    const missing = find(validateProject(p), 'continue_with.missing-intervention')
-    const delay = find(validateProject(p), 'continue_with.delay')
+    const missing = find(validateProject(p), 'create_task.missing-intervention')
+    const delay = find(validateProject(p), 'create_task.delay')
     expect(missing[0]?.severity).toBe('error')
     expect(missing[0]?.message.length).toBeGreaterThan(40)
     expect(delay[0]?.severity).toBe('warning')

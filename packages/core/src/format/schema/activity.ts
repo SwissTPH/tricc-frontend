@@ -174,7 +174,8 @@ export const nodeSchema = z
     formId: z.string().optional(),
     process: z.string().optional(),
 
-    // continue_with. `delay` is an ISO-8601 period (P3D), not a UCUM duration.
+    // create_task (read from `continue_with` too). `delay` is an ISO-8601 period (P3D), not a
+    // UCUM duration.
     intervention: z.string().min(1).optional(),
     condition: z.string().optional(),
     delay: z.string().optional(),

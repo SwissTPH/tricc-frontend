@@ -107,7 +107,7 @@ export const NODE_TYPE_SPECS: Record<NodeType, NodeTypeSpec> = {
   link_out: { label: 'Link out', group: 'flow', drawable: true },
   bridge: { label: 'Bridge', group: 'flow', drawable: true },
   wait: { label: 'Wait', group: 'flow', drawable: true },
-  continue_with: { label: 'Continue with', group: 'flow', drawable: true },
+  create_task: { label: 'Create task', group: 'flow', drawable: true },
   // Questions
   select_one: {
     label: 'Single choice',

@@ -170,9 +170,10 @@ export interface TriccNode {
   process?: string
 
   /**
-   * `continue_with`: the intervention this follow-up starts, an expression string,
-   * and a delay as an ISO-8601 period (`P3D`). An intervention `start.due` stays
-   * a UCUM duration (`3 d`); this field does not reuse that spelling.
+   * `create_task` (formerly `continue_with`): when the flow reaches the node and `condition`
+   * holds, a task is created for `intervention`, due after `delay`, an ISO-8601 period (`P3D`).
+   * An intervention `start.due` stays a UCUM duration (`3 d`); this field does not reuse that
+   * spelling. feature/20261204-flow-nodes-contract.md.
    */
   intervention?: string
   condition?: string

@@ -6,6 +6,7 @@ import {
   danglingCalculates,
   defaultCodeSystem,
   imageRefs,
+  linkOutTarget,
   lookupConcept,
   nodeConceptKey,
   optionConceptKey,
@@ -16,6 +17,7 @@ import {
   type DisplayText,
   type Mutations,
   type Project,
+  type TriccNode,
 } from '@tricc/core'
 import { uniqueId } from '../../lib/unique-id.js'
 import { argSummary } from '../../blocks/ArgumentForm.js'
@@ -230,12 +232,20 @@ const tricc: CanvasKind = {
         // A Use block shows the block it uses and the values set on it ("Axillary · 37.5").
         const target = isCall && model.link ? project.activities[model.link] : undefined
         const callLabel =
-          model.type !== 'block'
-            ? undefined
-            : target
-              ? (resolve(target.title, lang, lang) ?? target.id)
-              : (model.link ?? 'Use block')
-        const callSummary = isCall ? argSummary(model.args) || undefined : undefined
+          model.type === 'create_task'
+            ? createTaskText(model, project, lang)
+            : model.type !== 'block'
+              ? undefined
+              : target
+                ? (resolve(target.title, lang, lang) ?? target.id)
+                : (model.link ?? 'Use block')
+        // A link-out shows the link-in it jumps to (feature/20261204-flow-nodes-contract.md §1).
+        const jumpsTo = linkOutTarget(model)
+        const callSummary = isCall
+          ? argSummary(model.args) || undefined
+          : jumpsTo
+            ? `↦ ${jumpsTo}`
+            : undefined
         const needsValue =
           isCall && target
             ? effectiveParams(project, target.id).some(
@@ -424,4 +434,13 @@ export function descendantsOf(groups: CanvasGroup[], id: string): Set<string> {
     }
   }
   return out
+}
+
+/** "Create task: <intervention> (after <delay>)" (feature/20261204-flow-nodes-contract.md §1). */
+export function createTaskText(node: TriccNode, project: Project, lang: string): string {
+  const iv = node.intervention
+    ? project.interventions.find((i) => i.id === node.intervention)
+    : undefined
+  const target = iv ? (resolve(iv.title, lang, lang) ?? iv.id) : (node.intervention ?? '…')
+  return `Create task: ${target}${node.delay ? ` (after ${node.delay})` : ''}`
 }
