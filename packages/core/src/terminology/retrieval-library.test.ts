@@ -6,7 +6,7 @@ import { ProjectDocument } from '../document/doc.js'
 import type { Project, Retrieval } from '../model/types.js'
 import { validateProject } from '../validate/project.js'
 import { calculateCodeSystem, defaultCodeSystem } from './index.js'
-import { LOGIC_LIBRARY, readLibrary } from './logic-library.js'
+import { LOGIC_LIBRARY, readLibrary } from './logic-library/index.js'
 import {
   planRetrievalSave,
   projectRetrievals,

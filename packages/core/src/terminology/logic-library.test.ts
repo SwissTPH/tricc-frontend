@@ -22,7 +22,7 @@ import {
   removeEntry,
   replaceEntry,
   withoutDictionaryFunction,
-} from './logic-library.js'
+} from './logic-library/index.js'
 import { functionUsage } from './usage.js'
 
 /**

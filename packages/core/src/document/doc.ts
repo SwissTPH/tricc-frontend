@@ -8,7 +8,7 @@ import {
   type DiscussionActor,
 } from '../discussion/store.js'
 import { LOCAL_ORIGIN, projectFromDoc, projectToDoc } from './codec.js'
-import { Mutations } from './mutations.js'
+import { Mutations } from './mutations/index.js'
 import { UndoController } from './undo.js'
 import { CapabilityError } from './errors.js'
 

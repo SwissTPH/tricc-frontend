@@ -3,7 +3,7 @@ import { designationText } from '../text/designation.js'
 import { imageRefs } from '../text/render.js'
 import { isCalculated } from '../format/schema/node-types.js'
 import { calculateCodeSystem, defaultCodeSystem, findCodeSystem } from './dictionaries.js'
-import { findFunction, projectFunctions } from './logic-library.js'
+import { findFunction, projectFunctions } from './logic-library/index.js'
 import { projectExpressions, type ExpressionSite } from './retrieval.js'
 import { findCalls, type CallSite } from '../lang/call-binding.js'
 

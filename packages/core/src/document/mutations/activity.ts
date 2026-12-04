@@ -1,0 +1,82 @@
+import * as Y from 'yjs'
+import type { Activity, ActivityUi } from '../../model/types.js'
+import { activityToY, projectFromDoc } from '../codec.js'
+import { paramConceptCode } from '../../params/sync.js'
+import { expressionToY, localizedToY, setPlain, setScalar, updateLocalized } from '../ytypes.js'
+import type { Expression } from '../../format/schema/expression.js'
+import type { LocalizedText } from '../../format/schema/localized.js'
+import { activitiesY, isCall, activityY } from './context.js'
+import { syncParams, moveParamConcept } from './params.js'
+
+/** Activities: add, remove, title, name, process, applicability, viewport. */
+
+export function addActivity(doc: Y.Doc, activity: Activity): void {
+  if (activitiesY(doc).has(activity.id)) throw new Error(`activity already exists: ${activity.id}`)
+  activitiesY(doc).set(activity.id, activityToY(activity))
+  if (activity.params?.length || Object.values(activity.nodes).some(isCall)) syncParams(doc)
+}
+
+export function removeActivity(doc: Y.Doc, activityId: string): void {
+  activitiesY(doc).delete(activityId)
+}
+
+export function deleteActivity(doc: Y.Doc, activityId: string): void {
+  const before = projectFromDoc(doc)
+  for (const iv of doc.getMap<Y.Map<unknown>>('interventions').values()) {
+    const refs = iv.get('activities') as Y.Array<Y.Map<unknown>> | undefined
+    if (!refs) continue
+    for (let i = refs.length - 1; i >= 0; i--) {
+      if (refs.get(i).get('ref') === activityId) refs.delete(i, 1)
+    }
+  }
+  removeActivity(doc, activityId)
+  syncParams(doc, before)
+}
+
+export function setActivityTitle(doc: Y.Doc, activityId: string, title: LocalizedText): void {
+  const a = activityY(doc, activityId)
+  const existing = a.get('title') as Y.Map<Y.Text> | undefined
+  if (existing) updateLocalized(existing, title)
+  else a.set('title', localizedToY(title))
+}
+
+export function setActivityProcess(
+  doc: Y.Doc,
+  activityId: string,
+  process: string | undefined,
+): void {
+  setScalar(activityY(doc, activityId), 'process', process)
+}
+
+export function setActivityName(doc: Y.Doc, activityId: string, name: string | undefined): void {
+  const before = projectFromDoc(doc).activities[activityId]
+  setScalar(activityY(doc, activityId), 'name', name)
+  if (!before?.params?.length) return
+  for (const p of before.params) {
+    moveParamConcept(
+      doc,
+      paramConceptCode(before, p.name),
+      paramConceptCode({ id: activityId, name }, p.name),
+    )
+  }
+  syncParams(doc)
+}
+
+export function setActivityApplicability(
+  doc: Y.Doc,
+  activityId: string,
+  applicability: Expression | undefined,
+): void {
+  const a = activityY(doc, activityId)
+  if (applicability) a.set('applicability', expressionToY(applicability))
+  else a.delete('applicability')
+}
+
+export function setActivityViewport(
+  doc: Y.Doc,
+  activityId: string,
+  viewport: { x: number; y: number; zoom: number },
+): void {
+  const a = activityY(doc, activityId)
+  setPlain(a, 'ui', { ...((a.get('ui') as ActivityUi | undefined) ?? {}), viewport })
+}
