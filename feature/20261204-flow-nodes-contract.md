@@ -1,11 +1,11 @@
 # Flow nodes (wait, bridge, link in / out, create task): one meaning in the editor and in tricc_oo
 
-| Field             | Value |
-| ----------------- | ----- |
-| **Status** | Approved (2026-12-04, RFC #105) |
-| **RFC** | [#105](https://github.com/SwissTPH/tricc-frontend/issues/105) |
-| **Branch target** | `feature/flow-nodes-contract` → `develop` |
-| **Scope**         | `@tricc/core` (`format/schema/node-spec.ts`, `model/types.ts`, `validate/project.ts`), `@tricc/editor` (inspector of the five nodes), `tricc_oo` (cross-repo: `strategies/input/yaml.py`, the CHT and FHIR follow-up builders) |
+| Field             | Value                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**        | Approved (2026-12-04, RFC #105); frontend of phases 1 and 3 implemented (2026-12-04)                                                                                                                                                                                                                                              |
+| **RFC**           | [#105](https://github.com/SwissTPH/tricc-frontend/issues/105)                                                                                                                                                                                                                                                                     |
+| **Branch target** | `feature/flow-nodes-contract` → `develop`                                                                                                                                                                                                                                                                                         |
+| **Scope**         | `@tricc/core` (`format/schema/node-spec.ts`, `model/types.ts`, `validate/project.ts`), `@tricc/editor` (inspector of the five nodes), `tricc_oo` (cross-repo: `strategies/input/yaml.py`, the CHT and FHIR follow-up builders)                                                                                                    |
 | **Related**       | `20260825-tricc-oo-interop.md`, `20261008-authoring-continuation.md` ("`YamlStrategy` still skips `continue_with` and `bridge`"); SwissTPH/tricc#152 (`YamlStrategy` reads wait, bridge, link in / out; continue with as a pass-through); SwissTPH/tricc#97 (after-test interventions). Mirror into `tricc/feature/` on approval. |
 
 Valid status values: `Draft` → `Approved` → `Implemented` → `Superseded`.
@@ -35,9 +35,9 @@ saves and what the converter understands still differ for three of them:
   an expression; the converter understands a list of names or an expression, not an activity.
 - **Continue with** — the editor saves it (intervention, condition, delay); the converter reads
   it only as a pass-through: nothing is triggered. Two different things start an intervention:
-  - the intervention's own **start** (`start: on: follow_up`, `condition`, `due`) is a *static*
+  - the intervention's own **start** (`start: on: follow_up`, `condition`, `due`) is a _static_
     trigger: an event rule, the same for every encounter of the source intervention;
-  - **Continue with** is a *dynamic* trigger: the flow itself, when it reaches the node, creates
+  - **Continue with** is a _dynamic_ trigger: the flow itself, when it reaches the node, creates
     a task for another intervention. In Global ALMANACH the Order test block requests a lab test
     (the request and its data are saved by the block), and its Continue with creates the task of
     the after-test intervention that will manage the result; which one (child or young infant)
@@ -78,6 +78,7 @@ saves and what the converter understands still differ for three of them:
 
 **Link out / Link in** (within one activity: a jump across activities would make activity
 relevance unmanageable; a goto is the way between activities).
+
 - Model: `TriccNode.reference` on a `link_out` is the **name of a Link in of the same activity**
   (draw.io and `tricc_oo` `walkthrough_link_out_node`). The Link out's own `name` is free.
 - `validate/project.ts`: pair by `link_out.reference` → `link_in.name` within the activity
@@ -89,6 +90,7 @@ relevance unmanageable; a goto is the way between activities).
 - Inspector: a "Jumps to" picker listing the activity's Link ins.
 
 **Wait.** `WaitReference` keeps its three kinds, all built by `tricc_oo`:
+
 - `string[]` (names) and `{expression}` / a CQL string: the wait is ready when they are
   (draw.io's wait).
 - `{activity: id}`: the wait is ready when that activity has ended (all its end nodes processed),
@@ -105,6 +107,7 @@ label "Create task", node text "Create task: <intervention> (after <delay>)". It
 (ISO-8601 period). It fires when the flow reaches it and its condition holds: its trigger
 condition is the path to the node and `condition`. The trigger only: no value is passed; the
 target reads the source's saved data (#97). `tricc_oo` builds, per output:
+
 - CHT: a task for the target form, emitted by the report of the source form, with the trigger
   condition and the delay (the mechanism `link_follow_up` builds today for static starts);
 - FHIR / OpenSRP: a `Task` for the target intervention (status `requested`), raised by the
@@ -163,3 +166,14 @@ None.
   next intervention should not pop up directly (@delcroip).
 - 2026-12-04: Continue with is renamed **Create task** (YAML `create_task`); `continue_with` stays
   readable as a deprecated alias (@delcroip).
+- 2026-12-04: the read-time warnings (`node.deprecated-continue-with`, `link.reference-from-name`)
+  go to `ReadResult.warnings` and `OpenProject.warnings`, one line per node starting with its
+  code; the project opens as migrated (`migratedFrom: 'flow-nodes'`), so the next save writes
+  `create_task` and `reference`. The app does not show these warnings yet.
+- 2026-12-04: `create_task.also-static` and the static start shown beside the Create task nodes
+  of an intervention need the intervention follow-up start in the model (PR #108,
+  `fix/20261123-follow-up-start-lost.md`); they follow once it is merged. The intervention view
+  already lists the Create task nodes that target it.
+- 2026-12-04: a Link out with no reference reports `link.unmatched-out` ("does not say where it
+  jumps"); its own name is never a target. The canvas shows its target (`↦ name`). PR #109
+  (pairing by reference with a name fallback, across the project) is superseded.

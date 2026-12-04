@@ -307,7 +307,7 @@ describe('shorthands', () => {
     ])
   })
 
-  it('round-trips a continue_with ISO delay and never writes form_id', () => {
+  it('round-trips a create_task ISO delay and never writes form_id', () => {
     const project = sampleProject()
     const activity = project.activities['triage-danger-signs']!
     activity.nodes['n-start']!.form_id = 'ETAT'
@@ -320,7 +320,7 @@ describe('shorthands', () => {
     }
     activity.nodes['follow'] = {
       id: 'follow',
-      type: 'continue_with',
+      type: 'create_task',
       intervention: 'sick-child',
       condition: 'AgeInMonths() < 2',
       delay: 'P3D',
@@ -330,7 +330,7 @@ describe('shorthands', () => {
     expect(back?.nodes['n-start']?.form_id).toBeUndefined()
     expect(back?.nodes['proc']?.form_id).toBeUndefined()
     expect(back?.nodes['follow']).toMatchObject({
-      type: 'continue_with',
+      type: 'create_task',
       intervention: 'sick-child',
       condition: 'AgeInMonths() < 2',
       delay: 'P3D',
@@ -507,6 +507,71 @@ describe('deprecated fields', () => {
     expect(a.nodes['n']?.save).toBe('obs')
     const yaml = toYaml(encodeActivity(a, 'en', '1.0.0'))
     expect(fromYaml(yaml)).toMatchObject({ nodes: [{ save: 'obs' }] })
+  })
+})
+
+describe('flow nodes (feature/20261204-flow-nodes-contract.md)', () => {
+  /** The sample project with its triage activity file rewritten by `edit`. */
+  function readEdited(edit: (raw: { nodes: Record<string, unknown>[] }) => void) {
+    const files = writeProject(sampleProject())
+    const path = Object.keys(files).find((p) => p.endsWith('triage-danger-signs.activity.yaml'))!
+    const raw = fromYaml(files[path] as string) as { nodes: Record<string, unknown>[] }
+    edit(raw)
+    files[path] = toYaml(raw)
+    return readProject(files)
+  }
+
+  it('reads continue_with as create_task, warns, and saves create_task', () => {
+    const read = readEdited((raw) => {
+      raw.nodes.push({ id: 'follow', type: 'continue_with', intervention: 'sick-child' })
+    })
+    const node = read.project.activities['triage-danger-signs']?.nodes['follow']
+    expect(node).toMatchObject({ type: 'create_task', intervention: 'sick-child' })
+    expect(read.migratedFrom).toBe('flow-nodes')
+    expect(read.warnings?.some((w) => w.startsWith('node.deprecated-continue-with:'))).toBe(true)
+    const again = writeProject(read.project)
+    const text = Object.entries(again).find(([p]) =>
+      p.endsWith('triage-danger-signs.activity.yaml'),
+    )![1]
+    expect(text).toContain('type: create_task')
+    expect(text).not.toContain('continue_with')
+  })
+
+  it('gives a link-out paired by name the name as its reference, once', () => {
+    const read = readEdited((raw) => {
+      raw.nodes.push({ id: 'lo', type: 'link_out', name: 'jump' })
+      raw.nodes.push({ id: 'li', type: 'link_in', name: 'jump' })
+      raw.nodes.push({ id: 'lo2', type: 'link_out', name: 'elsewhere' })
+    })
+    const nodes = read.project.activities['triage-danger-signs']!.nodes
+    expect(nodes['lo']?.reference).toBe('jump')
+    // No link-in of that name in the activity: left for the author to choose.
+    expect(nodes['lo2']?.reference).toBeUndefined()
+    expect(read.migratedFrom).toBe('flow-nodes')
+    expect(read.warnings?.filter((w) => w.startsWith('link.reference-from-name:'))).toHaveLength(1)
+    const back = readProject(writeProject(read.project))
+    expect(back.migratedFrom).toBeUndefined()
+    expect(back.warnings).toBeUndefined()
+    expect(back.project.activities['triage-danger-signs']!.nodes['lo']?.reference).toBe('jump')
+  })
+
+  it('round-trips the five flow nodes', () => {
+    const project = sampleProject()
+    const a = project.activities['triage-danger-signs']!
+    a.nodes['w1'] = { id: 'w1', type: 'wait', name: 'w1', reference: ['q1', 'q2'] }
+    a.nodes['w2'] = { id: 'w2', type: 'wait', name: 'w2', reference: { activity: 'hp-cough' } }
+    a.nodes['w3'] = { id: 'w3', type: 'wait', name: 'w3', reference: { expression: 'true' } }
+    a.nodes['br'] = { id: 'br', type: 'bridge', name: 'br' }
+    a.nodes['li'] = { id: 'li', type: 'link_in', name: 'back' }
+    a.nodes['lo'] = { id: 'lo', type: 'link_out', name: 'lk_', reference: 'back' }
+    a.nodes['ct'] = { id: 'ct', type: 'create_task', intervention: 'sick-child', delay: 'P3D' }
+    a.nodeOrder.push('w1', 'w2', 'w3', 'br', 'li', 'lo', 'ct')
+    const back = readProject(writeProject(project))
+    expect(back.warnings).toBeUndefined()
+    const nodes = back.project.activities['triage-danger-signs']!.nodes
+    for (const id of ['w1', 'w2', 'w3', 'br', 'li', 'lo', 'ct']) {
+      expect(nodes[id]).toMatchObject(a.nodes[id]!)
+    }
   })
 })
 

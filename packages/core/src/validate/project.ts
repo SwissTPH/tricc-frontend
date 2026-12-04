@@ -1,5 +1,6 @@
 import type { Project } from '../model/types.js'
 import { activityKind, calledActivities } from '../model/activity-kind.js'
+import { linkOutTarget } from '../model/links.js'
 import { IMPLEMENTED_TRIGGER_MODES } from '../format/schema/project.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { validateActivity, MACHINE_NAME } from './activity.js'
@@ -177,13 +178,13 @@ function validateCrossActivity(project: Project): Issue[] {
           ),
         )
       }
-      if (node.type === 'continue_with') {
+      if (node.type === 'create_task') {
         if (node.intervention && !project.interventions.some((iv) => iv.id === node.intervention)) {
           issues.push(
             issue(
-              'continue_with.missing-intervention',
+              'create_task.missing-intervention',
               'error',
-              `This follow-up points at "${node.intervention}", which is not an intervention in this project. Choose one from the list.`,
+              `This task is for "${node.intervention}", which is not an intervention in this project. Choose one from the list.`,
               { activityId, nodeId: node.id, field: 'intervention' },
             ),
           )
@@ -191,7 +192,7 @@ function validateCrossActivity(project: Project): Issue[] {
         if (node.delay && !ISO_PERIOD.test(node.delay)) {
           issues.push(
             issue(
-              'continue_with.delay',
+              'create_task.delay',
               'warning',
               `The delay "${node.delay}" is not an ISO-8601 period such as P3D. An intervention start.due stays a UCUM duration and is a different field.`,
               { activityId, nodeId: node.id, field: 'delay' },
@@ -215,45 +216,75 @@ function validateCrossActivity(project: Project): Issue[] {
     }
   }
 
-  // link_out must have a matching link_in somewhere, and vice versa.
-  const linkOuts = new Map<string, { activityId: string; nodeId: string }[]>()
-  const linkIns = new Map<string, { activityId: string; nodeId: string }[]>()
+  issues.push(...validateLinks(project))
+  return issues
+}
+
+/**
+ * A link-out jumps to the link-in **of its own activity** named by its `reference`, as tricc_oo
+ * reads it (`walkthrough_link_out_node`); its own name is free. Between activities, a goto is the
+ * way (feature/20261204-flow-nodes-contract.md §1).
+ */
+function validateLinks(project: Project): Issue[] {
+  const issues: Issue[] = []
+  // Link-in names per activity, to tell "nowhere" from "in another activity".
+  const linkInsOf = new Map<string, Set<string>>()
+  const linkInActivities = new Map<string, string[]>()
   for (const [activityId, activity] of Object.entries(project.activities)) {
+    const names = new Set<string>()
     for (const node of Object.values(activity.nodes)) {
-      const key = node.name ?? node.link
-      if (!key) continue
-      const entry = { activityId, nodeId: node.id }
-      if (node.type === 'link_out') linkOuts.set(key, [...(linkOuts.get(key) ?? []), entry])
-      if (node.type === 'link_in') linkIns.set(key, [...(linkIns.get(key) ?? []), entry])
+      if (node.type !== 'link_in' || !node.name) continue
+      names.add(node.name)
+      linkInActivities.set(node.name, [...(linkInActivities.get(node.name) ?? []), activityId])
     }
+    linkInsOf.set(activityId, names)
   }
-  for (const [key, entries] of linkOuts) {
-    if (linkIns.has(key)) continue
-    for (const e of entries) {
-      issues.push(
-        issue(
-          'link.unmatched-out',
-          'error',
-          `Nothing receives this link. Add a matching link-in named "${key}", or remove this link-out.`,
-          { activityId: e.activityId, nodeId: e.nodeId },
-        ),
-      )
+  for (const [activityId, activity] of Object.entries(project.activities)) {
+    const names = linkInsOf.get(activityId)!
+    const reached = new Set<string>()
+    for (const node of Object.values(activity.nodes)) {
+      if (node.type !== 'link_out') continue
+      const target = linkOutTarget(node)
+      const at = { activityId, nodeId: node.id, field: 'reference' }
+      if (target && names.has(target)) {
+        reached.add(target)
+        continue
+      }
+      const elsewhere = target ? linkInActivities.get(target) : undefined
+      if (elsewhere) {
+        issues.push(
+          issue(
+            'link.other-activity',
+            'error',
+            `The link-in "${target}" is in ${elsewhere.map((id) => `"${id}"`).join(', ')}, not in this activity. A link jumps within its activity; use a goto to go to another activity.`,
+            at,
+          ),
+        )
+      } else {
+        issues.push(
+          issue(
+            'link.unmatched-out',
+            'error',
+            target
+              ? `Nothing receives this link: this activity has no link-in named "${target}". Choose the link-in it jumps to, or remove this link-out.`
+              : 'This link-out does not say where it jumps. Choose a link-in of this activity.',
+            at,
+          ),
+        )
+      }
     }
-  }
-  for (const [key, entries] of linkIns) {
-    if (linkOuts.has(key)) continue
-    for (const e of entries) {
+    for (const node of Object.values(activity.nodes)) {
+      if (node.type !== 'link_in' || !node.name || reached.has(node.name)) continue
       issues.push(
         issue(
           'link.unmatched-in',
           'warning',
-          `Nothing sends to this link, so it will never be entered. Add a matching link-out named "${key}".`,
-          { activityId: e.activityId, nodeId: e.nodeId },
+          `Nothing jumps to this link-in, so it will never be entered. Add a link-out in this activity that jumps to "${node.name}".`,
+          { activityId, nodeId: node.id },
         ),
       )
     }
   }
-
   return issues
 }
 

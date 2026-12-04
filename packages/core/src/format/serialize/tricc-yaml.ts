@@ -33,7 +33,7 @@ import { fileText, type ProjectFiles } from './index.js'
  * the backend as an empty glob.
  *
  * `start.due` on an intervention stays a UCUM duration. A follow-up authored in the
- * editor is a `continue_with` node whose delay is an ISO-8601 period, saved on the
+ * editor is a `create_task` node whose delay is an ISO-8601 period, saved on the
  * activity file, not on this trigger.
  */
 
@@ -489,7 +489,7 @@ function finishIntervention(
       description ? resolve(description, lang, lang) : '',
       `Follow-up of ${start.intervention ?? 'another intervention'}` +
         (start.due ? `, due ${start.due}` : '') +
-        '. Schedule this follow-up with a Continue with node (an ISO-8601 delay such as P3D). start.due on the intervention stays a UCUM duration and is kept in this sentence.',
+        '. Schedule this follow-up with a Create task node (an ISO-8601 delay such as P3D). start.due on the intervention stays a UCUM duration and is kept in this sentence.',
     ]
       .filter(Boolean)
       .join(' ')

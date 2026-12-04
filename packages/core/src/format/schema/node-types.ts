@@ -25,7 +25,7 @@ export const NODE_TYPES = [
   'link_out',
   'bridge',
   'wait',
-  'continue_with',
+  'create_task',
   // Questions
   'select_one',
   'select_multiple',
@@ -59,6 +59,8 @@ export type NodeType = (typeof NODE_TYPES)[number]
 export const NODE_TYPE_ALIASES: Readonly<Record<string, NodeType>> = {
   snippet_start: 'block_start',
   snippet: 'block',
+  /** Renamed by feature/20261204-flow-nodes-contract.md: a dynamic trigger that creates a task. */
+  continue_with: 'create_task',
 }
 
 /** The current spelling of a type read from a file. */

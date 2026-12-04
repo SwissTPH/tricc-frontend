@@ -91,6 +91,7 @@ import { ArgumentForm, inheritedAtCall, rowsFor } from '../blocks/ArgumentForm.j
 import { TERMS } from '../blocks/terms.js'
 import { DiagramDiscussContext } from '../discussion/context.js'
 import { PopulateFields } from './PopulateFields.js'
+import { CreateTaskFields, LinkOutField, WaitFields } from './FlowNodeFields.js'
 import { SequencePaths } from './SequencePaths.js'
 import { discussionsAbout } from '../discussion/marks.js'
 
@@ -1351,49 +1352,23 @@ export function NodeProperties({
         />
       )}
 
-      {node.type === 'continue_with' && (
-        <>
-          <label htmlFor="node-continue-intervention">Target intervention</label>
-          <select
-            id="node-continue-intervention"
-            data-testid="field-continue-intervention"
-            value={node.intervention ?? ''}
-            disabled={readOnly}
-            onChange={(e) => update({ intervention: e.target.value || undefined })}
-          >
-            <option value="">Choose an intervention</option>
-            {project.interventions.map((iv) => (
-              <option key={iv.id} value={iv.id}>
-                {resolve(iv.title, lang, lang) ?? iv.id}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="node-continue-condition">Start condition</label>
-          <Textarea
-            size="sm"
-            id="node-continue-condition"
-            data-testid="field-continue-condition"
-            value={node.condition ?? ''}
-            readOnly={readOnly}
-            disabled={readOnly}
-            onChange={(e) => update({ condition: e.target.value || undefined })}
-          />
-          <label htmlFor="node-continue-delay">Delay</label>
-          <Input
-            size="sm"
-            id="node-continue-delay"
-            data-testid="field-continue-delay"
-            value={node.delay ?? ''}
-            placeholder="P3D"
-            readOnly={readOnly}
-            disabled={readOnly}
-            onChange={(e) => update({ delay: e.target.value || undefined })}
-          />
-          <p>
-            An ISO-8601 period, for example P3D. This is not the UCUM duration used by an
-            intervention start.
-          </p>
-        </>
+      {node.type === 'create_task' && (
+        <CreateTaskFields activityId={activityId} node={node} readOnly={readOnly} update={update} />
+      )}
+
+      {node.type === 'link_out' && (
+        <LinkOutField activityId={activityId} node={node} readOnly={readOnly} update={update} />
+      )}
+
+      {node.type === 'wait' && (
+        <WaitFields
+          key={node.id}
+          activityId={activityId}
+          node={node}
+          readOnly={readOnly}
+          update={update}
+          {...(onReveal ? { onReveal } : {})}
+        />
       )}
 
       {node.type === 'goto' && (

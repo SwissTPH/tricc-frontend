@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import {
+  createTaskSources,
   IMPLEMENTED_TRIGGER_MODES,
   interventionParams,
   isProcessActivity,
@@ -203,6 +204,8 @@ export function InterventionDialog({
             ))}
           </select>
 
+          <CreatedBy project={project} interventionId={intervention.id} onReveal={onReveal} />
+
           <label htmlFor={`iv-intent-${intervention.id}`}>Applies when — in words</label>
           <Input
             size="sm"
@@ -391,6 +394,54 @@ export function InterventionDialog({
 }
 
 /** The segments (process activities) an intervention lists, in order. */
+/**
+ * The Create task nodes that create a task for this intervention (its dynamic triggers), beside
+ * its own start (feature/20261204-flow-nodes-contract.md §1).
+ */
+function CreatedBy({
+  project,
+  interventionId,
+  onReveal,
+}: {
+  project: Project
+  interventionId: string
+  onReveal: ((activityId: string, nodeId: string) => void) | undefined
+}) {
+  const lang = project.languages.default
+  const sites = createTaskSources(project, interventionId)
+  if (sites.length === 0) return null
+  return (
+    <div className="tricc-iv-created-by" data-testid={`iv-created-by-${interventionId}`}>
+      <span>Also created as a task by</span>
+      <ul>
+        {sites.map(({ activityId, nodeId }) => {
+          const activity = project.activities[activityId]!
+          const title = resolve(activity.title, lang, lang) ?? activityId
+          const node = activity.nodes[nodeId]!
+          const text = `${title}${node.delay ? `, after ${node.delay}` : ''}`
+          return (
+            <li key={`${activityId}/${nodeId}`}>
+              {onReveal ? (
+                <Button
+                  variant="link"
+                  size="sm"
+                  type="button"
+                  data-testid={`iv-created-by-${interventionId}-${nodeId}`}
+                  onClick={() => onReveal(activityId, nodeId)}
+                >
+                  {text}
+                </Button>
+              ) : (
+                text
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 export function segmentsOf(
   intervention: Intervention,
   project: Project,
