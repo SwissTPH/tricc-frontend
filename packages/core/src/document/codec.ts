@@ -618,25 +618,149 @@ export function projectToDoc(project: Project, doc: Y.Doc): void {
 
 export const LOCAL_ORIGIN = Symbol.for('tricc.local')
 
-export function projectFromDoc(doc: Y.Doc): Project {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Yjs types its events per type
+type AnyType = Y.AbstractType<any>
+
+/** The root maps whose entries (an activity, a code system, …) a snapshot reads one by one. */
+const KEYED_ROOTS = new Set([
+  'activities',
+  'codeSystems',
+  'interventions',
+  'libraries',
+  'decisionTables',
+  'images',
+])
+
+/**
+ * What changed in a document since the last snapshot: the root types touched (`roots`, by
+ * name) and, for the keyed roots, the top-level entries touched (`entries`). `all` when a
+ * change could not be placed, so the next snapshot reads everything.
+ */
+export interface DocChanges {
+  all: boolean
+  roots: Set<string>
+  entries: Map<string, Set<string>>
+}
+
+export function noChanges(): DocChanges {
+  return { all: false, roots: new Set(), entries: new Map() }
+}
+
+/**
+ * Adds a transaction's changes to `into` (fix/20261204-project-rescans.md R1). Each changed
+ * type is walked up to the root: a change anywhere inside `activities.triage` marks the entry
+ * `activities/triage`; a key set or deleted on a root map marks that key.
+ */
+export function collectChanges(doc: Y.Doc, tx: Y.Transaction, into: DocChanges): void {
+  if (into.all || tx.changed.size === 0) return
+  const rootName = new Map<AnyType, string>()
+  for (const [name, type] of doc.share) rootName.set(type, name)
+  const mark = (root: string, key: string | null | undefined) => {
+    into.roots.add(root)
+    if (!KEYED_ROOTS.has(root)) return
+    if (typeof key !== 'string') {
+      into.all = true
+      return
+    }
+    let keys = into.entries.get(root)
+    if (!keys) into.entries.set(root, (keys = new Set()))
+    keys.add(key)
+  }
+  for (const [type, keys] of tx.changed) {
+    if (!type._item) {
+      const name = rootName.get(type)
+      if (name === undefined) {
+        into.all = true
+        return
+      }
+      if (KEYED_ROOTS.has(name)) for (const key of keys) mark(name, key)
+      else into.roots.add(name)
+      continue
+    }
+    let child: AnyType = type
+    let parent = type._item.parent as AnyType | null
+    while (parent?._item) {
+      child = parent
+      parent = parent._item.parent as AnyType | null
+    }
+    const name = parent ? rootName.get(parent) : undefined
+    if (name === undefined) {
+      into.all = true
+      return
+    }
+    mark(name, child._item?.parentSub)
+  }
+}
+
+/**
+ * The entries of a keyed root map. With `prev` (the last snapshot's record) and `touched` (the
+ * entries changed since), an untouched entry is the previous object and an untouched root is
+ * the previous record (R1).
+ */
+function readEntries<T, V>(
+  map: Y.Map<T>,
+  read: (value: T) => V,
+  reuse: { prev: Record<string, V> | undefined; touched: Set<string> | undefined } | undefined,
+  sorted = false,
+): Record<string, V> {
+  if (reuse?.prev && !reuse.touched) return reuse.prev
+  const out: Record<string, V> = {}
+  const prev = reuse?.prev
+  for (const key of sorted ? [...map.keys()].sort() : map.keys()) {
+    out[key] =
+      prev && !reuse.touched?.has(key) && Object.hasOwn(prev, key)
+        ? prev[key]!
+        : read(map.get(key) as T)
+  }
+  return out
+}
+
+/**
+ * The plain project held by a document. With `reuse`, the previous snapshot of the same
+ * document and the changes since it, only the touched entries are read again; the others are
+ * the same objects as in `reuse.prev` (fix/20261204-project-rescans.md R1). Without it,
+ * everything is read.
+ */
+export function projectFromDoc(
+  doc: Y.Doc,
+  reuse?: { prev: Project; changes: DocChanges },
+): Project {
+  const prev = reuse && !reuse.changes.all ? reuse.prev : undefined
+  const changes = reuse?.changes
+  const using = <V>(root: string, record: Record<string, V> | undefined) =>
+    prev
+      ? { prev: record ?? ({} as Record<string, V>), touched: changes!.entries.get(root) }
+      : undefined
+  const touchedRoot = (root: string) => !prev || changes!.roots.has(root)
+
   const meta = doc.getMap<unknown>('meta')
   const languages = doc.getMap<unknown>('languages')
   const interventionsY = doc.getMap<Y.Map<unknown>>('interventions')
-  const iOrder = doc.getArray<string>('interventionOrder').toArray()
-  const byId: Record<string, Intervention> = {}
-  for (const [id, ym] of interventionsY.entries()) byId[id] = interventionFromY(ym)
+  let interventions: Intervention[]
+  if (!touchedRoot('interventions') && !touchedRoot('interventionOrder')) {
+    interventions = prev!.interventions
+  } else {
+    const before = prev ? Object.fromEntries(prev.interventions.map((i) => [i.id, i])) : undefined
+    const byId = readEntries(interventionsY, interventionFromY, using('interventions', before))
+    const iOrder = doc.getArray<string>('interventionOrder').toArray()
+    interventions = reconcileOrder(iOrder, byId).map((id) => byId[id] as Intervention)
+  }
 
-  const activitiesY = doc.getMap<Y.Map<unknown>>('activities')
-  const activities: Record<string, Activity> = {}
-  for (const [id, ym] of activitiesY.entries()) activities[id] = activityFromY(ym)
-
-  const codeSystemsY = doc.getMap<Y.Map<unknown>>('codeSystems')
-  const codeSystems: Record<string, CodeSystem> = {}
-  for (const [url, ym] of codeSystemsY.entries()) codeSystems[url] = codeSystemFromY(ym)
-
-  const librariesY = doc.getMap<Y.Text>('libraries')
-  const libraries: Record<string, string> = {}
-  for (const [name, t] of librariesY.entries()) libraries[name] = t.toString()
+  const activities = readEntries(
+    doc.getMap<Y.Map<unknown>>('activities'),
+    activityFromY,
+    using('activities', prev?.activities),
+  )
+  const codeSystems = readEntries(
+    doc.getMap<Y.Map<unknown>>('codeSystems'),
+    codeSystemFromY,
+    using('codeSystems', prev?.codeSystems),
+  )
+  const libraries = readEntries(
+    doc.getMap<Y.Text>('libraries'),
+    (t) => t.toString(),
+    using('libraries', prev?.libraries),
+  )
 
   const project: Project = {
     formatVersion: meta.get('formatVersion') as string,
@@ -647,7 +771,7 @@ export function projectFromDoc(doc: Y.Doc): Project {
         (languages.get('available') as Y.Array<string> | undefined)?.toArray() ?? []
       ).slice(),
     },
-    interventions: reconcileOrder(iOrder, byId).map((id) => byId[id] as Intervention),
+    interventions,
     contexts: doc
       .getArray<unknown>('contexts')
       .toArray()
@@ -690,18 +814,16 @@ export function projectFromDoc(doc: Y.Doc): Project {
     project.aliases = structuredClone(aliases) as NonNullable<Project['aliases']>
   const tablesY = doc.getMap<Y.Map<unknown>>('decisionTables')
   if (tablesY.size > 0) {
-    const tables: NonNullable<Project['decisionTables']> = {}
-    for (const id of [...tablesY.keys()].sort())
-      tables[id] = tableFromY(tablesY.get(id) as Y.Map<unknown>)
-    project.decisionTables = tables
+    project.decisionTables = readEntries(
+      tablesY,
+      tableFromY,
+      using('decisionTables', prev?.decisionTables),
+      true,
+    )
   }
   const imagesY = doc.getMap<Y.Map<unknown>>('images')
-  if (imagesY.size > 0) {
-    const images: Record<string, ProjectImage> = {}
-    for (const id of [...imagesY.keys()].sort())
-      images[id] = imageFromY(imagesY.get(id) as Y.Map<unknown>)
-    project.images = images
-  }
+  if (imagesY.size > 0)
+    project.images = readEntries(imagesY, imageFromY, using('images', prev?.images), true)
   const title = localizedFromY(doc.getMap<Y.Text>('title'))
   if (title) project.title = title
   const description = localizedFromY(doc.getMap<Y.Text>('description'))
