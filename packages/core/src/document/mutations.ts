@@ -23,6 +23,7 @@ import { uniqueImageId } from '../model/types.js'
 import { normalizeLabels } from '../model/labels.js'
 import {
   activityToY,
+  codeSystemFromY,
   codeSystemToY,
   conceptFromY,
   conceptToY,
@@ -30,6 +31,7 @@ import {
   edgeToY,
   interventionToY,
   nodeToY,
+  paramProjectFromDoc,
   projectFromDoc,
   ruleToY,
   tableFromY,
@@ -38,6 +40,7 @@ import {
 } from './codec.js'
 import { syncedParamConcepts, syncedParams, paramConceptCode } from '../params/sync.js'
 import { coerceArg, planParamRename } from '../params/rename.js'
+import { forgetParams } from '../params/effective.js'
 import { calculateCodeSystem } from '../terminology/dictionaries.js'
 import { planMoveToRetrieval } from '../terminology/retrieval-migration.js'
 import {
@@ -70,7 +73,49 @@ import type { LocalizedText } from '../format/schema/localized.js'
  * structural rules (§3) enforceable in one place.
  */
 export class Mutations {
-  constructor(private readonly doc: Y.Doc) {}
+  /**
+   * The document's snapshot from just before the transaction (R2), while nothing has been
+   * written yet: what the first mutation reads as "before". `dropBase` forgets it.
+   */
+  private base: Project | undefined
+
+  constructor(
+    private readonly doc: Y.Doc,
+    base?: Project,
+  ) {
+    this.base = base
+  }
+
+  /** The transaction has moved on from the snapshot it started at. */
+  dropBase(): void {
+    this.base = undefined
+  }
+
+  /**
+   * The project before the change about to be made: the starting snapshot when nothing has
+   * been written yet in this transaction, else a read of the document.
+   */
+  private beforeView(): Project {
+    const base = this.base
+    this.base = undefined
+    return base ?? this.paramView()
+  }
+
+  /**
+   * The project as the parameter sync needs it, read in the middle of the transaction: every
+   * page, and the concepts of the calculate dictionary only (fix/20261204-project-rescans.md
+   * R2). A full read spends most of its time on the other dictionaries' concepts.
+   */
+  private paramView(): Project {
+    this.base = undefined
+    const project = paramProjectFromDoc(this.doc)
+    const calc = calculateCodeSystem(project)
+    const key =
+      calc && Object.keys(project.codeSystems).find((k) => project.codeSystems[k] === calc)
+    const ym = key ? this.doc.getMap<Y.Map<unknown>>('codeSystems').get(key) : undefined
+    if (key && ym) project.codeSystems[key] = codeSystemFromY(ym)
+    return project
+  }
 
   // ------------------------------------------------------------- activities
 
@@ -100,7 +145,7 @@ export class Mutations {
    * from other activities stay, so they show as missing and an undo restores them.
    */
   deleteActivity(activityId: string): void {
-    const before = projectFromDoc(this.doc)
+    const before = this.beforeView()
     for (const iv of this.doc.getMap<Y.Map<unknown>>('interventions').values()) {
       const refs = iv.get('activities') as Y.Array<Y.Map<unknown>> | undefined
       if (!refs) continue
@@ -125,13 +170,16 @@ export class Mutations {
 
   /** The name is part of each parameter concept's code: those concepts move with it. */
   setActivityName(activityId: string, name: string | undefined): void {
-    const before = projectFromDoc(this.doc).activities[activityId]
+    const view = this.beforeView()
+    const before = view.activities[activityId]
     setScalar(this.activity(activityId), 'name', name)
     if (!before?.params?.length) return
+    const cs = ownConcepts(calculateCodeSystem(view))
     for (const p of before.params) {
       this.moveParamConcept(
         paramConceptCode(before, p.name),
         paramConceptCode({ id: activityId, name }, p.name),
+        cs,
       )
     }
     this.syncParams()
@@ -150,13 +198,17 @@ export class Mutations {
    * keeps the values set at calls where nothing is lost, and clears the others.
    */
   updateParam(activityId: string, name: string, next: ActivityParam): void {
-    let project = projectFromDoc(this.doc)
+    let project = this.beforeView()
     const before = project
     const activity = project.activities[activityId]
     const current = activity?.params?.find((p) => p.name === name)
     if (!activity || !current) throw new Error(`no such parameter: ${activityId}.${name}`)
     if (next.name !== name) {
-      this.moveParamConcept(paramConceptCode(activity, name), paramConceptCode(activity, next.name))
+      this.moveParamConcept(
+        paramConceptCode(activity, name),
+        paramConceptCode(activity, next.name),
+        ownConcepts(calculateCodeSystem(project)),
+      )
       const plan = planParamRename(project, activityId, name, next.name)
       for (const page of plan.activities) {
         if (page.params) setPlain(this.activity(page.id), 'params', page.params)
@@ -164,7 +216,7 @@ export class Mutations {
         for (const edge of page.edges) this.updateEdge(page.id, edge)
       }
       for (const iv of plan.interventions) this.updateIntervention(iv)
-      project = projectFromDoc(this.doc)
+      project = this.paramView()
     }
     const rows = (project.activities[activityId]!.params ?? []).map((p) =>
       p.name === next.name ? next : p,
@@ -191,7 +243,7 @@ export class Mutations {
 
   /** Remove a parameter row. Values set for it at calls stay and are flagged until cleared. */
   removeParam(activityId: string, name: string): void {
-    const before = projectFromDoc(this.doc)
+    const before = this.beforeView()
     const activity = before.activities[activityId]
     if (!activity) throw new Error(`no such activity: ${activityId}`)
     const rows = (activity.params ?? []).filter((p) => p.name !== name)
@@ -204,10 +256,16 @@ export class Mutations {
    * concepts, in line with the call graph. Runs inside the transaction that changed it.
    */
   syncParams(before?: Project): void {
-    let project = projectFromDoc(this.doc)
+    // A read of its own: the rows are set on it below, as they are in the document.
+    const project = this.paramView()
     const rows = syncedParams(project, before)
-    for (const [id, params] of rows) setPlain(this.activity(id), 'params', params)
-    if (rows.size > 0) project = projectFromDoc(this.doc)
+    for (const [id, params] of rows) {
+      setPlain(this.activity(id), 'params', params)
+      const activity = project.activities[id]!
+      if (params) activity.params = params
+      else delete activity.params
+    }
+    if (rows.size > 0) forgetParams(project)
     const concepts = syncedParamConcepts(project)
     if (concepts.createDefault) {
       this.addCodeSystem(concepts.createDefault)
@@ -227,14 +285,18 @@ export class Mutations {
     }
   }
 
-  /** Give a parameter concept a new code, keeping its texts. */
-  private moveParamConcept(from: string, to: string): void {
+  /**
+   * Give a parameter concept a new code, keeping its texts. `cs` is the calculate dictionary as
+   * read before the first move; it is kept up to date here, so several moves need one read.
+   */
+  private moveParamConcept(from: string, to: string, cs: CodeSystem | undefined): void {
     if (from === to) return
-    const cs = calculateCodeSystem(projectFromDoc(this.doc))
     const concept = cs?.concepts[from]
     if (!cs || !concept || cs.concepts[to]) return
     this.removeConcept(cs.url, from)
     this.upsertConcept(cs.url, { ...concept, code: to })
+    delete cs.concepts[from]
+    cs.concepts[to] = { ...concept, code: to }
   }
 
   setActivityApplicability(activityId: string, applicability: Expression | undefined): void {
@@ -337,7 +399,7 @@ export class Mutations {
     const existing = nodes.get(node.id)
     if (!existing) throw new Error(`no such node: ${node.id}`)
     const wasCall = isCallType(existing.get('type'))
-    const before = wasCall || isCall(node) ? projectFromDoc(this.doc) : undefined
+    const before = wasCall || isCall(node) ? this.beforeView() : undefined
     updateNodeY(existing, node)
     // What a call sets, or where it goes, changes the parameters of the page holding it.
     if (before) this.syncParams(before)
@@ -363,7 +425,7 @@ export class Mutations {
   removeNode(activityId: string, nodeId: string): void {
     const a = this.activity(activityId)
     const nodes = a.get('nodes') as Y.Map<Y.Map<unknown>>
-    const before = isCallType(nodes.get(nodeId)?.get('type')) ? projectFromDoc(this.doc) : undefined
+    const before = isCallType(nodes.get(nodeId)?.get('type')) ? this.beforeView() : undefined
     nodes.delete(nodeId)
     removeFromOrder(a.get('nodeOrder') as Y.Array<string>, nodeId)
     if (before) this.syncParams(before)
@@ -798,4 +860,9 @@ function isCall(node: TriccNode): boolean {
 function removeFromOrder(arr: Y.Array<string>, id: string): void {
   const idx = arr.toArray().indexOf(id)
   if (idx >= 0) arr.delete(idx, 1)
+}
+
+/** A copy of a code system whose concept record can be changed without touching the original. */
+function ownConcepts(cs: CodeSystem | undefined): CodeSystem | undefined {
+  return cs && { ...cs, concepts: { ...cs.concepts } }
 }

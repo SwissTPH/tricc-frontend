@@ -451,10 +451,11 @@ export function conceptFromY(m: Y.Map<unknown>): Concept {
   return c
 }
 
-export function codeSystemFromY(m: Y.Map<unknown>): CodeSystem {
+/** A code system; with `withConcepts` false, its fields and tags without any concept. */
+export function codeSystemFromY(m: Y.Map<unknown>, withConcepts = true): CodeSystem {
   const conceptsY = m.get('concepts') as Y.Map<Y.Map<unknown>>
   const concepts: Record<string, Concept> = {}
-  for (const [code, ym] of conceptsY.entries()) concepts[code] = conceptFromY(ym)
+  if (withConcepts) for (const [code, ym] of conceptsY.entries()) concepts[code] = conceptFromY(ym)
   const cs: CodeSystem = {
     id: m.get('id') as string,
     url: m.get('url') as string,
@@ -725,6 +726,25 @@ export function projectFromDoc(
   doc: Y.Doc,
   reuse?: { prev: Project; changes: DocChanges },
 ): Project {
+  return readDoc(doc, reuse, false)
+}
+
+/**
+ * What the parameter sync reads in the middle of a transaction (R2): every page in full (the
+ * call graph, the `params` rows and the `{{name}}` placeholders in any field), interventions,
+ * meta and languages, and the code systems without their concepts (`codeSystemFromY(m, false)`).
+ * No libraries, tables or images. Not a snapshot: the caller reads the concepts of the one code
+ * system it needs (the calculate dictionary).
+ */
+export function paramProjectFromDoc(doc: Y.Doc): Project {
+  return readDoc(doc, undefined, true)
+}
+
+function readDoc(
+  doc: Y.Doc,
+  reuse: { prev: Project; changes: DocChanges } | undefined,
+  paramsOnly: boolean,
+): Project {
   const prev = reuse && !reuse.changes.all ? reuse.prev : undefined
   const changes = reuse?.changes
   const using = <V>(root: string, record: Record<string, V> | undefined) =>
@@ -753,14 +773,16 @@ export function projectFromDoc(
   )
   const codeSystems = readEntries(
     doc.getMap<Y.Map<unknown>>('codeSystems'),
-    codeSystemFromY,
+    (m) => codeSystemFromY(m, !paramsOnly),
     using('codeSystems', prev?.codeSystems),
   )
-  const libraries = readEntries(
-    doc.getMap<Y.Text>('libraries'),
-    (t) => t.toString(),
-    using('libraries', prev?.libraries),
-  )
+  const libraries = paramsOnly
+    ? {}
+    : readEntries(
+        doc.getMap<Y.Text>('libraries'),
+        (t) => t.toString(),
+        using('libraries', prev?.libraries),
+      )
 
   const project: Project = {
     formatVersion: meta.get('formatVersion') as string,
@@ -812,6 +834,7 @@ export function projectFromDoc(
   const aliases = meta.get('aliases')
   if (aliases && typeof aliases === 'object')
     project.aliases = structuredClone(aliases) as NonNullable<Project['aliases']>
+  if (paramsOnly) return project
   const tablesY = doc.getMap<Y.Map<unknown>>('decisionTables')
   if (tablesY.size > 0) {
     project.decisionTables = readEntries(

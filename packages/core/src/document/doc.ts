@@ -118,9 +118,23 @@ export class ProjectDocument {
    */
   transact<T>(fn: (tx: Mutations) => T, origin: unknown = LOCAL_ORIGIN): T {
     this.require('project.write')
+    // The snapshot before the change: what the first mutation reads as "before" (R2). After the
+    // first call, the document has moved on from it.
+    const tx = new Mutations(this.doc, this.snapshot())
+    let calls = 0
+    const scoped = new Proxy(tx, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver) as unknown
+        if (typeof value !== 'function') return value
+        return (...args: unknown[]) => {
+          if (calls++ > 0) target.dropBase()
+          return (value as (...a: unknown[]) => unknown).apply(target, args)
+        }
+      },
+    })
     let result!: T
     this.doc.transact(() => {
-      result = fn(new Mutations(this.doc))
+      result = fn(scoped)
     }, origin)
     return result
   }
