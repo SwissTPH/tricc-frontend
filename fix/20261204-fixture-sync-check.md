@@ -2,10 +2,10 @@
 
 | Field             | Value                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-04, issue #95)                                                                                                                                                                                                                                                                                                                                                                          |
+| **Status**        | Implemented                                                                                                                                                                                                                                                                                                                                                                                               |
 | **Issue**         | #95                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Branch target** | `fix/95-fixture-sync-check` → `develop` (stacked on `fix/96-project-rescans`)                                                                                                                                                                                                                                                                                                                             |
-| **Scope**         | CI, `@tricc/core` (`lang/`, `capabilities/`, `terminology/`, `text/`, `decision-table/` test data), `tricc_oo` (cross-repo: `@tricc/lang` and `@tricc/test-data` on npm)                                                                                                                                                                                                                                  |
+| **Scope**         | CI, `@tricc/core` (`lang/`, `capabilities/`, `terminology/`, `text/`, `decision-table/` test data), `@tricc/editor` (capability statements in tests, `Retrieve` label), `tricc_oo` (cross-repo: `@tricc/lang` and `@tricc/test-data` on npm)                                                                                                                                                              |
 | **Related**       | Found by the code quality pass (PR #83, `docs/codebase-inventory.md` §5). `.github/workflows/lang-drift.yml`, `scripts/sync-lang.mjs`, `feature/20261125-expression-languages.md` §1.1. #91 (fixtures in `dist/`), #93 (ANTLR out of the main entry). SwissTPH/tricc#117 (Spice dropped). SwissTPH/tricc branch `feature/npm-lang-test-data` (`@tricc/lang` 1.1.0, `@tricc/test-data` 1.0.0, publishing). |
 
 Valid status values: `Draft` → `Approved` → `Implemented` → `Superseded`.
@@ -141,65 +141,65 @@ lands first, alone.
 
 Step 1 — capabilities and Spice:
 
-- [ ] `packages/core/package.json` `devDependencies`: `@tricc/capabilities-xlsform`,
+- [x] `packages/core/package.json` `devDependencies`: `@tricc/capabilities-xlsform`,
       `-xlsform-cdss`, `-xlsform-cht`, `-fhir`, each exactly `1.0.0`
       (`pnpm add -D --save-exact`). Their parents come in through their own `dependencies`.
-- [ ] `capabilities/capabilities.test.ts`, `lang/capabilities.test.ts`,
+- [x] `capabilities/capabilities.test.ts`, `lang/capabilities.test.ts`,
       `lang/capability-fields.test.ts`: read the statements through
       `createRequire(import.meta.url)('@tricc/capabilities-<x>/statement.json')`. Delete
       `capabilities/__fixtures__/{xlsform,xlsform-cdss,xlsform-cht,fhir}.json`; keep
       `fhir-strict.json`.
-- [ ] `capabilities/npm-registry.ts`: drop `spice` from `TRICC_CAPABILITY_PACKAGES` (9 left),
+- [x] `capabilities/npm-registry.ts`: drop `spice` from `TRICC_CAPABILITY_PACKAGES` (9 left),
       and its test.
 
 Step 2 — `@tricc/lang`:
 
-- [ ] `packages/core/package.json` `dependencies`: `"@tricc/lang": "1.1.0"` (exact). Not a
+- [x] `packages/core/package.json` `dependencies`: `"@tricc/lang": "1.1.0"` (exact). Not a
       devDependency: `dist/` imports it at runtime.
-- [ ] `lang/cql.ts`, `lang/index.ts`, `lang/capabilities.ts`, `capabilities/statement.ts`:
+- [x] `lang/cql.ts`, `lang/index.ts`, `lang/capabilities.ts`, `capabilities/statement.ts`:
       `import functions from '@tricc/lang/functions.json' with { type: 'json' }` (and
       `errors.json`, `meaning.json`, `feel/cells.json`, `statement.schema.json`). `tsc` keeps
       the bare specifier in `dist/`: Node resolves it through the package's `exports` (`"./*"`),
       and Vite bundles it for the browser build of `apps/local` (resolved from
       `packages/core`, so the app needs no direct dependency).
-- [ ] `LANG_VERSION` from `import pkg from '@tricc/lang/package.json' with { type: 'json' }`.
+- [x] `LANG_VERSION` from `import pkg from '@tricc/lang/package.json' with { type: 'json' }`.
       Remove `LANG_LOCK` and every `lang.lock.json` import (`lang/index.ts`,
       `lang/capabilities.ts`).
-- [ ] Delete `src/lang/{VERSION,CHANGELOG.md,README.md,errors.json,functions.json,meaning.json}`,
+- [x] Delete `src/lang/{VERSION,CHANGELOG.md,README.md,errors.json,functions.json,meaning.json}`,
       `src/lang/cql/`, `src/lang/feel/`, `src/lang/lang.lock.json`,
       `src/capabilities/statement.schema.json`, `scripts/sync-lang.mjs`. `src/lang/` keeps
       `*.ts`, `*.test.ts` and `generated/`.
-- [ ] `scripts/generate-lang-parsers.mjs`: `LANG_DIR` =
+- [x] `scripts/generate-lang-parsers.mjs`: `LANG_DIR` =
       `path.dirname(createRequire(<packages/core>/package.json).resolve('@tricc/lang/package.json'))`;
       the version from that `package.json`; header `// tricc-lang <version> (@tricc/lang)`.
       Regenerate: only the headers change (`1.1.0`, grammars unchanged).
-- [ ] `packages/core/package.json` script `lang:check` → `node ../../scripts/generate-lang-parsers.mjs --check`.
-- [ ] `.github/workflows/lang-drift.yml`: only the regeneration; paths as in §2.
-- [ ] `lang/lang.test.ts`: drop the lock assertions; assert `LANG_VERSION` equals the
+- [x] `packages/core/package.json` script `lang:check` → `node ../../scripts/generate-lang-parsers.mjs --check`.
+- [x] `.github/workflows/lang-drift.yml`: only the regeneration; paths as in §2.
+- [x] `lang/lang.test.ts`: drop the lock assertions; assert `LANG_VERSION` equals the
       installed `@tricc/lang/package.json` version and the generated headers name it.
 
 Step 3 — `@tricc/test-data`:
 
-- [ ] `packages/core/package.json` `devDependencies`: `"@tricc/test-data": "1.0.0"` (exact).
-- [ ] `src/__fixtures__/tricc-test-data.ts` (excluded from `dist/` by `tsconfig.json`):
+- [x] `packages/core/package.json` `devDependencies`: `"@tricc/test-data": "1.0.0"` (exact).
+- [x] `src/__fixtures__/tricc-test-data.ts` (excluded from `dist/` by `tsconfig.json`):
       `triccTestData(path)` = `path.join(dirname(createRequire(import.meta.url).resolve('@tricc/test-data/package.json')), path)`.
-- [ ] Readers: `terminology/logic-library.test.ts` (`data/projects/calculate_functions`),
+- [x] Readers: `terminology/logic-library.test.ts` (`data/projects/calculate_functions`),
       `terminology/retrieval-library.test.ts` (`data/retrieval_cql_vectors.json`),
       `text/fixtures.test.ts` (`text/fixtures/`; `fixtures-frontend/` unchanged),
       `decision-table/decision-table.test.ts` (`data/decision_tables/tables.json`,
       `drugs.cjs`), `units/ucum.test.ts` (`data/decision_tables/units.json`); `cells.json` from
       `@tricc/lang`. JSON through `createRequire`, folders through `triccTestData`.
-- [ ] Delete `terminology/__fixtures__/calculate_functions/`, `terminology/__vectors__/`,
+- [x] Delete `terminology/__fixtures__/calculate_functions/`, `terminology/__vectors__/`,
       `text/fixtures/`, `decision-table/__vectors__/`, `decision-table/__fixtures__/drugs.cjs`.
 
 Everywhere:
 
-- [ ] `.prettierignore`: remove the `packages/core/src/lang/**` block, the schema line,
+- [x] `.prettierignore`: remove the `packages/core/src/lang/**` block, the schema line,
       `drugs.cjs` and `calculate_functions/` (nothing copied is left to keep byte-identical).
-- [ ] `package-files.test.ts` (#91): stays green; add that no `src/**/*.json` is compiled, that
+- [x] `package-files.test.ts` (#91): stays green; add that no `src/**/*.json` is compiled, that
       `@tricc/lang` is a `dependency` and `@tricc/capabilities-*` / `@tricc/test-data` only
       `devDependencies`, all at exact versions.
-- [ ] `docs/codebase-inventory.md` §5, `feature/20261125-expression-languages.md` §1.1–1.3,
+- [x] `docs/codebase-inventory.md` §5, `feature/20261125-expression-languages.md` §1.1–1.3,
       `README.md`: npm packages instead of the copy and the lock.
 
 ### 4. Tests
@@ -226,6 +226,62 @@ Everywhere:
 - The `@tricc/core` tarball contains no tricc test data and no tricc JSON.
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm format:check` and the
   touched e2e specs are green.
+
+### 6. Results (2026-12-04)
+
+On `fix/96-project-rescans` (`cd614b6`) with `@tricc/lang@1.1.0`, `@tricc/test-data@1.0.0` and
+`@tricc/capabilities-{xlsform,xlsform-cdss,xlsform-cht,fhir}@1.0.0`, all exact.
+
+**Regression test first.** Three checks in `package-files.test.ts` failed on the branch base: 6
+JSON files compiled into `dist/`, 73 tracked files with the content of a tricc package file, 12
+former copy paths of its first list present. They pass now.
+
+**Deleted (83 files):** `src/lang/{VERSION,CHANGELOG.md,README.md,errors.json,functions.json,meaning.json,lang.lock.json}`,
+`src/lang/cql/` (4), `src/lang/feel/` (5), `src/capabilities/statement.schema.json`,
+`src/capabilities/__fixtures__/` (5), `src/terminology/__fixtures__/calculate_functions/` (11),
+`src/terminology/__vectors__/retrieval-cql.json`, `src/text/fixtures/` (42),
+`src/decision-table/__vectors__/{tables,units}.json`, `src/decision-table/__fixtures__/drugs.cjs`,
+`packages/editor/src/project/__fixtures__/` (3), `scripts/sync-lang.mjs`. Before deleting, each
+copy was compared with the package: equal (JSON without `$schema`) except `functions.json` and
+`feel/cells.json`, which 1.1.0 changes as its changelog says.
+
+**Where the code differs from §3.**
+
+- `packages/editor/src/project/__fixtures__/{xlsform,xlsform-cdss,fhir}.json` were copies too
+  (missing from §0): `@tricc/editor` gets the 3 statements as devDependencies, and
+  `CapabilitiesPanel.test.tsx` reads them from `node_modules`.
+- `capabilities/__fixtures__/fhir-strict.json` is not ours only: `@tricc/test-data` ships the
+  same statement (`data/projects/capabilities/capabilities/@acme/capabilities-fhir-strict@1.0.0.json`),
+  so it is read from there and deleted. `capabilities/__fixtures__/` is gone.
+- `LANG_VERSION` is in `lang/version.ts` (read by `lang/index.ts` and `lang/capabilities.ts`).
+- One test helper, `src/__fixtures__/tricc-test-data.ts`: `triccTestData(path)`,
+  `triccTestJson(path)`, `triccStatement(name)`, `fhirStrictStatement()`. JSON is resolved with
+  `createRequire` and read fresh with `readFileSync` (tests change the objects), with small types
+  in place of the inferred JSON types. Capability specifiers are literal, so knip sees each
+  devDependency. `decision-table.test.ts` reads `cells.json` through `CELL_VECTORS`.
+- The generator resolves `@tricc/lang` with a resolver named `fromCore` (from
+  `packages/core/package.json`), so the pin stays in one `package.json` and knip does not ask for
+  a root dependency; root `antlr4` is unchanged (#94).
+- Open question 3: the generated files carry an SPDX `MPL-2.0` line, the MPL notice and the source
+  grammar (with the Apache-2.0 upstream grammar it imports). With the version line, these are the
+  only changes of the regeneration from 1.1.0 (grammars unchanged).
+- `.prettierignore` keeps `packages/core/src/lang/generated/` (the removed `lang/**` block covered it).
+- `LANG_LOCK` is no longer exported from `@tricc/core/lang` (open question 2: before 0.1.0).
+
+**Lang 1.1.0 in the code.** The 2 new string-cell vectors pass in `decision-table.test.ts` and
+`lang.test.ts` with no change. `Retrieve` broke the editor's `readable.test.ts` ("names every
+catalogue function"): `cql/function-labels.ts` gets a `Retrieve` label (`code`, `window`,
+`field`; reads history), so the Insert menu offers it. `lang.test.ts` checks the catalogue entry.
+`Retrieve(...)` shown as a readable `#name` chip is tricc's frontend mirror (tricc
+`feature/20261125-requires-and-implied-retrievals.md`), not this fix.
+
+**Checks.** `pnpm format:check`, `lint`, `knip`, `typecheck`, `build`, `test` (core 1126, editor
+310, adapters-local 90, adapters-memory 35, app-local 20) green; `lang:check` matches a fresh ANTLR
+4.13.2 generation. The packed `@tricc/core` (`pnpm pack`; pnpm 9.15 has no `--dry-run`, `npm pack
+--dry-run` gives the same 481 files) holds `package.json`, `LICENSE` and `dist/` JS and typings
+only, with `"@tricc/lang": "1.1.0"` in `dependencies`; the built `dist/lang/index.js` loads under
+Node. `pnpm test:e2e`: 145 passed on Playwright's bundled Chromium (the configured Chrome, Edge
+and WebKit browsers are not installed on the machine that ran it).
 
 ---
 

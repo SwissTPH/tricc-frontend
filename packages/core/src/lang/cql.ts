@@ -12,8 +12,8 @@ import {
 import type { Recognizer, Token } from 'antlr4'
 import tricc_cqlLexer from './generated/tricc_cqlLexer.js'
 import tricc_cqlParser, * as P from './generated/tricc_cqlParser.js'
-import errors from './errors.json' with { type: 'json' }
-import functions from './functions.json' with { type: 'json' }
+import errors from '@tricc/lang/errors.json' with { type: 'json' }
+import functions from '@tricc/lang/functions.json' with { type: 'json' }
 
 export interface CqlError {
   /** `E_CQL_SYNTAX`, or `E_CQL_PROFILE` for a construct outside the profile. */

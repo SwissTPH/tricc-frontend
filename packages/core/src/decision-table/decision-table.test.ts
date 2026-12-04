@@ -7,13 +7,29 @@ import { parseTableCell } from '../lang/index.js'
 import { evaluateTable, tableProblems } from './evaluate.js'
 import { decodeTableFile, encodeTableFile } from './file.js'
 import { boundArguments, tableCalls } from './calls.js'
-import cells from '../lang/feel/cells.json' with { type: 'json' }
-import vectors from './__vectors__/tables.json' with { type: 'json' }
+import { CELL_VECTORS as cells } from '../lang/index.js'
+import { triccTestData, triccTestJson } from '../__fixtures__/tricc-test-data.js'
 
-type VectorTable = (typeof vectors.tables)['diazepam'] & {
-  inputs: { unit?: string }[]
-  outputs: { unit?: string }[]
+/** A table of `@tricc/test-data` `data/decision_tables/tables.json`. */
+type VectorTable = {
+  id: string
+  title: string
+  hit_policy: string
+  inputs: { name: string; concept?: string; type: string; unit?: string }[]
+  outputs: { name: string; type: string; unit?: string }[]
+  rules: string[][]
 }
+const vectors = triccTestJson<{
+  tables: Record<string, VectorTable>
+  cases: {
+    table: string
+    inputs: unknown[]
+    matches: number[]
+    first: unknown
+    list: unknown[]
+    unit_errors?: number[]
+  }[]
+}>('data/decision_tables/tables.json')
 
 function tableFromVector(raw: VectorTable): DecisionTable {
   return {
@@ -26,7 +42,7 @@ function tableFromVector(raw: VectorTable): DecisionTable {
   }
 }
 
-const diazepam = tableFromVector(vectors.tables.diazepam)
+const diazepam = tableFromVector(vectors.tables['diazepam']!)
 
 describe('cells (shared vectors)', () => {
   for (const c of cells.cases) {
@@ -46,14 +62,12 @@ describe('cells (shared vectors)', () => {
 describe('tables (shared vectors)', () => {
   for (const c of vectors.cases) {
     it(`${c.table} ${JSON.stringify(c.inputs)}`, () => {
-      const table = tableFromVector(vectors.tables[c.table as 'diazepam'] as VectorTable)
+      const table = tableFromVector(vectors.tables[c.table]!)
       const inputs = c.inputs as InputValue[]
       const first = evaluateTable(table, inputs, parseTableCell, 'first')
       expect(first.matches).toEqual(c.matches)
       expect((first.value as unknown[])[0] ?? null).toBe(c.first)
-      expect(first.inputProblems.map((p) => p.column)).toEqual(
-        (c as { unit_errors?: number[] }).unit_errors ?? [],
-      )
+      expect(first.inputProblems.map((p) => p.column)).toEqual(c.unit_errors ?? [])
       const list = evaluateTable(table, inputs, parseTableCell, 'rule_order')
       expect((list.value as unknown[][]).map((v) => v[0])).toEqual(c.list)
     })
@@ -61,7 +75,7 @@ describe('tables (shared vectors)', () => {
 })
 
 describe('quantities', () => {
-  const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
+  const quantity = tableFromVector(vectors.tables['diazepam_quantity']!)
   const dose = (inputs: InputValue[]) =>
     (evaluateTable(quantity, inputs, parseTableCell).value as unknown[])[0]
 
@@ -207,7 +221,7 @@ rules:                        # one cell per input, then the outputs
   })
 
   it('writes unit after type, and leaves tables without units unchanged', () => {
-    const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
+    const quantity = tableFromVector(vectors.tables['diazepam_quantity']!)
     const text = encodeTableFile(quantity)
     expect(text).toContain(
       '  - name: weight\n    concept: CHE.B6.DE07\n    type: quantity\n    unit: kg\n',
@@ -219,7 +233,7 @@ rules:                        # one cell per input, then the outputs
   })
 
   it('checks quantity column units', () => {
-    const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
+    const quantity = tableFromVector(vectors.tables['diazepam_quantity']!)
     expect(tableProblems(quantity, { cells: parseTableCell })).toEqual([])
     const bad: DecisionTable = {
       ...quantity,
@@ -274,12 +288,12 @@ interface DrugsData {
   drugesAge: string[]
 }
 
-/** Load the vendored drugs.js: its CHT entry point and its two tables. */
+/** Load global-almanach's drugs.js (`@tricc/test-data`): its CHT entry point and its two tables. */
 function loadDrugs(): {
   data: DrugsData
   dose: (drug: string, age: number | null, weight: number | null) => string
 } {
-  const source = readFileSync(new URL('./__fixtures__/drugs.cjs', import.meta.url), 'utf8')
+  const source = readFileSync(triccTestData('data/decision_tables/drugs.cjs'), 'utf8')
   const module = { exports: {} as unknown }
   runInNewContext(
     `${source}\nmodule.exports.__data = { dosesWeightClasses, dosesAgeClasses, drugsWeight, drugesAge }`,

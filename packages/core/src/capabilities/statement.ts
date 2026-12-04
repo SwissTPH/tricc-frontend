@@ -1,9 +1,9 @@
 /**
  * Output capability statements (feature/20261125-output-capabilities.md): validation against the
- * rules of `statement.schema.json` (copied from tricc), `extends` resolution, semver ranges and
+ * rules of `statement.schema.json` (from `@tricc/lang`), `extends` resolution, semver ranges and
  * the change summary of an update. The same rules as tricc_oo's `converters/capabilities.py`.
  */
-import schema from './statement.schema.json' with { type: 'json' }
+import schema from '@tricc/lang/statement.schema.json' with { type: 'json' }
 
 export type StatementPart = {
   contexts?: string[]

@@ -1,7 +1,4 @@
 import { createHash } from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { gzipSync, strToU8 } from 'fflate'
 import * as Y from 'yjs'
 import { describe, expect, it } from 'vitest'
@@ -10,6 +7,7 @@ import { projectFromDoc, projectToDoc } from '../document/codec.js'
 import type { Project } from '../model/types.js'
 import {
   GITHUB_REGISTRY,
+  TRICC_CAPABILITY_PACKAGES,
   createNpmRegistry,
   diffStatements,
   projectStatements,
@@ -26,10 +24,11 @@ import {
   type Fetch,
   type Statement,
 } from './index.js'
+import { fhirStrictStatement, triccStatement } from '../__fixtures__/tricc-test-data.js'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+/** tricc's statements (`@tricc/capabilities-<name>`), and an in-house one (`fhir-strict`). */
 const fixture = (name: string): Statement =>
-  JSON.parse(fs.readFileSync(path.join(here, '__fixtures__', `${name}.json`), 'utf8'))
+  name === 'fhir-strict' ? fhirStrictStatement<Statement>() : triccStatement<Statement>(name)
 const STATEMENTS = ['xlsform', 'xlsform-cdss', 'xlsform-cht', 'fhir', 'fhir-strict'].map(fixture)
 const byId = new Map(STATEMENTS.map((s) => [s.id, s]))
 
@@ -267,8 +266,22 @@ describe('npm registry (mock)', () => {
     })
     expect(registry.source).toBe('github')
     await registry.list()
-    expect(calls.length).toBe(10)
+    expect(calls.length).toBe(TRICC_CAPABILITY_PACKAGES.length)
     expect(calls.every((c) => c.headers?.['Authorization'] === 'Bearer ghp_x')).toBe(true)
+  })
+
+  it('knows the 9 statements tricc publishes (Spice dropped in SwissTPH/tricc#117)', () => {
+    expect(TRICC_CAPABILITY_PACKAGES.map((p) => p.replace('@tricc/capabilities-', ''))).toEqual([
+      'xlsform',
+      'xlsform-cdss',
+      'xlsform-cht',
+      'xlsform-cht-hf',
+      'fhir',
+      'opensrp',
+      'html',
+      'openmrs',
+      'dhis2',
+    ])
   })
 
   it('finds a file in a tar', () => {

@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   CELL_VECTORS,
   CellError,
-  LANG_LOCK,
+  FUNCTIONS,
   LANG_VERSION,
   MEANING,
   cellMatches,
@@ -20,23 +21,25 @@ import {
   parseCql,
   type CellColumnType,
 } from './index.js'
-import errors from './errors.json' with { type: 'json' }
 import { createActivity, createBlock, createProject } from '../format/serialize/index.js'
 import { validateProject } from '../validate/project.js'
 import type { Project, TriccNode } from '../model/types.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../../../..')
-// @ts-expect-error -- plain ESM script, no types
-const { folderHash, LANG_DIR } = await import('../../../../scripts/sync-lang.mjs')
+const require = createRequire(import.meta.url)
+const errors = require('@tricc/lang/errors.json') as {
+  constructs: { construct: string; message: string }[]
+}
 // @ts-expect-error -- plain ESM script, no types
 const generator = await import('../../../../scripts/generate-lang-parsers.mjs')
 
-describe('the pinned copy', () => {
-  it('matches lang.lock.json', () => {
-    expect(LANG_LOCK.sha256).toBe(folderHash(LANG_DIR))
-    expect(LANG_LOCK.version).toBe(fs.readFileSync(path.join(here, 'VERSION'), 'utf8').trim())
-    expect(LANG_LOCK.tricc_commit).toMatch(/^[0-9a-f]{40}$/)
+describe('@tricc/lang', () => {
+  it('LANG_VERSION is the installed @tricc/lang, pinned exactly', () => {
+    const installed = require('@tricc/lang/package.json') as { version: string }
+    const pkg = JSON.parse(fs.readFileSync(path.join(here, '../../package.json'), 'utf8'))
+    expect(LANG_VERSION).toBe(installed.version)
+    expect(pkg.dependencies['@tricc/lang']).toBe(installed.version)
   })
 
   it('pins the antlr4 runtime to 4.13.2', () => {
@@ -44,15 +47,17 @@ describe('the pinned copy', () => {
     expect(pkg.dependencies.antlr4).toBe('4.13.2')
   })
 
-  it.each(generator.GENERATED as string[])('%s carries the version and the tool', (file) => {
-    const head = fs
-      .readFileSync(path.join(here, 'generated', file), 'utf8')
-      .split('\n')
-      .slice(0, 3)
-    expect(head[0]).toBe('// @ts-nocheck')
-    expect(head[1]).toBe(`// tricc-lang ${LANG_VERSION} (packages/core/src/lang/VERSION)`)
-    expect(head[2]).toMatch(/^\/\/ Generated from .+ by ANTLR 4\.13\.2$/)
-  })
+  it.each(generator.GENERATED as string[])(
+    '%s carries the version, the licence and the tool',
+    (file) => {
+      const text = fs.readFileSync(path.join(here, 'generated', file), 'utf8')
+      const grammar = /^\/\/ Generated from (\S+) by ANTLR 4\.13\.2$/m.exec(text)?.[1]
+      expect(grammar).toBeDefined()
+      expect(text.startsWith(generator.header(LANG_VERSION, grammar))).toBe(true)
+      expect(text).toContain(`// tricc-lang ${LANG_VERSION} (@tricc/lang)\n`)
+      expect(text).toContain('// SPDX-License-Identifier: MPL-2.0\n')
+    },
+  )
 
   const java = (() => {
     try {
@@ -72,6 +77,16 @@ describe('the pinned copy', () => {
     },
     120_000,
   )
+})
+
+describe('function catalogue', () => {
+  it('has Retrieve, reading history (@tricc/lang 1.1.0)', () => {
+    const retrieve = FUNCTIONS.find((f) => f.name === 'Retrieve')
+    expect(retrieve).toMatchObject({ reads: 'history', returns: 'Any', operator: null })
+    expect(retrieve?.params.map((p) => p.name)).toEqual(['code', 'window', 'field'])
+    const use = cqlUses("Retrieve('weight', 'P30D')")
+    expect([...use.functions]).toEqual(['Retrieve'])
+  })
 })
 
 describe('CQL profile', () => {
