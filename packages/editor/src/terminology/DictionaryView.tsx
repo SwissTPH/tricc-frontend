@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
-  ConceptIndex,
+  type ConceptIndex,
+  conceptIndexFor,
   conceptRichText,
   conceptText,
   imageRefs,
@@ -50,7 +51,7 @@ export function DictionaryView({
   const [fuzzyOnly, setFuzzyOnly] = useState(false)
   const [creating, setCreating] = useState(false)
   const lang = project.languages.default
-  const index = useMemo(() => ConceptIndex.fromProject(project), [project])
+  const index = useMemo(() => conceptIndexFor(project), [project])
   const all = useMemo(() => listed(project, index, query, system), [project, index, query, system])
   const fuzzyCount = all.filter((r) => r.concept.fuzzy).length
   const rows = fuzzyOnly && fuzzyCount > 0 ? all.filter((r) => r.concept.fuzzy) : all
