@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Status**        | Approved (2026-12-04, issue #93)                                                                                                                                         |
+| **Status**        | Implemented                                                                                                                                                              |
 | **Issue**         | #93                                                                                                                                                                      |
 | **Branch target** | `fix/93-lazy-antlr` → `develop` (stacked on `fix/94-eslint`)                                                                                                             |
 | **Scope**         | `@tricc/core` (`decision-table/cell.ts`, `lang/feel.ts`)                                                                                                                 |
@@ -158,32 +158,34 @@ Every breaking change lands before the first npm publish (0.1.0), which is the c
 
 ### 3. Code checklist
 
-- [ ] `packages/core/src/decision-table/cell.ts`: drop the `../lang/feel.js` import; add
+- [x] `packages/core/src/decision-table/cell.ts`: drop the `../lang/feel.js` import; add
       `CellParser`; remove `parseCell` and `fromFeel`.
-- [ ] `packages/core/src/lang/feel.ts` (or a new `lang/table-cell.ts`): `parseTableCell`
-      (adapter to `ParsedCell`, quantity read as decimal); export it from `lang/index.ts` and
-      add it to `langValidation`.
-- [ ] `packages/core/src/decision-table/evaluate.ts`: `compileTable`, `tableProblems`,
-      `matchingRows`, `evaluateTable` take the parser as above.
-- [ ] `packages/core/src/validate/tables.ts` and `validate/project.ts`: `LangValidation` gains
+- [x] New `packages/core/src/lang/table-cell.ts`: `parseTableCell` (adapter to `ParsedCell`,
+      quantity read as decimal); exported from `lang/index.ts` and added to `langValidation`.
+- [x] `packages/core/src/decision-table/evaluate.ts`: `compileTable(table, cells?)`,
+      `tableProblems(table, { cells, listValues })`, `matchingRows(compiled, inputs)` or
+      `matchingRows(table, inputs, cells)`, `evaluateTable(table, inputs, cells, policy?)`.
+- [x] `packages/core/src/validate/tables.ts` and `validate/project.ts`: `LangValidation` gains
       `parseTableCell?`; `validateTables(project, cells?)`.
-- [ ] `packages/editor/src/tables/TablesView.tsx`: take the parser from `useLang()`; no cell
-      marks and the tester disabled until it is loaded.
-- [ ] Editor shell: prefetch `loadLang()` on idle after first paint.
-- [ ] Core and editor tests that assert `E_DMN_CELL` / `E_DMN_TYPE` / `E_DMN_OVERLAP` or call
-      `evaluateTable` (`decision-table/{decision-table,project,quantities}.test.ts`,
-      `editor/src/tables/assist.test.tsx`, others found by `pnpm typecheck`) pass the parser
-      from `../lang/index.js`.
-- [ ] Comments: `lang/index.ts:1-5`, `editor/src/cql/lang.ts:3-6`.
-- [ ] `feature/20261125-expression-languages.md` §1.4 (remove the FEEL exception) and §1.5
+- [x] `packages/editor/src/tables/TablesView.tsx`: the parser from `useLang()`; no cell marks,
+      tester inputs disabled and "Loading the cell parser…" until it is loaded.
+- [x] Editor shell: `ProjectWorkspace` prefetches `loadLang()` with `requestIdleCallback`
+      (`setTimeout` where there is none).
+- [x] Tests passing the parser: `decision-table/{decision-table,project}.test.ts` (core);
+      `editor/src/tables/tables.test.tsx` loads `@tricc/core/lang` first. `quantities.test.ts`
+      and `assist.test.tsx` needed no change (they assert no cell rule).
+- [x] Comments: `lang/index.ts:1-5`, `editor/src/cql/lang.ts:3-6`.
+- [x] `feature/20261125-expression-languages.md` §1.4 (FEEL exception removed) and §1.5
       (the parser is injected); `docs/codebase-inventory.md` S18 marked fixed.
-- [ ] Workspace repo: `scripts/check-tricc-project.mjs` passes `langValidation` (separate
-      commit in the workspace repo).
+- [ ] Workspace repo: `scripts/check-tricc-project.mjs` passes `langValidation`. Not done: a
+      workspace-repo commit, and that file has uncommitted changes from other work. Until then
+      it reports no `E_DMN_CELL` / `E_DMN_TYPE` / `E_DMN_OVERLAP` (CQL was already unchecked
+      there). The change: also import `dist/lang/index.js` and call
+      `validateProject(project, { lang: langValidation })` at both call sites (lines 68, 79).
 
 ### 4. Tests
 
-- **Regression (fails today):** `packages/core/src/entry-graph.test.ts` (on the branch,
-  uncommitted). It walks the static, non-type imports of `src/index.ts` with the TypeScript
+- **Regression (fails today):** `packages/core/src/entry-graph.test.ts`. It walks the static, non-type imports of `src/index.ts` with the TypeScript
   parser (`import type` / `export type` are the only forms `verbatimModuleSyntax` erases) and
   expects no chain to `antlr4`, `lang/generated/*`, `lang/{feel,cql,index}.ts`. Today it fails
   with `index.ts -> validate/index.ts -> validate/project.ts -> validate/tables.ts ->
@@ -193,6 +195,26 @@ decision-table/evaluate.ts -> decision-table/cell.ts -> lang/feel.ts`. A second 
 - `validateProject` without `lang` reports no `E_DMN_CELL`; with `{ lang: langValidation }` it
   reports the same issues as today on the decision-table fixtures.
 - The tables e2e spec still shows a cell error and a tester result.
+
+Results (2026-12-04): `entry-graph.test.ts` failed before the change with the chain above and
+passes after. New core case: `validateProject` without `lang` reports no `E_DMN_CELL`, with
+`{ lang: langValidation }` it does. `pnpm format:check`, `pnpm lint`, `pnpm knip`,
+`pnpm typecheck`, `pnpm test` (1 088 core, 287 editor, 143 others), `pnpm build` green. e2e
+`tables`, `cql-editor`, `logic` (bundled Chromium): 8 of 9 pass; "a calculation calls a table,
+completed from its name" is flaky on this branch and on `fix/94-eslint` alike (2 of 3 runs fail
+on both, the lint shows a message of a half-typed expression), so not caused by this change.
+
+Sizes (`pnpm build`; `fix/94-eslint` as before, this branch as after):
+
+| Bundle                                   | Before raw / gzip     | After raw / gzip    | Target                 |
+| ---------------------------------------- | --------------------- | ------------------- | ---------------------- |
+| App main chunk `index-*.js`              | 2 803 351 / 854 209   | 2 654 486 / 813 970 | ≤ 2 660 000 / 815 000  |
+| ANTLR / FEEL sources in its source map   | 4                     | 0                   | 0                      |
+| App lazy `@tricc/core/lang` chunk        | 246 791 / 47 344 (\*) | 394 418 / 87 677    | about 394 000 / 87 000 |
+| Host: core main entry, esbuild, minified | 1 525 307 / 447 795   | 1 378 621 / 407 547 | ≤ 1 380 000 / 410 000  |
+| ANTLR inputs in the host bundle          | 5                     | 0                   | 0                      |
+
+(\*) measured on `d3a50bf` in §1.
 
 ### 5. Acceptance criteria
 

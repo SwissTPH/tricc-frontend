@@ -21,6 +21,7 @@ import {
 } from '../logic/LogicView.js'
 import { OpenFunctionContext, OpenTableContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
+import { loadLang } from '../cql/lang.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
 import { ActivityNavigator } from './ActivityNavigator.js'
@@ -90,6 +91,7 @@ export function ProjectWorkspace({
   onRouteChange?: (route: WorkspaceRoute) => void
   frame: (parts: ProjectWorkspaceFrame) => ReactNode
 }) {
+  useEffect(prefetchLang, [])
   const start = route ?? OVERVIEW_ROUTE
   /** Activities reached, outermost first; the last one is open. Empty: the overview. */
   const [trail, setTrail] = useState<string[]>(start.view === 'activity' ? start.trail : [])
@@ -588,4 +590,18 @@ function GoToCommands({
     },
   ])
   return null
+}
+
+/**
+ * Load `@tricc/core/lang` once the browser is idle after first paint, so the views that need its
+ * parsers (CQL, decision-table cells) rarely wait for it (fix/20261204-lazy-antlr.md).
+ */
+function prefetchLang(): () => void {
+  const load = () => void loadLang().catch(() => undefined)
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(load, { timeout: 5000 })
+    return () => cancelIdleCallback(id)
+  }
+  const id = setTimeout(load, 1000)
+  return () => clearTimeout(id)
 }
