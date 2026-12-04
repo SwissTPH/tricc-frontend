@@ -1,8 +1,8 @@
-import type { CodeSystem, Concept, Project, SelectOption, TriccNode } from '../model/types.js'
+import type { Concept, Project, SelectOption, TriccNode } from '../model/types.js'
 import { designationText } from '../text/designation.js'
 import { imageRefs } from '../text/render.js'
 import { isCalculated } from '../format/schema/node-types.js'
-import { calculateCodeSystem } from './dictionaries.js'
+import { calculateCodeSystem, defaultCodeSystem, findCodeSystem } from './dictionaries.js'
 import { findFunction, projectFunctions } from './logic-library.js'
 import { projectExpressions, type ExpressionSite } from './retrieval.js'
 import { findCalls, type CallSite } from '../lang/call-binding.js'
@@ -26,29 +26,6 @@ export interface ConceptUse {
   /** Set when the concept is an answer of the node rather than the node itself. */
   optionId?: string
 }
-
-/** `tricc.yaml` names the default CodeSystem by url, name, or id. */
-export function findCodeSystem(project: Project, ref: string | undefined): CodeSystem | undefined {
-  if (!ref) return undefined
-  return (
-    project.codeSystems[ref] ??
-    Object.values(project.codeSystems).find((cs) => cs.name === ref || cs.id === ref)
-  )
-}
-
-export function defaultCodeSystem(project: Project): CodeSystem | undefined {
-  // A dictionary with a role (calculate, retrieve) is never the default one, even alone.
-  const plain = Object.values(project.codeSystems).filter(
-    (cs) => !(cs.meta?.tag ?? []).some((t) => t.system === CODESYSTEM_ROLE_SYSTEM),
-  )
-  return (
-    findCodeSystem(project, project.defaultCodeSystem) ??
-    (Object.keys(project.codeSystems).length === 1 && plain.length === 1 ? plain[0] : undefined)
-  )
-}
-
-/** `meta.tag` system of a dictionary's role; the same as `CODESYSTEM_ROLE` (dictionaries.ts). */
-const CODESYSTEM_ROLE_SYSTEM = 'http://tricc.org/fhir/CodeSystem/codesystem-role'
 
 export function lookupConcept(project: Project, key: ConceptKey | undefined): Concept | undefined {
   if (!key) return undefined

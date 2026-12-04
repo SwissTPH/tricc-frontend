@@ -193,6 +193,7 @@ export function isIsoPeriod(value: string): boolean {
 /** A retrieval code: `#` and a lowercase name. */
 export const RETRIEVAL_CODE = /^#[a-z][a-z0-9_]*$/
 
+/** A retrieval code (`#name`), as opposed to a concept code. */
 export function isRetrievalCode(code: string): boolean {
   return code.startsWith('#')
 }

@@ -1,5 +1,5 @@
 import type { ActivityParam, ParamValue } from '../model/types.js'
-import { PARAM_TYPES } from '../model/types.js'
+import { PARAM_TYPES } from '../format/schema/activity.js'
 
 /**
  * draw.io encodings (tricc_oo block-params §2, §3.1). A `parameters` shape holds one

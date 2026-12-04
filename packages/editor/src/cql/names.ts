@@ -9,6 +9,7 @@ import {
   retrieveCodeSystem,
   type Project,
   type TriccNode,
+  isRetrievalCode,
 } from '@tricc/core'
 import { presentCql } from './present.js'
 
@@ -70,10 +71,10 @@ export function expressionNames(
       map.set(concept.code, {
         code: concept.code,
         label,
-        source: concept.retrieval || concept.code.startsWith('#') ? 'retrieval' : 'concept',
+        source: concept.retrieval || isRetrievalCode(concept.code) ? 'retrieval' : 'concept',
         kind:
           // A library retrieval's label is a calculate concept with its `#code`.
-          concept.retrieval || system === ret || concept.code.startsWith('#')
+          concept.retrieval || system === ret || isRetrievalCode(concept.code)
             ? 'prefilled'
             : system === calc
               ? 'calculated'

@@ -17,12 +17,12 @@ import {
 } from '../../model/types.js'
 import { decodeAliases, encodeAliases } from '../../decision-table/file.js'
 import { isBlock } from '../../model/activity-kind.js'
-import { normalizeLabels } from '../../model/labels.js'
+import { normalizeLabels, slugify } from '../../model/labels.js'
 import { resolve, type LocalizedText } from '../schema/localized.js'
 import { activitiesFromDrawio } from '../drawio.js'
 import { parseDocument } from 'yaml'
 import { fromYaml } from './yaml.js'
-import { fileText, type ProjectFiles } from './index.js'
+import { fileText, type ProjectFiles } from './files.js'
 
 /**
  * `tricc.yaml` is the project file. Activity bodies are `activities/<id>.activity.yaml`.
@@ -240,7 +240,7 @@ export function readTriccYamlMeta(
     id:
       typeof doc['id'] === 'string' && doc['id'].trim()
         ? doc['id'].trim()
-        : slug(plain(title) ?? 'project'),
+        : slugify(plain(title) ?? 'project', 'project'),
     languages,
     interventions,
     contexts: readContexts(doc['contexts']),
@@ -669,16 +669,6 @@ function asList(value: unknown): unknown[] {
 
 function put(target: Record<string, unknown>, key: string, value: unknown): void {
   if (value !== undefined) target[key] = value
-}
-
-function slug(name: string): string {
-  return (
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'project'
-  )
 }
 
 export function triccConfigText(files: ProjectFiles): string | undefined {

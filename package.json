@@ -11,6 +11,7 @@
     "test": "turbo run test",
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck",
+    "check:cycles": "node scripts/check-cycles.mjs",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,json,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,yaml}\"",

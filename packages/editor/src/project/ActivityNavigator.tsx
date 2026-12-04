@@ -15,6 +15,7 @@ import {
   type ConceptKey,
   type ParsedActivity,
   type Project,
+  slugify,
 } from '@tricc/core'
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { uniqueId } from '../lib/unique-id.js'
@@ -232,7 +233,7 @@ export function ActivityNavigator({
     if (!draft) return
     if (draft.kind === 'activity') {
       const title = draft.name.trim()
-      const base = slugId(title)
+      const base = slugify(title)
       if (!base) return
       const id = uniqueId(base, taken)
       mutate((tx) => tx.addActivity(createActivity({ id, title, language: lang })))
@@ -242,7 +243,7 @@ export function ActivityNavigator({
     }
     if (draft.kind === 'block') {
       const title = draft.name.trim()
-      const base = slugId(title)
+      const base = slugify(title)
       if (!base) return
       const id = uniqueId(base, taken)
       mutate((tx) => tx.addActivity(createBlock({ id, title, language: lang })))
@@ -850,7 +851,7 @@ function LibraryDraftDialog({
   onConfirm: () => void
 }) {
   const cardRef = useRef<HTMLFormElement>(null)
-  const activityBase = draft.kind !== 'process' ? slugId(draft.name) : ''
+  const activityBase = draft.kind !== 'process' ? slugify(draft.name) : ''
   const savedAs =
     draft.kind !== 'process'
       ? activityBase
@@ -1131,14 +1132,6 @@ function importDetail(row: ImportRow): string {
   }
   if (row.renamedFrom) return `Saved as ${row.activity.id}.`
   return row.activity.id
-}
-
-function slugId(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }
 
 /** A collapsed row overflows sideways. An expanded panel overflows downward. */

@@ -3,7 +3,23 @@ import { localizedTextSchema } from './localized.js'
 import { expressionSchema } from './expression.js'
 import { FHIR_CODE, conceptRefSchema } from './concept.js'
 import { NODE_TYPES, canonicalNodeType } from './node-types.js'
-import { PARAM_TYPES } from '../../model/types.js'
+
+/**
+ * Parameter types (tricc_oo block-params spec §2). The first four are the primitive ones the
+ * editor offers by default; each declared one is a concept in the calculate dictionary. `name`,
+ * `concept` and `expression` are substitution-only advanced types and have no concept.
+ */
+export const PARAM_TYPES = [
+  'boolean',
+  'number',
+  'string',
+  'choice',
+  'name',
+  'concept',
+  'expression',
+] as const
+export type ParamType = (typeof PARAM_TYPES)[number]
+export const PRIMITIVE_PARAM_TYPES: readonly ParamType[] = ['boolean', 'number', 'string', 'choice']
 
 /**
  * Identifier fragment used for node `name` — what CQL references and what exports mangle.

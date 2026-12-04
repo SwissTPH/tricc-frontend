@@ -24,3 +24,17 @@ export function collectLabels(lists: Iterable<readonly string[] | undefined>): s
   for (const list of lists) for (const label of list ?? []) all.add(label)
   return [...all].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
 }
+
+/**
+ * A lower-case id from a name: runs of anything but `a-z` and `0-9` become one `-`, with none
+ * at either end. Empty (a name with no letter or digit) gives `fallback`.
+ */
+export function slugify(text: string, fallback = ''): string {
+  return (
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || fallback
+  )
+}

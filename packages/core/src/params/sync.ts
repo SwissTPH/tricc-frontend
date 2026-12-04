@@ -6,7 +6,7 @@ import type {
   ParamValue,
   Project,
 } from '../model/types.js'
-import { PRIMITIVE_PARAM_TYPES } from '../model/types.js'
+import { PRIMITIVE_PARAM_TYPES } from '../format/schema/activity.js'
 import {
   calculateCodeSystem,
   emptyCodeSystem,

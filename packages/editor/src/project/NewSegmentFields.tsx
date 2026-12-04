@@ -4,6 +4,7 @@ import {
   processOf,
   type Activity,
   type Project,
+  slugify,
 } from '@tricc/core'
 import { Input } from '../components/ui/input.js'
 import { uniqueId } from '../lib/unique-id.js'
@@ -56,10 +57,10 @@ export function plannedSegment(
   taken: Set<string>,
 ): { id: string; process: string; title: string } | undefined {
   const process = draft.process.trim()
-  const processBase = slugId(process)
+  const processBase = slugify(process)
   if (!processBase) return undefined
   const name = segmentName(draft).trim()
-  const nameBase = draft.named ? slugId(name) : ''
+  const nameBase = draft.named ? slugify(name) : ''
   const id = nameBase ? uniqueId(nameBase, taken) : uniqueId(`${processBase}-process`, taken)
   return { id, process, title: name || process }
 }
@@ -163,12 +164,4 @@ export function NewSegmentFields({
       </p>
     </div>
   )
-}
-
-function slugId(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }

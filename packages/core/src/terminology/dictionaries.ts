@@ -1,6 +1,5 @@
 import type { CodeSystem, Project } from '../model/types.js'
 import { isCalculated, type NodeType } from '../format/schema/node-types.js'
-import { defaultCodeSystem, findCodeSystem } from './usage.js'
 
 /**
  * The project's data dictionaries, listed like activities (feature/20261014-project-search-and-dictionaries.md).
@@ -137,4 +136,24 @@ export function emptyCodeSystem(dictionary: Dictionary): CodeSystem {
     concepts: {},
     conceptOrder: [],
   }
+}
+
+/** `tricc.yaml` names the default CodeSystem by url, name, or id. */
+export function findCodeSystem(project: Project, ref: string | undefined): CodeSystem | undefined {
+  if (!ref) return undefined
+  return (
+    project.codeSystems[ref] ??
+    Object.values(project.codeSystems).find((cs) => cs.name === ref || cs.id === ref)
+  )
+}
+
+export function defaultCodeSystem(project: Project): CodeSystem | undefined {
+  // A dictionary with a role (calculate, retrieve) is never the default one, even alone.
+  const plain = Object.values(project.codeSystems).filter(
+    (cs) => !(cs.meta?.tag ?? []).some((t) => t.system === CODESYSTEM_ROLE),
+  )
+  return (
+    findCodeSystem(project, project.defaultCodeSystem) ??
+    (Object.keys(project.codeSystems).length === 1 && plain.length === 1 ? plain[0] : undefined)
+  )
 }

@@ -1,4 +1,5 @@
 import type { Project } from './model/types.js'
+import type { OpenProject } from './open-project.js'
 import type { CapabilityRegistry } from './ports/capability-registry.js'
 import type {
   CollaborationPort,
@@ -51,15 +52,7 @@ export type CapabilityRegistryFactory = (
   token?: string,
 ) => CapabilityRegistry
 
-export interface OpenProject {
-  ref: ProjectRef
-  document: ProjectDocument
-  /** The file set as last written or read — the baseline for incremental saves. */
-  baseline: ProjectFiles
-  migratedFrom?: string
-  /** What reading the files changed or could not take as written (`ReadResult.warnings`). */
-  warnings?: string[]
-}
+export type { OpenProject } from './open-project.js'
 
 export class TriccRuntime {
   readonly persistence: PersistencePort

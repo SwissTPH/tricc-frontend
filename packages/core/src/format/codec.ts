@@ -3,8 +3,6 @@ import type {
   ActivityParam,
   CodeSystem,
   Concept,
-  Intervention,
-  Project,
   TriccEdge,
   TriccNode,
   Designation,
@@ -18,12 +16,6 @@ import {
   type EdgeInput,
   type ParamInput,
 } from './schema/activity.js'
-import {
-  projectSchema,
-  refOf,
-  type ProjectInput,
-  type InterventionInput,
-} from './schema/project.js'
 import {
   codeSystemSchema,
   readProperty,
@@ -247,23 +239,6 @@ export function encodeParam(p: ActivityParam): Record<string, unknown> {
   return o
 }
 
-function decodeIntervention(raw: InterventionInput, lang: string): Intervention {
-  const i: Intervention = {
-    id: raw.id,
-    activities: raw.activities.map((r) => ({ ref: refOf(r) })),
-  }
-  const name = raw.name ?? raw.code
-  if (name !== undefined) i.name = name
-  const t = loc(raw.title, lang)
-  if (t) i.title = t
-  const d = loc(raw.description, lang)
-  if (d) i.description = d
-  const app = expr(raw.applicability, lang)
-  if (app) i.applicability = app
-  if (raw.trigger) i.trigger = { ...raw.trigger }
-  return i
-}
-
 const CONCEPT_KEYS = new Set(['code', 'display', 'definition', 'designation', 'property'])
 
 /** The extension holding one expression of a custom retrieval (project-retrievals §1). */
@@ -376,33 +351,6 @@ export function decodeCodeSystem(input: unknown): CodeSystem {
   if (raw.description !== undefined) cs.description = raw.description
   if (raw.caseSensitive !== undefined) cs.caseSensitive = raw.caseSensitive
   return cs
-}
-
-/** Decode `project.json` only. Activities, code systems and libraries are attached separately. */
-export function decodeProjectMeta(
-  input: unknown,
-): Omit<Project, 'activities' | 'codeSystems' | 'libraries'> {
-  const raw: ProjectInput = projectSchema.parse(input)
-  const lang = raw.languages.default
-  const p: Omit<Project, 'activities' | 'codeSystems' | 'libraries'> = {
-    formatVersion: raw.formatVersion,
-    id: raw.id,
-    languages: { default: lang, available: [...raw.languages.available] },
-    interventions: raw.interventions.map((i) => decodeIntervention(i, lang)),
-    contexts: raw.contexts.map((c) => ({ ...c })),
-  }
-  if (raw.system !== undefined) p.system = raw.system
-  if (raw.code !== undefined) p.code = raw.code
-  if (raw.version !== undefined) p.version = raw.version
-  const t = loc(raw.title, lang)
-  if (t) p.title = t
-  const d = loc(raw.description, lang)
-  if (d) p.description = d
-  if (raw.terminology.default !== undefined) p.defaultCodeSystem = raw.terminology.default
-  if (raw.terminology.calculate !== undefined) p.calculateCodeSystem = raw.terminology.calculate
-  if (raw.terminology.retrieve !== undefined) p.retrieveCodeSystem = raw.terminology.retrieve
-  if (raw.mediaPath !== undefined) p.mediaPath = raw.mediaPath
-  return p
 }
 
 // ---------------------------------------------------------------- encode
@@ -518,57 +466,6 @@ export function encodeActivity(
   return o
 }
 
-export function encodeProjectMeta(p: Project): Record<string, unknown> {
-  const lang = p.languages.default
-  const o: Record<string, unknown> = {}
-  put(o, 'formatVersion', p.formatVersion)
-  put(o, 'id', p.id)
-  put(o, 'system', p.system)
-  put(o, 'code', p.code)
-  put(o, 'version', p.version)
-  put(o, 'title', p.title && fromLocalized(p.title, lang))
-  put(o, 'description', p.description && fromLocalized(p.description, lang))
-  o['languages'] = { default: lang, available: [...p.languages.available] }
-  put(
-    o,
-    'interventions',
-    p.interventions.map((i) => {
-      const io: Record<string, unknown> = {}
-      put(io, 'id', i.id)
-      put(io, 'name', i.name)
-      put(io, 'title', i.title && fromLocalized(i.title, lang))
-      put(io, 'description', i.description && fromLocalized(i.description, lang))
-      put(io, 'applicability', i.applicability && fromExpression(i.applicability, lang))
-      put(io, 'trigger', i.trigger && { ...i.trigger })
-      io['activities'] = i.activities.map((r) => r.ref)
-      return io
-    }),
-  )
-  put(
-    o,
-    'contexts',
-    p.contexts.map((c) => ({ ...c })),
-  )
-  const term: Record<string, unknown> = {}
-  const csPaths = Object.values(p.codeSystems)
-    .map((cs) => `terminology/${cs.id}.codesystem.json`)
-    .sort()
-  put(term, 'codeSystems', csPaths)
-  put(term, 'default', p.defaultCodeSystem)
-  put(term, 'calculate', p.calculateCodeSystem)
-  put(term, 'retrieve', p.retrieveCodeSystem)
-  put(o, 'terminology', term)
-  put(
-    o,
-    'cqlLibraries',
-    Object.keys(p.libraries)
-      .sort()
-      .map((n) => `cql/${n}.cql`),
-  )
-  put(o, 'mediaPath', p.mediaPath)
-  return o
-}
-
 export function encodeCodeSystem(cs: CodeSystem): Record<string, unknown> {
   const o: Record<string, unknown> = { resourceType: 'CodeSystem' }
   put(o, 'id', cs.id)
@@ -643,4 +540,4 @@ export function encodeCodeSystem(cs: CodeSystem): Record<string, unknown> {
   return o
 }
 
-export { refOf, sortKeys }
+export { sortKeys }

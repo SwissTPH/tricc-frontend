@@ -12,8 +12,10 @@ import {
   contextUsesPeriod,
   effectiveFunction,
   RETRIEVAL_CONTEXTS,
+  isRetrievalCode,
 } from './retrieval.js'
-import { defaultCodeSystem, lookupConcept } from './usage.js'
+import { defaultCodeSystem } from './dictionaries.js'
+import { lookupConcept } from './usage.js'
 import { conceptRefSystem, conceptRefText, parseConceptRef } from './concept-ref.js'
 
 /**
@@ -69,7 +71,7 @@ export interface ProjectRetrieval {
 
 /** Whether a library entry is a retrieval: `define "#code"`. */
 export function isRetrievalEntry(entry: LibraryEntry): boolean {
-  return entry.kind === 'define' && entry.code.startsWith('#')
+  return entry.kind === 'define' && isRetrievalCode(entry.code)
 }
 
 /** Read a retrieval from its tags. `reads` is `code` or `system|code`. */
