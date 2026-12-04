@@ -1,6 +1,8 @@
 import type { Project } from '../model/types.js'
 import {
   findFunction,
+  functionCallGraph,
+  functionCycles,
   projectFunctions,
   projectLibraries,
   recursionPath,
@@ -67,6 +69,9 @@ export function validateFunctions(project: Project): Issue[] {
   for (const lib of projectLibraries(project))
     for (const e of lib.entries) if (e.kind === 'define') names.add(e.code.toLowerCase())
 
+  // One call graph for every function; a path is looked for only where there is a cycle.
+  const calls = functionCallGraph(functions)
+  const recursive = functionCycles(functions, calls)
   for (const fn of functions) {
     const where = functionLocation(fn)
     for (const p of fn.problems) issues.push(issue(p.code, 'error', p.message, where))
@@ -81,7 +86,7 @@ export function validateFunctions(project: Project): Issue[] {
         ),
       )
     }
-    const path = recursionPath(functions, fn.code)
+    const path = recursive.has(fn.code) ? recursionPath(functions, fn.code, calls) : undefined
     if (path) {
       issues.push(
         issue(

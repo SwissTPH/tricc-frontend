@@ -284,6 +284,42 @@ describe('validation', () => {
       issues.some((i) => i.rule === 'activity.unassigned' && i.location.activityId === 'spare'),
     ).toBe(false)
   })
+
+  it('walks a deep call graph without following every path (#96)', () => {
+    // 16 layers of two blocks, each calling both blocks of the next layer: 2^16 paths.
+    const project = createProject({ id: 'deep', title: 'Deep' })
+    for (let layer = 0; layer < 16; layer++) {
+      for (const side of ['a', 'b']) {
+        const block = createBlock({ id: `l${layer}${side}`, title: `L${layer}${side}` })
+        if (layer < 15) {
+          addNode(block, call('ca', 'block', `l${layer + 1}a`))
+          addNode(block, call('cb', 'block', `l${layer + 1}b`))
+        }
+        project.activities[block.id] = block
+      }
+    }
+    // A loop elsewhere, that the deep graph does not reach.
+    for (const [id, to] of [
+      ['x', 'y'],
+      ['y', 'x'],
+    ]) {
+      const block = createBlock({ id: id!, title: id!.toUpperCase() })
+      addNode(block, call('c', 'block', to!))
+      project.activities[id!] = block
+    }
+    let reads = 0
+    project.activities = new Proxy(project.activities, {
+      get(target, key, receiver) {
+        reads++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const loops = validateProject(project).filter((i) => i.rule === 'block.cycle')
+    expect(loops.map((i) => i.message)).toEqual([
+      '“X” uses itself through “Y”. A page cannot call itself.',
+    ])
+    expect(reads).toBeLessThan(20_000)
+  })
 })
 
 describe('draw.io', () => {

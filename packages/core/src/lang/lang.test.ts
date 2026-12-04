@@ -10,6 +10,7 @@ import {
   LANG_VERSION,
   MEANING,
   cellMatches,
+  cqlErrors,
   cqlKind,
   cqlUses,
   isExpressionArg,
@@ -210,5 +211,16 @@ describe('validation with the shared parser', () => {
       )
     expect(rules()).toContain('call.value-not-allowed')
     expect(rules(langValidation)).not.toContain('call.value-not-allowed')
+  })
+})
+
+describe('parse once per text (#96)', () => {
+  it('keeps the errors and uses of an expression between validations', () => {
+    const ok = '"weight" > 10 and Count("signs") > 2'
+    const bad = '"weight" >'
+    expect(cqlUses(ok)).toBe(cqlUses(ok))
+    expect(cqlErrors(bad)).toBe(cqlErrors(bad))
+    expect(cqlErrors(bad)).not.toEqual([])
+    expect(cqlUses(ok).operators.size).toBeGreaterThan(0)
   })
 })

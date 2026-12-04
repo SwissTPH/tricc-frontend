@@ -2,6 +2,7 @@ import type { CodeSystem, Concept, Project } from '../model/types.js'
 import type { CallProblem } from '../lang/call-binding.js'
 import { calculateCodeSystem, emptyCodeSystem, projectDictionaries } from './dictionaries.js'
 import { parseConceptRef } from './concept-ref.js'
+import { cyclicNodes } from '../model/graph.js'
 
 /**
  * The project's CQL libraries read as entries (feature/20261201-calculate-functions.md §1).
@@ -338,10 +339,22 @@ export function readLibrary(key: string, text: string): ParsedLibrary {
 }
 
 /** Every library of the project, read. Sorted by key. */
+// Snapshots are immutable and share an unchanged `libraries` record (R1), so the parse is kept
+// per record object (fix/20261204-project-rescans.md R3).
+const parsedLibraries = new WeakMap<object, ParsedLibrary[]>()
+
+/**
+ * Every library, parsed, by key. Kept per `project.libraries` object: change a project's
+ * libraries by giving it a new record, not in place.
+ */
 export function projectLibraries(project: Pick<Project, 'libraries'>): ParsedLibrary[] {
-  return Object.keys(project.libraries)
+  const known = parsedLibraries.get(project.libraries)
+  if (known) return [...known]
+  const parsed = Object.keys(project.libraries)
     .sort()
     .map((key) => readLibrary(key, project.libraries[key] ?? ''))
+  parsedLibraries.set(project.libraries, parsed)
+  return [...parsed]
 }
 
 /** Every entry of every library. */
@@ -794,16 +807,33 @@ export function calledFunctions(body: string, known: readonly string[]): string[
   return [...out]
 }
 
+/** The functions each function's body calls, by code: every body scanned once. */
+export function functionCallGraph(functions: readonly ProjectFunction[]): Map<string, string[]> {
+  const known = functions.map((f) => f.code)
+  return new Map(functions.map((f) => [f.code, calledFunctions(f.body, known)]))
+}
+
+/**
+ * The functions that call themselves, directly or through others: those on a cycle of the call
+ * graph, found in one pass.
+ */
+export function functionCycles(
+  functions: readonly ProjectFunction[],
+  calls: Map<string, string[]> = functionCallGraph(functions),
+): Set<string> {
+  return cyclicNodes(calls)
+}
+
 /**
  * A path of calls from `code` back to itself through the function bodies (`['A', 'B', 'A']`),
- * or undefined when it does not call itself.
+ * or undefined when it does not call itself. `calls` is `functionCallGraph(functions)`, when the
+ * caller has it already.
  */
 export function recursionPath(
   functions: readonly ProjectFunction[],
   code: string,
+  calls: Map<string, string[]> = functionCallGraph(functions),
 ): string[] | undefined {
-  const known = functions.map((f) => f.code)
-  const calls = new Map(functions.map((f) => [f.code, calledFunctions(f.body, known)]))
   const start = findFunction(functions, code)?.code
   if (!start) return undefined
   const stack: string[] = [start]
