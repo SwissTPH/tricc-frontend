@@ -13,14 +13,7 @@ import {
   type NodeChange,
   type ReactFlowInstance,
 } from '@xyflow/react'
-import {
-  isExtensionTarget,
-  isTextNode,
-  type Activity,
-  type Issue,
-  type NodeType,
-  type Project,
-} from '@tricc/core'
+import { isExtensionTarget, isTextNode, type Activity, type Issue, type Project } from '@tricc/core'
 import { useCanWrite, useEditorPreferences, useMutate } from '../../runtime/context.js'
 import { expressionNames, renderCqlLabels } from '../../cql/names.js'
 import { FollowContext, TriccNodeView } from './TriccNode.js'

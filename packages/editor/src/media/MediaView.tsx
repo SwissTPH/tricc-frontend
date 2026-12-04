@@ -20,6 +20,7 @@ import {
 import { useEditorPreferences } from '../runtime/context.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
+import { errorMessage } from '../lib/error-message.js'
 
 /**
  * The image library (feature/20261012-images.md §5): every picture of the project, what uses
@@ -171,7 +172,7 @@ function MediaTile({
       const prepared = await prepareImage(file, imageMaxWidth)
       mutate((tx) => tx.replaceImage({ id: image.id, ...prepared }))
     } catch (error) {
-      onError(error instanceof Error ? error.message : String(error))
+      onError(errorMessage(error))
     }
   }
 

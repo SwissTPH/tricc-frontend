@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createProject, createTriccRuntime, type Project } from '@tricc/core'
@@ -10,8 +10,15 @@ import {
 } from '@tricc/adapters-memory'
 import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js'
 import { ActivityEditor } from './ActivityEditor.js'
+import { loadLang } from '../cql/lang.js'
 
 /** A sequence-driven calculation lists the paths that make it true (fix/20261126-sequence-calculate.md). */
+
+// The CQL fields load @tricc/core/lang lazily; load it before the tests so none ends while the
+// import is still in flight (vitest then reports EnvironmentTeardownError and exits 1).
+beforeAll(async () => {
+  await loadLang()
+})
 
 function seed(): Project {
   const project = createProject({ id: 'test-guideline', title: 'Test guideline' })

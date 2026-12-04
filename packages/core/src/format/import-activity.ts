@@ -139,11 +139,3 @@ function schemaMessage(error: unknown): string {
   }
   return 'This file is not an activity file.'
 }
-
-function slug(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-}

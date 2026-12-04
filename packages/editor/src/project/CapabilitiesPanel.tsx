@@ -18,6 +18,7 @@ import {
 import { useCanWrite, useMutate, useProjectSnapshot, useRuntime } from '../runtime/context.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
+import { errorMessage } from '../lib/error-message.js'
 
 type Source = 'npm' | 'github'
 
@@ -59,7 +60,7 @@ export function CapabilitiesPanel() {
     try {
       await what()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e))
+      setMessage(errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -136,7 +137,7 @@ export function CapabilitiesPanel() {
       const changes = diffStatements(resolveStatement(pkg, before), resolveStatement(pkg, after))
       setPending({ pkg, statement, changes })
     } catch (e) {
-      throw new Error(e instanceof Error ? e.message : String(e))
+      throw new Error(errorMessage(e))
     }
   }
 

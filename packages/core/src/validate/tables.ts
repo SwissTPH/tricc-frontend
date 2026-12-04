@@ -36,9 +36,21 @@ export function validateTables(project: Project): Issue[] {
     issues.push(...callIssues(call, tables, where, site.text, project))
   }
 
+  const callsByTable = new Map<string, typeof calls>()
+  for (const c of calls) {
+    const id = c.call.table
+    if (id === undefined) continue
+    const list = callsByTable.get(id)
+    if (list) list.push(c)
+    else callsByTable.set(id, [c])
+  }
+  // Built once for every table: both scan the whole project.
+  const retrievals = projectRetrievalCodes(project)
+  const conceptNames = conceptNameSet(project)
+
   for (const id of Object.keys(tables).sort()) {
     const table = tables[id]!
-    const used = calls.filter((c) => c.call.table === id)
+    const used = callsByTable.get(id) ?? []
     const listed = used.some((c) => c.call.function === 'DMNList')
     for (const p of tableProblems(table, {
       listValues: table.hitPolicy === 'rule_order' || listed,
@@ -51,7 +63,7 @@ export function validateTables(project: Project): Issue[] {
         }),
       )
     }
-    issues.push(...columnIssues(project, table))
+    issues.push(...columnIssues(project, table, retrievals, conceptNames))
     if (used.length === 0) {
       issues.push(
         issue(
@@ -234,7 +246,12 @@ function quantityResultIssue(call: TableCall, table: DecisionTable, text: string
   return `${call.name}('${table.id}', …) gives a Quantity in ${result.unit}; compare it with a quantity such as 1 '${result.unit}', not a plain number.`
 }
 
-function columnIssues(project: Project, table: DecisionTable): Issue[] {
+function columnIssues(
+  project: Project,
+  table: DecisionTable,
+  retrievals: ReadonlySet<string>,
+  conceptNames: ReadonlySet<string>,
+): Issue[] {
   const out: Issue[] = []
   const at = (column: number): IssueLocation => ({ tableId: table.id, column })
   if (table.inputs.length === 0 || table.outputs.length === 0) {
@@ -248,7 +265,6 @@ function columnIssues(project: Project, table: DecisionTable): Issue[] {
     )
   }
   const seen = new Set<string>()
-  const retrievals = projectRetrievalCodes(project)
   ;[...table.inputs, ...table.outputs].forEach((col, i) => {
     if (seen.has(col.name)) {
       out.push(
@@ -285,7 +301,7 @@ function columnIssues(project: Project, table: DecisionTable): Issue[] {
         ),
       )
     }
-    if (col.concept && !conceptExists(project, col.concept)) {
+    if (col.concept && !conceptNames.has(col.concept)) {
       out.push(
         issue(
           'E_DMN_CONCEPT',
@@ -308,4 +324,16 @@ export function conceptExists(project: Project, code: string): boolean {
   return Object.values(project.activities).some((a) =>
     Object.values(a.nodes).some((n) => n.name === code),
   )
+}
+
+/** Every name `conceptExists` accepts, collected in one pass over the project. */
+function conceptNameSet(project: Project): Set<string> {
+  const names = new Set<string>()
+  for (const cs of Object.values(project.codeSystems)) {
+    for (const code of Object.keys(cs.concepts)) names.add(code)
+  }
+  for (const a of Object.values(project.activities)) {
+    for (const n of Object.values(a.nodes)) if (n.name !== undefined) names.add(n.name)
+  }
+  return names
 }

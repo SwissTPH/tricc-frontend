@@ -5,6 +5,7 @@ import {
   RETRIEVAL_CODE,
   contextUsesPeriod,
   effectiveFunction,
+  functionReadsProblem,
   isIsoPeriod,
   projectExpressions,
   retrievalFunction,
@@ -119,6 +120,19 @@ export function validateRetrievals(project: Project): Issue[] {
             { ...at, field: 'reads' },
           ),
         )
+      } else if (f && r.reads && lookupConcept(project, r.reads)) {
+        // the engine rejects it (check_reads_resource); an unknown concept is reported below
+        const problem = functionReadsProblem(f.code, lookupConcept(project, r.reads))
+        if (problem) {
+          issues.push(
+            issue(
+              'retrieval.reads-not-drug',
+              'error',
+              `"${code}" reads "${r.reads.code}" with "${f.label}". ${problem}`,
+              { ...at, field: 'function' },
+            ),
+          )
+        }
       }
     }
     if (r.reads && !lookupConcept(project, r.reads)) {

@@ -3,10 +3,10 @@ export * from './theme/index.js'
 export {
   ProjectOverview,
   ValidationSummary,
-  uniqueId,
   type IssueLinks,
   type OverviewView,
 } from './project/Overview.js'
+export { uniqueId } from './lib/unique-id.js'
 export { ProjectWorkspace, type ProjectWorkspaceFrame } from './project/ProjectWorkspace.js'
 export { InterventionDialog, segmentsOf } from './project/InterventionEditor.js'
 export { InterventionTable } from './project/InterventionTable.js'

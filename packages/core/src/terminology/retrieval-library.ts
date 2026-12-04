@@ -7,7 +7,12 @@ import {
   retrieveCodeSystem,
 } from './dictionaries.js'
 import { LOGIC_LIBRARY, projectLibraries, type LibraryEntry } from './logic-library.js'
-import { contextUsesPeriod, effectiveFunction, RETRIEVAL_CONTEXTS } from './retrieval.js'
+import {
+  conceptResource,
+  contextUsesPeriod,
+  effectiveFunction,
+  RETRIEVAL_CONTEXTS,
+} from './retrieval.js'
 import { defaultCodeSystem, lookupConcept } from './usage.js'
 import { conceptRefSystem, conceptRefText, parseConceptRef } from './concept-ref.js'
 
@@ -15,7 +20,8 @@ import { conceptRefSystem, conceptRefText, parseConceptRef } from './concept-ref
  * Retrievals in the logic library (feature/20261201-calculate-functions.md §4, mirror
  * `tricc/feature/20261201-logic-library-retrievals.md`): a retrieval is a `define "#code"` whose
  * doc-comment tags hold what the form edits. The tags are the source of truth; the body is the
- * CQL the engine writes for FHIR (`retrievalCqlBody`), so the file is a complete library.
+ * CQL the engine writes for FHIR (`retrievalCqlBody`): its Helper read with the records query
+ * inlined, on one line, so the file is a complete library.
  *
  * ```cql
  * /*
@@ -25,7 +31,7 @@ import { conceptRefSystem, conceptRefText, parseConceptRef } from './concept-ref
  *  * @retrieval.period: P30D
  *  *\/
  * define "#prev_weight":
- *   ValueAsDecimal(GetHistoryObservationValueSince('weight', Now() - 30 days, 1, null))
+ *   ValueAsDecimal(First(("HistoryObservations") O where ObservationHasCode(O, 'weight') and (O.effective as FHIR.dateTime).value >= Now() - 30 days sort by (effective as FHIR.dateTime).value desc)).value)
  * ```
  *
  * A custom retrieval's body is its CQL with `{{code}}` and `{{period}}` filled in (a placeholder
@@ -176,7 +182,7 @@ export function projectRetrievals(project: Project): ProjectRetrieval[] {
   return out
 }
 
-// --- the CQL body: a port of tricc_oo/converters/fhir/populate_helper.retrieval_cql_expression ---
+// --- the CQL body: a port of tricc_oo/converters/fhir/populate_helper.retrieval_library_body ---
 
 const PATIENT_CQL: Record<string, string> = {
   AgeInDays: 'AgeInDays',
@@ -225,8 +231,98 @@ const VALUE_AS: Record<string, string> = {
   boolean: 'ValueAsBoolean',
   date: 'ValueAsDate',
 }
-/** Concept types stored as a FHIR Condition (engine `CONCEPT_TYPE_TO_FHIR`, prefix match). */
-const CONDITION_TYPES = ['diagnosis', 'proposed_diagnosis']
+/**
+ * A concept's records per FHIR resource (engine `populate_helper._RECORDS`): the alias, the shared
+ * define by context, the match (`{code}`, and `{start}` for a drug's validity window) and the
+ * time a history window applies to (none for a drug: the validity rule is the window).
+ */
+const RECORDS: Record<
+  string,
+  { alias: string; sources: { encounter: string; history: string }; match: string; time?: string }
+> = {
+  Observation: {
+    alias: 'O',
+    sources: { encounter: 'EncounterObservations', history: 'HistoryObservations' },
+    match: "ObservationHasCode(O, '{code}')",
+    time: '(O.effective as FHIR.dateTime).value',
+  },
+  Condition: {
+    alias: 'C',
+    sources: { encounter: 'EncounterConditions', history: 'HistoryConditions' },
+    match:
+      "ConditionHasCode(C, '{code}') and ConditionVerificationCode(C) != 'refuted' and ConditionVerificationCode(C) != 'entered-in-error'",
+    time: 'ConditionDate(C)',
+  },
+  Procedure: {
+    alias: 'P',
+    sources: { encounter: 'EncounterProcedures', history: 'HistoryProcedures' },
+    match: "ProcedureHasCode(P, '{code}')",
+    time: 'ProcedureTime(P)',
+  },
+  MedicationRequest: {
+    alias: 'M',
+    sources: { encounter: 'EncounterMedicationRequests', history: 'HistoryMedicationRequests' },
+    match: "MedicationRequestHasCode(M, '{code}') and IsValidMedicationRequest(M, {start}, Now())",
+  },
+  MedicationDispense: {
+    alias: 'D',
+    sources: { encounter: 'EncounterMedicationDispenses', history: 'HistoryMedicationDispenses' },
+    match: "MedicationDispenseHasCode(D, '{code}')",
+    time: 'D.whenHandedOver.value',
+  },
+}
+/** Sort key of each resource's records (engine `_RECORDS_SORT`). */
+const RECORDS_SORT: Record<string, string> = {
+  Observation: '(effective as FHIR.dateTime).value',
+  Condition: 'recordedDate.value',
+  Procedure: '(performed as FHIR.dateTime).value',
+  MedicationRequest: 'authoredOn.value',
+  MedicationDispense: 'whenHandedOver.value',
+}
+/** `resource.function` → the read of `{records}` (engine `_RECORD_READS`); missing: unsupported. */
+const RECORD_READS: Record<string, string> = {
+  'Observation.Latest': 'First({records}).value',
+  'Observation.Exists': 'exists({records})',
+  'Observation.Count': 'Count({records})',
+  'Observation.LatestDate': '(First({records}).effective as FHIR.dateTime).value',
+  'Condition.Latest': 'exists({records})',
+  'Condition.Exists': 'exists({records})',
+  'Condition.Count': 'Count({records})',
+  'Condition.LatestDate': 'Max(({records}) C return ConditionDate(C))',
+  'Procedure.Latest': 'exists({records})',
+  'Procedure.Exists': 'exists({records})',
+  'Procedure.Count': 'Count({records})',
+  'Procedure.LatestDate': 'Max(({records}) P return ProcedureTime(P))',
+  'MedicationRequest.Latest': 'exists({records})',
+  'MedicationRequest.Exists': 'exists({records})',
+  'MedicationRequest.Count': 'Count({records})',
+  'MedicationRequest.LatestDate': 'First({records}).authoredOn.value',
+  'MedicationRequest.Dosage': 'MedicationRequestDosage(First({records}))',
+  'MedicationRequest.Drug': 'MedicationRequestCode(First({records}))',
+  'MedicationRequest.Duration': 'MedicationRequestDuration(First({records}))',
+  'MedicationRequest.Quantity': 'MedicationRequestQuantity(First({records}))',
+  'MedicationRequest.Dispensed': 'MedicationRequestDispensed(First({records}))',
+  'MedicationDispense.Latest': 'exists({records})',
+  'MedicationDispense.Exists': 'exists({records})',
+  'MedicationDispense.Count': 'Count({records})',
+  'MedicationDispense.LatestDate': 'Max(({records}) D return D.whenHandedOver.value)',
+}
+
+/**
+ * The records query of a timed retrieval, on one line (engine `records_define_body`, whitespace
+ * joined): the concept's records in the encounter or the window, latest first.
+ */
+function recordsQuery(
+  resource: string,
+  context: 'encounter' | 'history',
+  code: string,
+  since: string | undefined,
+): string {
+  const { alias, sources, match, time } = RECORDS[resource]!
+  let where = match.replace('{code}', () => code).replace('{start}', () => since ?? 'Now()')
+  if (since && time) where += ` and ${time} >= ${since}`
+  return `("${sources[context]}") ${alias} where ${where} sort by ${RECORDS_SORT[resource]} desc`
+}
 
 /** `P3M` → `Now() - 3 months`; undefined for a time part or no amount (engine `cql_lookback_start`). */
 export function cqlLookbackStart(period: string | undefined): string | undefined {
@@ -278,8 +374,9 @@ export function customCql(r: Retrieval): string | undefined {
 }
 
 /**
- * The CQL body the engine writes for a retrieval in the FHIR Helper library
- * (`retrieval_cql_expression`). `null` when it has none (a custom one without CQL).
+ * The CQL body of a retrieval's `define "#code"` in a logic library, as the engine writes it
+ * (`retrieval_library_body`): the FHIR Helper read with its records query inlined, on one line.
+ * `null` when it has none (a custom one without CQL, a read the engine does not support).
  */
 export function retrievalCqlBody(project: Project, r: Retrieval): string {
   const fn = effectiveFunction(r)
@@ -290,40 +387,22 @@ export function retrievalCqlBody(project: Project, r: Retrieval): string {
   if (fn.code === 'PatientValue')
     return PATIENT_FIELDS[code.toLowerCase()] ?? `GetPatientValue('${code}')`
   if (VALUE_CQL[fn.code]) return `${VALUE_CQL[fn.code]}('${code}')`
-  const conceptType = (read?.conceptType ?? '').toLowerCase().trim()
-  const condition = CONDITION_TYPES.some((t) => conceptType.startsWith(t))
+  if (r.context !== 'encounter' && r.context !== 'history') return 'null'
+  // an unmapped resource (Encounter, Patient…) reads as an Observation, as the engine does
+  const mapped = conceptResource(read?.conceptType)
+  const resource = RECORDS[mapped] ? mapped : 'Observation'
+  const template = RECORD_READS[`${resource}.${fn.code}`]
+  if (!template) return 'null'
+  const since = r.context === 'history' ? cqlLookbackStart(r.period) : undefined
+  let records = `(${recordsQuery(resource, r.context, code, since)})`
+  if (resource === 'Observation' && r.context === 'encounter' && fn.code === 'Latest')
+    // the default repeat slot, as GetObservationValue
+    records = `((${records}) O where ObservationRepeatIndex(O) is null or ObservationRepeatIndex(O) = 1)`
+  const expression = template.replace('{records}', () => records)
+  if (resource !== 'Observation' || fn.code !== 'Latest') return expression
   const valueType = fn.valueType === 'source' ? read?.dataType : fn.valueType
-  const asValue = (accessor: string) => {
-    const f = VALUE_AS[ITEM_TYPE[valueType ?? 'string'] ?? 'string']
-    return f ? `${f}(${accessor})` : accessor
-  }
-  if (r.context === 'encounter') {
-    if (fn.code === 'Latest')
-      return condition
-        ? `GetEncounterConditionValue('${code}')`
-        : asValue(`GetEncounterObservationValue('${code}', null, null)`)
-    if (fn.code === 'Exists')
-      return condition ? `GetConditionValue('${code}')` : `exists(GetObservations('${code}'))`
-    if (fn.code === 'Count')
-      return condition
-        ? `Count(GetActiveConditions('${code}'))`
-        : `Count(GetObservations('${code}'))`
-  }
-  if (r.context === 'history') {
-    const since = (r.period && cqlLookbackStart(r.period)) || 'null'
-    if (condition) {
-      if (fn.code === 'Latest' || fn.code === 'Exists') return `GetHistoryConditionValue('${code}')`
-      if (fn.code === 'Count')
-        return `Count([Condition] C where ConditionHasCode(C, '${code}') and ConditionVerificationCode(C) != 'refuted' and ConditionVerificationCode(C) != 'entered-in-error')`
-    }
-    if (fn.code === 'Latest')
-      return asValue(`GetHistoryObservationValueSince('${code}', ${since}, 1, null)`)
-    if (fn.code === 'Exists')
-      return `GetHistoryObservationSince('${code}', ${since}, 1, null) is not null`
-    if (fn.code === 'Count')
-      return `Count([Observation] O where ObservationHasCode(O, '${code}') and O.status in {'final', 'amended', 'corrected'} and (${since} is null or (O.effective as FHIR.dateTime).value >= ${since}))`
-  }
-  return 'null'
+  const as = VALUE_AS[ITEM_TYPE[valueType ?? 'string'] ?? 'string']
+  return as ? `${as}(${expression})` : expression
 }
 
 /** The doc comment and `define "#code"` of a retrieval, as the editor writes it. */

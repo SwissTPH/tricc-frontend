@@ -27,6 +27,7 @@ import { Typeahead, type TypeaheadOption } from '../components/Typeahead.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { SimpleSelect } from '../components/ui/select.js'
+import { errorMessage } from '../lib/error-message.js'
 
 /**
  * A function of the logic library (feature/20261201-calculate-functions.md §3): name, label,
@@ -124,7 +125,7 @@ export function FunctionView({
       mutate((tx) => tx.saveFunction(plan))
       onSaved?.(plan.code)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     }
   }
 
