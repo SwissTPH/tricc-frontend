@@ -5,7 +5,6 @@ import {
   DESIGNATION_USES,
   PARAMETER_KIND,
   paramConceptCode,
-  INTERVENTION_SCOPE_URL,
   FLAVOUR_CODE,
   conceptFlavours,
   conceptRichText,
@@ -24,9 +23,7 @@ import {
   flavourScopeExtension,
   removeFlavour,
   renameFlavour,
-  scopeExtension,
   withConceptText,
-  withFlavour,
   withDesignationText,
   type Concept,
   type ConceptKey,
@@ -46,7 +43,6 @@ import { ensureDictionary } from './codeSystems.js'
 import { draggingFiles, imageFiles, useAddImages } from '../media/images.js'
 import { withPictureFirst } from '../media/attach.js'
 import { Button } from '../components/ui/button.js'
-import { Icon } from '../theme/Icon.js'
 import { Input } from '../components/ui/input.js'
 import { UnitInput } from '../components/UnitInput.js'
 import { SimpleSelect } from '../components/ui/select.js'
@@ -64,6 +60,27 @@ const USE_LABELS: Record<DesignationUse, string> = {
   help: 'Help',
 }
 const RICH: DesignationUse[] = ['q-display', 'hint', 'help']
+
+function unique<T>(items: T[]): T[] {
+  return [...new Set(items)]
+}
+
+/** A language code by name, in the project's default language (French for fr); undefined if unknown. */
+function languageName(code: string, inLang: string): string | undefined {
+  if (!code) return undefined
+  try {
+    const name = new Intl.DisplayNames([inLang, 'en'], { type: 'language' }).of(code)
+    return name && name !== code ? name : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A text of a designation on one line, for a card. */
+function toPlainText(d: Designation): string {
+  const text = designationText(d)
+  return typeof text === 'string' ? text : d.value
+}
 
 /**
  * What to open: an existing concept, or a new one to create (optionally prefilled). An
@@ -167,8 +184,14 @@ export function ConceptDialog({
   const cardRef = useRef<HTMLDivElement>(null)
   const addImages = useAddImages()
   const [pictureOver, setPictureOver] = useState(false)
-  // Rows added in this dialog stay in the table, whatever language they get.
-  const opened = useRef(draft.designations.length)
+  // The language cards of the Translations tab, the one picked, and the flavour its fields show.
+  const [langCards, setLangCards] = useState<string[]>(() =>
+    unique(
+      draft.designations.map((d) => d.language).filter((l) => l !== project.languages.default),
+    ),
+  )
+  const [pickedLang, setPickedLang] = useState<string | undefined>(undefined)
+  const [trFlavourPicked, setTrFlavour] = useState<string | undefined>(undefined)
   const readOnly = !canWrite
   // A parameter's concept is its declaration: edited in its page's settings, except its texts.
   const owner = existing?.kind === PARAMETER_KIND ? paramOwner(project, existing.code) : undefined
@@ -312,26 +335,93 @@ export function ConceptDialog({
           ).length
         : flavourUses(project, key, existing, originOf(f)).length
   const flavourCount = flavourCountOf(flavour)
-  // The texts shown above (the first in the default language for all interventions, per use)
-  // are not repeated in the table.
-  const main = new Set(
-    RICH.map((use) =>
-      draft.designations.findIndex(
-        (d, i) =>
-          i < opened.current && d.language === lang && isUnscoped(d) && designationUse(d) === use,
-      ),
-    ).filter((i) => i >= 0),
-  )
-  // Nor are the flavours' texts in the default language: the fields show them, per flavour.
-  for (const f of flavours) {
-    for (const use of RICH) {
-      const i = textIndex(use, f)
-      if (i >= 0) main.add(i)
-    }
+  // Translations: one card per language other than the default, kept while the dialog is open
+  // (even emptied), and the texts of the language picked, for the flavour picked.
+  const languages = unique([
+    ...langCards,
+    ...draft.designations.map((d) => d.language).filter((l) => l !== lang),
+  ])
+  const trLang =
+    pickedLang !== undefined && languages.includes(pickedLang) ? pickedLang : languages[0]
+  const trFlavour =
+    trFlavourPicked !== undefined && flavours.includes(trFlavourPicked)
+      ? trFlavourPicked
+      : undefined
+  const trIndex = (use: DesignationUse, l: string, f: string | undefined) =>
+    draft.designations.findIndex(
+      (d) =>
+        d.language === l &&
+        designationUse(d) === use &&
+        (f === undefined
+          ? isUnscoped(d)
+          : designationFlavour(d) === f && designationInterventions(d).length === 0),
+    )
+  const trOwn = (use: DesignationUse): DisplayText => {
+    const i = trLang === undefined ? -1 : trIndex(use, trLang, trFlavour)
+    return i >= 0 ? designationText(draft.designations[i]!) : ''
   }
-  const others = draft.designations
-    .map((d, index) => ({ d, index }))
-    .filter(({ index }) => !main.has(index))
+  const trPlain = (use: DesignationUse) => {
+    const i = trLang === undefined ? -1 : trIndex(use, trLang, trFlavour)
+    return i >= 0 ? draft.designations[i]!.value : ''
+  }
+  const setTrText = (use: DesignationUse, text: DisplayText) => {
+    if (trLang === undefined) return
+    const i = trFlavour === undefined ? -1 : trIndex(use, trLang, trFlavour)
+    // A flavour's text keeps its row while emptied, as on the Flavours tab.
+    if (i >= 0) updateAt(i, withDesignationText(draft.designations[i]!, text))
+    else
+      setDraft(
+        withConceptText(draft, use, trLang, text, lang, trFlavour ? { flavour: trFlavour } : {}),
+      )
+  }
+  // An empty field shows the default-language text it falls back to, or what it is for.
+  const trFallback = (use: DesignationUse) =>
+    conceptText(draft, use, lang, lang, trFlavour ? { flavour: trFlavour } : {}) ??
+    (use === 'q-display' ? draft.display : undefined) ??
+    (use === 'hint'
+      ? 'Optional: a short note shown under the question'
+      : use === 'help'
+        ? 'Optional: more detail the health worker can open'
+        : '')
+  // Texts of the language the fields do not show (for one intervention, or of another use).
+  const trKept =
+    trLang === undefined
+      ? 0
+      : draft.designations.filter(
+          (d) =>
+            d.language === trLang &&
+            (designationInterventions(d).length > 0 || designationUse(d) === undefined),
+        ).length
+  const previewOf = (l: string) => {
+    const i = trIndex('q-display', l, undefined)
+    const d = i >= 0 ? i : trIndex('display', l, undefined)
+    return d >= 0 ? toPlainText(draft.designations[d]!) : ''
+  }
+  const addLanguage = () => {
+    // The next project language without texts yet; otherwise the author types one.
+    const next = project.languages.available.find((l) => l !== lang && !languages.includes(l)) ?? ''
+    if (!languages.includes(next)) setLangCards([...langCards, next])
+    setPickedLang(next)
+  }
+  const renameLanguage = (to: string) => {
+    if (trLang === undefined || to === trLang) return
+    // The default language, or one already translated, would merge two sets of texts.
+    if (to === lang || languages.includes(to)) return
+    setLangCards(languages.map((l) => (l === trLang ? to : l)))
+    setDraft({
+      ...draft,
+      designations: draft.designations.map((d) =>
+        d.language === trLang ? { ...d, language: to } : d,
+      ),
+    })
+    setPickedLang(to)
+  }
+  const removeLanguage = () => {
+    if (trLang === undefined) return
+    setLangCards(languages.filter((l) => l !== trLang))
+    setDraft({ ...draft, designations: draft.designations.filter((d) => d.language !== trLang) })
+    setPickedLang(undefined)
+  }
   const updateAt = (index: number, d: Designation) =>
     setDraft({ ...draft, designations: draft.designations.map((x, i) => (i === index ? d : x)) })
 
@@ -742,199 +832,150 @@ export function ConceptDialog({
               </TabsContent>
             )}
             {translations && (
-              <TabsContent value="translations" className="tricc-form-grid">
-                {translations && (
-                  <>
-                    <p className="tricc-concept__intro">
-                      Texts in other languages, and wordings for a single intervention. A question
-                      shows them instead of the default texts in that language or intervention.
-                    </p>
-                    <datalist id="concept-languages">
-                      {project.languages.available.map((l) => (
-                        <option key={l} value={l} />
-                      ))}
-                    </datalist>
-                    {others.length > 0 && (
-                      <table className="tricc-concept__texts" data-testid="concept-texts">
-                        <thead>
-                          <tr>
-                            <th>Use</th>
-                            <th>Language</th>
-                            <th>Applies to</th>
-                            <th>Text</th>
-                            <th />
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {others.map(({ d, index }) => {
-                            const use = designationUse(d)
-                            const scope = designationInterventions(d)
-                            const flavour = designationFlavour(d)
-                            return (
-                              <tr key={index} data-testid={`concept-text-${index}`}>
-                                <td>
-                                  <SimpleSelect
-                                    testId={`concept-text-${index}-use`}
-                                    ariaLabel="Use"
-                                    value={use ?? 'other'}
-                                    disabled={readOnly || use === undefined}
-                                    onValueChange={(v) =>
-                                      updateAt(index, {
-                                        ...d,
-                                        use: { ...DESIGNATION_USES[v as DesignationUse] },
-                                      })
-                                    }
-                                    options={[
-                                      ...(Object.keys(USE_LABELS) as DesignationUse[]).map((u) => ({
-                                        value: u,
-                                        label: USE_LABELS[u],
-                                      })),
-                                      ...(use === undefined
-                                        ? [{ value: 'other', label: d.use?.code ?? 'Other' }]
-                                        : []),
-                                    ]}
-                                  />
-                                </td>
-                                <td>
-                                  <Input
-                                    data-testid={`concept-text-${index}-language`}
-                                    aria-label="Language"
-                                    placeholder="fr"
-                                    list="concept-languages"
-                                    htmlSize={4}
-                                    value={d.language}
-                                    disabled={readOnly}
-                                    onChange={(e) =>
-                                      updateAt(index, { ...d, language: e.target.value })
-                                    }
-                                  />
-                                </td>
-                                <td>
-                                  {scope.length > 1 ? (
-                                    <span>{scope.join(', ')}</span>
-                                  ) : (
-                                    <SimpleSelect
-                                      testId={`concept-text-${index}-scope`}
-                                      ariaLabel="Intervention"
-                                      value={scope[0] ?? ''}
-                                      disabled={readOnly}
-                                      onValueChange={(v) => {
-                                        const kept = (d.extension ?? []).filter(
-                                          (x) =>
-                                            (x as { url?: string }).url !== INTERVENTION_SCOPE_URL,
-                                        )
-                                        const extension = [...kept, ...scopeExtension(v ? [v] : [])]
-                                        const next: Designation = { ...d }
-                                        if (extension.length) next.extension = extension
-                                        else delete next.extension
-                                        updateAt(index, next)
-                                      }}
-                                      options={[
-                                        { value: '', label: 'All interventions' },
-                                        ...project.interventions.map((iv) => ({
-                                          value: iv.id,
-                                          label: resolve(iv.title, lang, lang) ?? iv.id,
-                                        })),
-                                      ]}
-                                    />
-                                  )}
-                                  {flavours.length > 0 && (
-                                    <SimpleSelect
-                                      testId={`concept-text-${index}-flavour`}
-                                      ariaLabel="Flavour"
-                                      value={flavour ?? ''}
-                                      disabled={readOnly}
-                                      onValueChange={(v) =>
-                                        updateAt(index, withFlavour(d, v || undefined))
-                                      }
-                                      options={[
-                                        { value: '', label: 'Default text' },
-                                        ...flavours
-                                          .filter(Boolean)
-                                          .map((f) => ({ value: f, label: `Flavour ${f}` })),
-                                      ]}
-                                    />
-                                  )}
-                                </td>
-                                <td className="tricc-concept__text">
-                                  {use && RICH.includes(use) ? (
-                                    <RichTextField
-                                      id={`concept-text-${index}-value`}
-                                      testId={`concept-text-${index}-value`}
-                                      label="Text"
-                                      value={designationText(d)}
-                                      disabled={readOnly}
-                                      onChange={(t) => updateAt(index, withDesignationText(d, t))}
-                                    />
-                                  ) : (
-                                    <WrappingInput
-                                      data-testid={`concept-text-${index}-value`}
-                                      aria-label="Text"
-                                      value={d.value}
-                                      disabled={readOnly}
-                                      onChange={(e) =>
-                                        updateAt(index, { ...d, value: e.target.value })
-                                      }
-                                    />
-                                  )}
-                                </td>
-                                <td>
-                                  {!readOnly && (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      type="button"
-                                      className="text-destructive w-9 px-0"
-                                      aria-label="Remove this text"
-                                      title="Remove this text"
-                                      data-testid={`concept-text-${index}-remove`}
-                                      onClick={() => {
-                                        if (index < opened.current) opened.current -= 1
-                                        setDraft({
-                                          ...draft,
-                                          designations: draft.designations.filter(
-                                            (_, i) => i !== index,
-                                          ),
-                                        })
-                                      }}
-                                    >
-                                      <Icon name="delete" size={18} />
-                                    </Button>
-                                  )}
-                                </td>
-                              </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    )}
-                    {!readOnly && (
-                      <p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          type="button"
-                          data-testid="concept-text-add"
-                          onClick={() => {
-                            // The next project language not used yet; otherwise the author types one.
-                            const used = new Set(draft.designations.map((d) => d.language))
-                            const other = project.languages.available.find(
-                              (l) => l !== lang && !used.has(l),
-                            )
-                            const row: Designation = {
-                              language: other ?? '',
-                              use: { ...DESIGNATION_USES['q-display'] },
-                              value: '',
-                            }
-                            setDraft({ ...draft, designations: [...draft.designations, row] })
-                          }}
-                        >
-                          + Add a text
-                        </Button>
+              <TabsContent value="translations" className="tricc-flavour-pane">
+                <div
+                  role="tablist"
+                  aria-orientation="vertical"
+                  aria-label="Languages"
+                  className="tricc-flavour-list"
+                  data-testid="concept-languages"
+                  data-value={trLang ?? ''}
+                >
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="tricc-flavour-list__new"
+                      data-testid="concept-language-add"
+                      title="The texts of this concept in another language"
+                      onClick={addLanguage}
+                    >
+                      + Add language
+                    </button>
+                  )}
+                  {languages.map((l, n) => {
+                    const text = previewOf(l)
+                    const name = languageName(l, lang)
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        role="tab"
+                        aria-selected={trLang === l}
+                        className="tricc-flavour-list__tab"
+                        data-testid={`concept-language-tab-${l || n}`}
+                        title={text}
+                        onClick={() => setPickedLang(l)}
+                      >
+                        <span className="tricc-flavour-list__name">
+                          {l ? (name ? `${name} (${l})` : l) : '(no language)'}
+                        </span>
+                        <span className="tricc-flavour-list__text">{text || '—'}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div role="tabpanel" className="tricc-form-grid tricc-flavour-detail">
+                  {trLang === undefined ? (
+                    <>
+                      <h4 className="tricc-concept__section">Translations</h4>
+                      <p className="tricc-concept__hint" data-testid="concept-languages-empty">
+                        Texts in other languages. A question shows them instead of the default texts
+                        in that language.
+                        {!readOnly && ' Add a language to translate this concept.'}
                       </p>
-                    )}
-                  </>
-                )}
+                    </>
+                  ) : (
+                    <>
+                      <h4 className="tricc-concept__section">
+                        Texts in {languageName(trLang, lang) ?? (trLang || 'a new language')}
+                      </h4>
+                      <p className="tricc-concept__hint">
+                        An empty field shows the default text, in {lang}.
+                      </p>
+                      <datalist id="concept-languages-list">
+                        {project.languages.available
+                          .filter((l) => l !== lang)
+                          .map((l) => (
+                            <option key={l} value={l} />
+                          ))}
+                      </datalist>
+                      <label htmlFor="concept-language-code">Language</label>
+                      <div className="tricc-concept__flavour">
+                        <Input
+                          id="concept-language-code"
+                          data-testid="concept-language-code"
+                          placeholder="fr"
+                          list="concept-languages-list"
+                          value={trLang}
+                          disabled={readOnly}
+                          onChange={(e) => renameLanguage(e.target.value.trim())}
+                        />
+                        {!readOnly && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            className="text-destructive"
+                            data-testid="concept-language-remove"
+                            title="Removes every text of this concept in this language"
+                            onClick={removeLanguage}
+                          >
+                            Remove language
+                          </Button>
+                        )}
+                      </div>
+                      {flavours.length > 0 && (
+                        <>
+                          <label>Flavour</label>
+                          <SimpleSelect
+                            testId="concept-language-flavour"
+                            ariaLabel="Flavour"
+                            value={trFlavour ?? ''}
+                            onValueChange={(v) => setTrFlavour(v || undefined)}
+                            options={[
+                              { value: '', label: 'Default texts' },
+                              ...flavours
+                                .filter(Boolean)
+                                .map((f) => ({ value: f, label: `Flavour ${f}` })),
+                            ]}
+                          />
+                        </>
+                      )}
+                      {trFlavour === undefined && (
+                        <>
+                          <label htmlFor="concept-language-display">Display</label>
+                          <Input
+                            id="concept-language-display"
+                            data-testid="concept-language-display"
+                            value={trPlain('display')}
+                            placeholder={draft.display ?? ''}
+                            disabled={readOnly}
+                            onChange={(e) => setTrText('display', e.target.value)}
+                          />
+                        </>
+                      )}
+                      {RICH.map((use) => (
+                        <RichTextField
+                          key={`${use}-${trLang}-${trFlavour ?? ''}`}
+                          id={`concept-language-${use}`}
+                          testId={`concept-language-${use}`}
+                          label={USE_LABELS[use]}
+                          value={trOwn(use)}
+                          placeholder={trFallback(use)}
+                          disabled={readOnly}
+                          onChange={(t) => setTrText(use, t)}
+                        />
+                      ))}
+                      {trKept > 0 && (
+                        <p className="tricc-concept__hint" data-testid="concept-language-kept">
+                          {trKept === 1
+                            ? 'One other text in this language (for a single intervention) is kept as it is.'
+                            : `${trKept} other texts in this language (for a single intervention) are kept as they are.`}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
               </TabsContent>
             )}
           </Tabs>

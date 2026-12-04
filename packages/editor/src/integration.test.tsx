@@ -1548,16 +1548,17 @@ describe('data dictionary', () => {
     ])
   })
 
-  it('adds a translation row in a one-language project, and saves it once it has a language', async () => {
+  it('adds a language card in a one-language project, and saves it once it has a language', async () => {
     const user = userEvent.setup()
     const h = await harness(withWeight())
     renderWith(h, <DictionaryView open={{ system: URL, code: 'weight' }} onOpen={() => {}} />)
     await user.click(screen.getByTestId('concept-tab-translations'))
-    await user.click(screen.getByTestId('concept-text-add'))
-    expect(screen.getByTestId('concept-texts')).toBeInTheDocument()
+    expect(screen.getByTestId('concept-languages-empty')).toBeInTheDocument()
+    await user.click(screen.getByTestId('concept-language-add'))
+    await user.type(screen.getByTestId('concept-language-q-display'), 'Pesez l’enfant')
     expect(screen.getByTestId('concept-dialog-save')).toBeDisabled()
-    await user.type(screen.getByTestId('concept-text-0-language'), 'fr')
-    await user.type(screen.getByTestId('concept-text-0-value'), 'Pesez l’enfant')
+    await user.type(screen.getByTestId('concept-language-code'), 'fr')
+    expect(screen.getByTestId('concept-language-tab-fr')).toHaveTextContent('Pesez l’enfant')
     await user.click(screen.getByTestId('concept-dialog-save'))
     expect(h.open.document.snapshot().codeSystems[URL]!.concepts['weight']!.designations).toEqual([
       {
@@ -1565,6 +1566,27 @@ describe('data dictionary', () => {
         use: { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' },
         value: 'Pesez l’enfant',
       },
+    ])
+  })
+
+  it('removes a language with all its texts', async () => {
+    const user = userEvent.setup()
+    const project = withWeight()
+    const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
+    project.codeSystems[URL]!.concepts['weight']!.designations = [
+      { language: 'fr', use: q, value: 'Pesez l’enfant' },
+      { language: 'sw', use: q, value: 'Pima mtoto' },
+    ]
+    const h = await harness(project)
+    renderWith(h, <DictionaryView open={{ system: URL, code: 'weight' }} onOpen={() => {}} />)
+    await user.click(screen.getByTestId('concept-tab-translations'))
+    await user.click(screen.getByTestId('concept-language-tab-fr'))
+    expect(screen.getByTestId('concept-language-code')).toHaveValue('fr')
+    await user.click(screen.getByTestId('concept-language-remove'))
+    expect(screen.queryByTestId('concept-language-tab-fr')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    expect(h.open.document.snapshot().codeSystems[URL]!.concepts['weight']!.designations).toEqual([
+      { language: 'sw', use: q, value: 'Pima mtoto' },
     ])
   })
 
@@ -1636,45 +1658,41 @@ describe('texts live in the dictionary', () => {
 })
 
 describe('questionnaire text per intervention', () => {
-  it('scopes a translation or intervention text from the concept dialog', async () => {
+  it('keeps an intervention text as it is when its language is translated', async () => {
     const user = userEvent.setup()
     const project = seed()
     const url = 'https://tricc.org/CodeSystem/test'
+    const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
+    const community = {
+      language: 'fr',
+      use: q,
+      value: 'Pesez l’enfant (communauté)',
+      extension: [
+        {
+          url: 'https://tricc.org/StructureDefinition/designation-intervention',
+          valueCode: 'community',
+        },
+      ],
+    }
     project.codeSystems[url] = {
       id: 'test',
       url,
       status: 'draft',
       content: 'complete',
       concepts: {
-        weight: { system: url, code: 'weight', display: 'Weight (kg)', designations: [] },
+        weight: { system: url, code: 'weight', display: 'Weight (kg)', designations: [community] },
       },
       conceptOrder: ['weight'],
     }
-    project.interventions = [
-      {
-        id: 'community',
-        title: { en: 'Community' },
-        trigger: { mode: 'on-demand' },
-        activities: [],
-      },
-    ]
     const h = await harness(project)
     renderWith(h, <DictionaryView open={{ system: url, code: 'weight' }} onOpen={() => {}} />)
     await user.click(screen.getByTestId('concept-tab-translations'))
-    await user.click(screen.getByTestId('concept-text-add'))
-    await user.clear(screen.getByTestId('concept-text-0-language'))
-    await user.type(screen.getByTestId('concept-text-0-language'), 'en')
-    await user.type(screen.getByTestId('concept-text-0-value'), 'Weigh the child')
-    await user.click(screen.getByTestId('concept-text-0-scope'))
-    await user.click(await screen.findByTestId('concept-text-0-scope-option-community'))
+    expect(screen.getByTestId('concept-language-kept')).toBeInTheDocument()
+    await user.type(screen.getByTestId('concept-language-q-display'), 'Pesez l’enfant')
     await user.click(screen.getByTestId('concept-dialog-save'))
-    const d = h.open.document.snapshot().codeSystems[url]!.concepts['weight']!.designations[0]!
-    expect(d).toMatchObject({ language: 'en', value: 'Weigh the child' })
-    expect(d.extension).toEqual([
-      {
-        url: 'https://tricc.org/StructureDefinition/designation-intervention',
-        valueCode: 'community',
-      },
+    expect(h.open.document.snapshot().codeSystems[url]!.concepts['weight']!.designations).toEqual([
+      community,
+      { language: 'fr', use: q, value: 'Pesez l’enfant' },
     ])
   })
 })
@@ -1757,8 +1775,8 @@ describe('flavours: other questionnaire texts of a concept', () => {
     renderWith(h, <ActivityEditor activityId="triage" />)
     selectNode('t1')
     await user.click(screen.getByTestId('concept-edit'))
-    expect(screen.queryByTestId('concept-text-add')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('concept-texts')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('concept-language-add')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('concept-languages')).not.toBeInTheDocument()
     await user.type(screen.getByTestId('concept-hint'), 'Axillary')
     await user.click(screen.getByTestId('concept-dialog-save'))
     const saved = h.open.document.snapshot().codeSystems[url]!.concepts['temp']!.designations
