@@ -31,7 +31,7 @@ function project(): Project {
     { id: 'wait', type: 'wait', name: 'wait', reference: READ } as TriccNode,
     {
       id: 'next',
-      type: 'continue_with',
+      type: 'create_task',
       name: 'next',
       intervention: 'iv',
       condition: READ,

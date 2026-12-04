@@ -57,6 +57,8 @@ export interface OpenProject {
   /** The file set as last written or read — the baseline for incremental saves. */
   baseline: ProjectFiles
   migratedFrom?: string
+  /** What reading the files changed or could not take as written (`ReadResult.warnings`). */
+  warnings?: string[]
 }
 
 export class TriccRuntime {
@@ -83,7 +85,7 @@ export class TriccRuntime {
 
   async open(ref: ProjectRef): Promise<OpenProject> {
     const files = await this.persistence.read(ref)
-    const { project, migratedFrom } = readProject(files)
+    const { project, migratedFrom, warnings } = readProject(files)
     const document = ProjectDocument.fromProject(project, {
       capabilities: () => this.identity.capabilities({ projectId: ref.id }),
     })
@@ -94,6 +96,7 @@ export class TriccRuntime {
     const baseline = migratedFrom ? files : writeProject(project)
     const open: OpenProject = { ref, document, baseline }
     if (migratedFrom !== undefined) open.migratedFrom = migratedFrom
+    if (warnings) open.warnings = warnings
     return open
   }
 

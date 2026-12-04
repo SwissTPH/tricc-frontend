@@ -68,19 +68,19 @@ from: patient, facility, practitioner, location, encounter or history.
 
 ## Flow: how the diagram runs
 
-| Node                      | What it does                                                                                                                                                                         |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Start**                 | Where a process starts. A process activity has exactly one, and its **Starts** field names the care segment.                                                                         |
-| **Activity start**        | Where an activity starts. An activity has exactly one.                                                                                                                               |
-| **Activity end**          | When every path has reached an activity end, the activity is done. There may be several.                                                                                             |
-| **End**                   | Ends the encounter.                                                                                                                                                                  |
-| **Go to activity**        | Stands for another activity, chosen in **Goes to**, which is run at that point. **Open activity** (or Ctrl-click) opens it. A target that no longer exists shows _Missing activity_. |
-| **Block start**           | Where a building block starts. A block has exactly one; it is placed for you. See [Building blocks](../guide/blocks).                                                                |
-| **Use block**             | Puts a copy of a building block, chosen in **Uses the block**, at that point, with the values set for this use. **Open block** opens it. See [Building blocks](../guide/blocks).     |
-| **Bridge**                | A point where several paths meet before going on (see below).                                                                                                                        |
-| **Wait**                  | Holds the flow until the nodes it waits for are processed.                                                                                                                           |
-| **Continue with**         | Starts another intervention later: its target intervention, start condition and delay.                                                                                               |
-| **Link in**, **Link out** | Stand in for a long connection, to keep a busy diagram readable.                                                                                                                     |
+| Node                      | What it does                                                                                                                                                                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start**                 | Where a process starts. A process activity has exactly one, and its **Starts** field names the care segment.                                                                                                                                    |
+| **Activity start**        | Where an activity starts. An activity has exactly one.                                                                                                                                                                                          |
+| **Activity end**          | When every path has reached an activity end, the activity is done. There may be several.                                                                                                                                                        |
+| **End**                   | Ends the encounter.                                                                                                                                                                                                                             |
+| **Go to activity**        | Stands for another activity, chosen in **Goes to**, which is run at that point. **Open activity** (or Ctrl-click) opens it. A target that no longer exists shows _Missing activity_.                                                            |
+| **Block start**           | Where a building block starts. A block has exactly one; it is placed for you. See [Building blocks](../guide/blocks).                                                                                                                           |
+| **Use block**             | Puts a copy of a building block, chosen in **Uses the block**, at that point, with the values set for this use. **Open block** opens it. See [Building blocks](../guide/blocks).                                                                |
+| **Bridge**                | A point where several paths meet before going on (see below).                                                                                                                                                                                   |
+| **Wait**                  | Holds the flow until what it waits for is ready: answers to some questions, a condition, or a whole activity (until that activity has ended).                                                                                                   |
+| **Create task**           | When the flow reaches it and its condition holds, creates a task for another intervention, due after its delay (P3D). The health worker picks the task up later. Formerly **Continue with**; older files are read and saved under the new name. |
+| **Link in**, **Link out** | Stand in for a long connection, to keep a busy diagram readable. A link-out jumps to the link-in of the **same activity** chosen in **Jumps to**; use a goto to go to another activity.                                                         |
 
 Both kinds of start may have an applicability condition that governs the whole activity or process.
 

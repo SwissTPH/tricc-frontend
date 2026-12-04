@@ -17,6 +17,7 @@ import { IMAGE_ID } from '../../text/schema.js'
 import { decodeActivity, decodeCodeSystem, encodeActivity, encodeCodeSystem } from '../codec.js'
 import { moveTextsToConcepts } from '../../terminology/texts-to-concepts.js'
 import { isBlock } from '../../model/activity-kind.js'
+import { migrateLinkReferences } from '../../model/links.js'
 import { migrateInlineInstances } from '../inline-instance.js'
 import { applyParamSync } from '../../params/sync.js'
 import {
@@ -84,10 +85,14 @@ export interface ReadResult {
   /**
    * Why the files differ from what the next save writes, when they do: `drawio`,
    * `activity-paths`, `concept-texts`, `params`, `image-names`, `inline-instance`, or
-   * `format-version` (an activity file declared an older format version and was migrated).
+   * `format-version` (an activity file declared an older format version and was migrated), or
+   * `flow-nodes` (a `continue_with`, or a link-out paired by name: `warnings` names each).
    */
   migratedFrom?: string
-  /** Files read although they declare a newer minor format version than this build. */
+  /**
+   * Files read although they declare a newer minor format version than this build, and flow
+   * nodes migrated on read (`node.deprecated-continue-with`, `link.reference-from-name`).
+   */
   warnings?: string[]
 }
 
@@ -260,6 +265,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
     project: loaded,
     idByPath,
     formatMigrated,
+    flowMigrated,
     formatWarnings,
   } = attachFiles(
     {
@@ -341,6 +347,8 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   else if (inlined > 0) result.migratedFrom = 'inline-instance'
   // An activity file in an older format version was migrated: the next save writes the current one.
   else if (formatMigrated) result.migratedFrom = 'format-version'
+  // A continue_with or a link-out paired by name: the next save writes create_task and reference.
+  else if (flowMigrated) result.migratedFrom = 'flow-nodes'
   return result
 }
 
@@ -511,11 +519,13 @@ function attachFiles(
   project: Project
   idByPath: Map<string, string>
   formatMigrated: boolean
+  flowMigrated: boolean
   formatWarnings: string[]
 } {
   const project: Project = { ...meta, activities: {}, codeSystems: {}, libraries: {} }
   const idByPath = new Map<string, string>()
   let formatMigrated = false
+  let flowMigrated = false
   const formatWarnings: string[] = []
   for (const path of Object.keys(files).sort()) {
     if (isBinaryPath(path)) continue
@@ -527,6 +537,11 @@ function attachFiles(
         if (checked.migrated) formatMigrated = true
         if (checked.warning) formatWarnings.push(checked.warning)
         activity = decodeActivity(checked.raw, lang)
+        const flow = migrateFlowNodes(checked.raw, activity)
+        if (flow.length > 0) {
+          flowMigrated = true
+          formatWarnings.push(...flow)
+        }
       } catch (e) {
         // A format version this build cannot read keeps its class, so callers can tell it apart.
         if (e instanceof FormatVersionError) throw e
@@ -554,7 +569,31 @@ function attachFiles(
     if (CAPABILITY_RE.test(path)) (project.capabilityFiles ??= {})[path] = content
   }
   readDiscussionsInto(project, files)
-  return { project, idByPath, formatMigrated, formatWarnings }
+  return { project, idByPath, formatMigrated, flowMigrated, formatWarnings }
+}
+
+/**
+ * Flow nodes read in an older spelling (feature/20261204-flow-nodes-contract.md §1): a
+ * `continue_with` is a `create_task` (the schema reads the alias), and a link-out paired by its
+ * name gets that name as its reference. One warning per node, naming its code; the next save
+ * writes the new form.
+ */
+function migrateFlowNodes(raw: unknown, activity: Activity): string[] {
+  const warnings: string[] = []
+  const nodes = (raw as { nodes?: unknown } | null)?.nodes
+  for (const n of Array.isArray(nodes) ? nodes : []) {
+    const r = n as { id?: unknown; type?: unknown }
+    if (r?.type !== 'continue_with') continue
+    warnings.push(
+      `node.deprecated-continue-with: activity "${activity.id}", node "${String(r.id)}": Continue with is now Create task (create_task); the next save writes the new name.`,
+    )
+  }
+  for (const id of migrateLinkReferences(activity)) {
+    warnings.push(
+      `link.reference-from-name: activity "${activity.id}", node "${id}": this link-out was paired by its name; it now jumps to the link-in "${activity.nodes[id]!.reference as string}" by reference.`,
+    )
+  }
+  return warnings
 }
 
 /** An empty project, ready to author into. */

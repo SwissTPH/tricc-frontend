@@ -11,6 +11,8 @@ export * from './model/activity-kind.js'
 export * from './model/dangling.js'
 export * from './model/sequence-paths.js'
 export * from './model/labels.js'
+export * from './model/links.js'
+export * from './model/create-task.js'
 export * from './model/show-as.js'
 
 // Format

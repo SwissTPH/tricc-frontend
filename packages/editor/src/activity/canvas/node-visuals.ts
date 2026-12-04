@@ -50,7 +50,7 @@ export const NODE_VISUALS: Record<NodeType, NodeVisual> = {
   link_out: V('rounded', 'flow', '↦', true, false),
   bridge: V('junction', 'flow', '＋'),
   wait: V('gate', 'flow', '⏳'),
-  continue_with: V('rounded', 'flow', '→'),
+  create_task: V('rounded', 'flow', '✚'),
 
   // Questions
   select_one: V('box', 'question', '◉'),
