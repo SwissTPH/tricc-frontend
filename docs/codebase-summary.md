@@ -53,7 +53,8 @@ Inside core, by folder under `packages/core/src`:
   domain logic over a `Project` value.
 - `ports/` the interfaces an environment supplies; `runtime.ts` composes them and wires
   `LocalDiscussions` and `DerivedNotifications`. `testing/` is the `@tricc/core/testing` entry
-  (port conformance suites).
+  (port conformance suites, and `largeProjectFiles`, the large synthetic project that
+  `scripts/bench-rescans.mjs` measures).
 
 The folders do not form strict layers: `model/types.ts` imports types from `format/schema/*`, which
 import values back from `model/types.ts`; `format/serialize/index.ts` and `tricc-yaml.ts` import each

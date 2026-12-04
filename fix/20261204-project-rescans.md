@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                                                                                                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-04, issue #96)                                                                                                                                                                                                   |
+| **Status**        | Implemented                                                                                                                                                                                                                        |
 | **Issue**         | #96                                                                                                                                                                                                                                |
 | **Branch target** | `fix/96-project-rescans` → `develop` (stacked on `fix/93-lazy-antlr`)                                                                                                                                                              |
 | **Scope**         | `@tricc/core`, `@tricc/editor`, `@tricc/adapters-local`                                                                                                                                                                            |
@@ -168,24 +168,56 @@ string>`, keyed also on `lang` / `formatVersion`); `FileSystemPersistence.write`
    - The synthetic generator moves from `scripts/bench-rescans.mjs` to `@tricc/core/testing`
      (`largeProjectFiles(size)`), so tests can use a large project too; the bench imports it.
 
+9. **As implemented (2026-12-04).** Where the code differs from items 1–7:
+   - Snapshot: the dirty entries come from `transaction.changed`, each changed type walked up through
+     `_item.parent` / `parentSub` to its top-level key (`collectChanges` in `document/codec.ts`); a change the
+     walk cannot place marks the whole document dirty. `projectFromDoc(doc, { prev, changes })` reads only
+     those entries; without `reuse` it is the full reader as before.
+   - Mutations: the narrow call graph of item 2 is not enough, because `effectiveParams` also reads every
+     `{{placeholder}}` in the nodes and edges of each page (`paramPlaceholders`). The mutations read a
+     _params view_ instead: `paramProjectFromDoc` (all pages, code systems without concepts, no libraries,
+     tables or images) plus the concepts of the calculate dictionary only. `params/sync.ts` and
+     `params/effective.ts` are unchanged. `transact` hands `Mutations` the document's snapshot as `before`
+     and drops it from the second call of a batch on, so later calls read the batch's own writes.
+     `moveToRetrieval` keeps its one full read (it needs concepts and libraries; it runs on an explicit
+     command, not while typing).
+   - Validation: `projectLibraries` is memoised on the `libraries` record and returns a copy of the array;
+     a caller that changes `project.libraries` in place gets stale results (documented on the function;
+     snapshots never do that). The bench's library counter counts reads of `project.libraries`: the 2 left
+     per `validateProject` are the memo lookup and `validateTerminology`'s regex scan, not parses
+     (`projectLibraries` 0.0 ms). `validateParams`' cycle search also skips pages that cannot reach the
+     start, because a deep call graph made it follow every path (263 147 page reads on a 16-layer DAG, now
+     under 20 000); this was found by the part's tests, not left to the follow-up.
+   - Index and rename: `conceptIndexFor` is memoised on the `codeSystems` record (a snapshot gives a new
+     record when any code system changes). `planParamRename` finds callers from a reverse call index built
+     once, and a page's first write copies only its parameter rows and its nodes and edges records (all the
+     plan writes), not the whole page with `structuredClone`.
+   - Autosave: the cache is a `FileCache` passed to `writeChanged(project, previous, { cache })`, not a
+     module-level `WeakMap`, because some callers change a project in place between two writes.
+     `TriccRuntime` keeps one per open `ProjectDocument`, whose snapshots are never changed in place.
+
 ### 3. Code checklist
 
-- [ ] `core/src/document/doc.ts`: dirty-entry tracking in `afterTransaction`; incremental `snapshot()`.
-- [ ] `core/src/document/codec.ts`: per-entry readers used by `doc.ts`; `paramGraphFromDoc`.
-- [ ] `core/src/document/mutations.ts`: remove the 11 `projectFromDoc` calls (R2); `before` from the snapshot.
-- [ ] `core/src/params/sync.ts`, `params/effective.ts`: accept the narrow graph.
-- [ ] `core/src/lang/cql.ts`: memoised `parseCql`.
-- [ ] `core/src/validate/functions.ts`, `terminology/logic-library.ts`: one call graph, `functionCycles`;
+- [x] `core/src/document/doc.ts`: dirty-entry tracking in `afterTransaction`; incremental `snapshot()`.
+- [x] `core/src/document/codec.ts`: per-entry readers used by `doc.ts`; `paramProjectFromDoc` in place of
+      `paramGraphFromDoc` (§2 item 9).
+- [x] `core/src/document/mutations.ts`: 10 of the 11 `projectFromDoc` calls removed (R2); `before` from the
+      snapshot. `moveToRetrieval` keeps its full read (§2 item 9).
+- [ ] `core/src/params/sync.ts`, `params/effective.ts`: accept the narrow graph. Not needed: the params view
+      is a `Project` (§2 item 9).
+- [x] `core/src/lang/cql.ts`: memoised `parseCql`.
+- [x] `core/src/validate/functions.ts`, `terminology/logic-library.ts`: one call graph, `functionCycles`;
       `projectLibraries` memo.
-- [ ] `core/src/terminology/index-search.ts`, `project-search.ts`: `Map` entries, `conceptIndexFor`.
-- [ ] `core/src/params/rename.ts`: clone on write, precompiled regex.
-- [ ] `core/src/format/serialize/index.ts`: per-entry serialisation cache in `writeChanged`.
-- [ ] `adapters-local/src/persistence.ts`: `recordMtimes` for `changed` only, delete `removed`.
-- [ ] `editor/src/terminology/DictionaryView.tsx`: `conceptIndexFor(project)`.
-- [ ] `core/src/text/designation.ts`: `designationText` memoised per concept object (Q4).
-- [ ] `core/src/testing`: `largeProjectFiles(size)`, moved from the bench script (Q6).
-- [ ] `scripts/bench-rescans.mjs`: rerun, paste the after-table into this spec.
-- [ ] `docs/codebase-inventory.md` §8: mark S-1, S4, S10, S22 and the `persistence.ts:59` item fixed.
+- [x] `core/src/terminology/index-search.ts`, `project-search.ts`: `Map` entries, `conceptIndexFor`.
+- [x] `core/src/params/rename.ts`: clone on write, precompiled regex.
+- [x] `core/src/format/serialize/index.ts`: per-entry serialisation cache in `writeChanged`.
+- [x] `adapters-local/src/persistence.ts`: `recordMtimes` for `changed` only, delete `removed`.
+- [x] `editor/src/terminology/DictionaryView.tsx`: `conceptIndexFor(project)`.
+- [x] `core/src/text/designation.ts`: `designationText` memoised per designation object (Q4),
+      `sharedDesignationText`.
+- [x] `core/src/testing`: `largeProjectFiles(size)`, moved from the bench script (Q6).
+- [x] `scripts/bench-rescans.mjs`: rerun, paste the after-table into this spec.
+- [x] `docs/codebase-inventory.md` §8: mark S-1, S4, S10, S22 and the `persistence.ts:59` item fixed.
 
 ### 4. Tests
 
@@ -236,6 +268,44 @@ same machine (synthetic default project unless stated):
 | `searchProject` second query, 50k concepts             | 39 ms                  | ≤ 8 ms                             |
 | `writeChanged` after a one-page edit                   | 105 ms (real A 117 ms) | ≤ 15 ms                            |
 | `getFile` calls per autosave of one file               | 202                    | ≤ 2                                |
+
+### 6. Results (2026-12-04)
+
+`node scripts/bench-rescans.mjs --runs 25` (and `--concepts 50000 --activities 20`) on the same machine,
+median ms. "Before" is the branch base (`fix/93-lazy-antlr` plus the benchmark), "after" is this branch.
+
+| Hot spot                                              | Synthetic before | Synthetic after | 50k before | 50k after |
+| ----------------------------------------------------- | ---------------: | --------------: | ---------: | --------: |
+| Label keystroke + `snapshot()`                        |            26.18 |            0.17 |     186.58 |      0.15 |
+| `snapshot()` alone, after any change                  |            25.72 |            0.12 |     183.07 |      0.11 |
+| Node drag + `snapshot()`                              |            25.33 |            0.16 |     190.64 |      0.14 |
+| Call-node edit                                        |            56.74 |            9.86 |     365.30 |      2.88 |
+| `updateParam` rename                                  |           133.10 |           20.96 |     725.32 |      5.57 |
+| `planParamRename` alone                               |            23.08 |            1.54 |       1.86 |      0.24 |
+| `setActivityName` with parameters                     |            75.01 |            7.27 |     543.44 |      2.27 |
+| `validateProject` core only                           |           295.25 |           44.62 |     581.80 |     85.40 |
+| `validateProject` + lang                              |           299.49 |           42.46 |     583.70 |     85.50 |
+| — `validateFunctions`                                 |           202.60 |           14.21 |     202.18 |      8.74 |
+| — `projectLibraries`                                  |             1.33 |            0.00 |       1.34 |      0.00 |
+| `ConceptIndex.fromProject` (a fresh build, as before) |             1.50 |            1.57 |      31.70 |     34.09 |
+| `searchProject`, one query (index reused)             |             3.44 |            1.81 |      35.07 |      3.62 |
+| Autosave: `writeChanged` after a one-page edit        |           102.90 |            1.66 |     181.99 |      2.51 |
+| Autosave: `persistence.write` of one file (Node fs)   |             6.69 |            0.19 |       2.57 |      0.15 |
+| — `getFile` calls / directory lookups                 |        202 / 202 |           1 / 2 |    72 / 72 |     1 / 2 |
+| Reads of `project.libraries` per `validateProject`    |                7 |               2 |          7 |         2 |
+
+Real A (139 pages) after: `validateProject` + lang 37.5 ms (275 before), `writeChanged` 2.0 ms (117),
+call-node edit 15.8 ms (29), `updateParam` 25.1 ms (60), `snapshot()` 0.08 ms (12). Real B (34 pages):
+`validateProject` + lang 10.8 ms (199), call-node edit 5.4 ms (10).
+
+Against §5: every target is met on the synthetic project and real A. `DictionaryView` now reads
+`conceptIndexFor`, so its per-change cost is a `WeakMap` hit while no code system changes; the fresh-build row
+is kept for comparison. At 50k concepts `validateProject` stays at about 85 ms (no target there; the rest is
+terminology checks over 50 000 concepts, outside this fix).
+
+Behaviour: on both real projects, `validateProject` + lang gives the same issues before and after (664 and
+255), `writeProject` gives byte-identical files (208 and 36), and an autosave with the file cache after one
+edit gives the same files as a full write.
 
 ---
 
