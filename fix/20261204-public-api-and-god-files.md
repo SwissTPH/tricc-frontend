@@ -102,7 +102,7 @@ Phase B — core splits: `document/mutations/`, `terminology/logic-library/` (do
 
 Phase C — editor splits: `ActivityEditor`, `TablesView`, `ActivityNavigator` (done 2026-12-04); `ConceptDialog`, `Canvas` (open, see Decisions).
 
-Phase D — `ProjectWorkspace` reducer.
+Phase D — `ProjectWorkspace` reducer (done 2026-12-04).
 
 ### 4. Tests
 
@@ -153,3 +153,8 @@ None.
   (1105) and `Canvas.tsx` (981), each one large function. Splitting those means moving their
   state into hooks (`useFlavours`, `useCanvasSelection`, …), a design change rather than a
   move: left for a follow-up with its own review, R4 not met for these four yet.
+- 2026-12-04: Phase D. `project/workspace-view.ts`: `workspaceReducer` over a `WorkspaceView`
+  (`screen`: activity, dictionary, logic, media, blocks, segments, activities; the Logic list,
+  item and table; the dictionary and its concept). `ProjectWorkspace` dispatches one action per
+  navigation instead of setting five flags. The concept open in the dictionary is cleared on
+  leaving it (it was only read while the dictionary was open, and every way in sets it).
