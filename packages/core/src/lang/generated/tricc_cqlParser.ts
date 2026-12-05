@@ -1,5 +1,11 @@
 // @ts-nocheck
-// tricc-lang 1.0.0 (packages/core/src/lang/VERSION)
+// tricc-lang 1.1.0 (@tricc/lang)
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a
+// copy of the MPL was not distributed with this file, You can obtain one at
+// https://mozilla.org/MPL/2.0/.
+// Source: tricc_cql.g4 of @tricc/lang (MPL-2.0), which imports the HL7 cql.g4 and fhirpath.g4
+// (Apache-2.0, HL7 International and the cqframework contributors).
 // Generated from tricc_cql.g4 by ANTLR 4.13.2
 // noinspection ES6UnusedImports,JSUnusedGlobalSymbols,JSUnusedLocalSymbols
 

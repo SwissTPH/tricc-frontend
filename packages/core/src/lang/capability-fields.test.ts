@@ -1,16 +1,11 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createActivity, createProject } from '../format/serialize/index.js'
 import { statementSet, withStatement, type Statement } from '../capabilities/index.js'
 import type { Project, TriccNode } from '../model/types.js'
 import { checkCapabilities, validateExpressions } from './index.js'
+import { triccStatement } from '../__fixtures__/tricc-test-data.js'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const xlsform: Statement = JSON.parse(
-  fs.readFileSync(path.join(here, '../capabilities/__fixtures__/xlsform.json'), 'utf8'),
-)
+const xlsform = triccStatement<Statement>('xlsform')
 
 /** Plain XLSForm cannot write a patient retrieval: each field below reads one (#88). */
 const READ = '"#age_months" < 6'

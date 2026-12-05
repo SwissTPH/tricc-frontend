@@ -458,3 +458,79 @@ describe('groups', () => {
     expect(doc.snapshot().activities[id]!.groups).toBeUndefined()
   })
 })
+
+describe('incremental snapshot (#96)', () => {
+  const A = 'triage-danger-signs'
+  const B = 'hp-cough'
+
+  it('shares the entries a change did not touch with the previous snapshot', () => {
+    const doc = docOf()
+    const prev = doc.snapshot()
+    doc.transact((tx) => tx.moveNode(A, 'n-weight', 123, 456))
+    const next = doc.snapshot()
+    expect(next).not.toBe(prev)
+    expect(next.activities[A]).not.toBe(prev.activities[A])
+    expect(next.activities[A]?.nodes['n-weight']?.ui).toMatchObject({ x: 123, y: 456 })
+    expect(next.activities[B]).toBe(prev.activities[B])
+    expect(next.codeSystems).toBe(prev.codeSystems)
+    expect(next.libraries).toBe(prev.libraries)
+    expect(next.interventions).toBe(prev.interventions)
+    expect(next).toEqual(projectFromDoc(doc.doc))
+  })
+
+  it('reads again a remote change to one entry only', () => {
+    const [a, b] = connectedPair(sampleProject())
+    const prev = a.snapshot()
+    b.transact((tx) => tx.setActivityTitle(B, { en: 'Edited remotely' }))
+    const next = a.snapshot()
+    expect(next.activities[B]?.title?.en).toBe('Edited remotely')
+    expect(next.activities[A]).toBe(prev.activities[A])
+    expect(next).toEqual(projectFromDoc(a.doc))
+  })
+
+  it('undo and redo restore the entry and keep the others shared', () => {
+    const doc = docOf()
+    doc.transact((tx) => tx.moveNode(A, 'n-weight', 1, 2))
+    const moved = doc.snapshot()
+    doc.undo.undo()
+    const undone = doc.snapshot()
+    expect(undone.activities[A]?.nodes['n-weight']?.ui?.x).toBe(40)
+    expect(undone.activities[B]).toBe(moved.activities[B])
+    expect(undone).toEqual(projectFromDoc(doc.doc))
+    doc.undo.redo()
+    expect(doc.snapshot()).toEqual(projectFromDoc(doc.doc))
+    expect(doc.snapshot().activities[B]).toBe(moved.activities[B])
+  })
+
+  it('equals a full read after every kind of change', () => {
+    const doc = docOf()
+    const steps: ((tx: Parameters<Parameters<ProjectDocument['transact']>[0]>[0]) => void)[] = [
+      (tx) => tx.setProjectTitle({ en: 'Renamed' }),
+      (tx) => tx.addActivity(minimalActivity('extra')),
+      (tx) => tx.removeActivity(B),
+      (tx) => tx.addImage({ id: 'img', contentType: 'image/png', data: new Uint8Array([1]) }),
+      (tx) => tx.renameImage('img', 'img-2'),
+      (tx) =>
+        tx.addDecisionTable({
+          id: 't1',
+          hitPolicy: 'first',
+          inputs: [{ name: 'a', type: 'integer' }],
+          outputs: [{ name: 'r', type: 'string' }],
+          rules: [['-', 'x']],
+        }),
+      (tx) => tx.setTableCell('t1', 0, 1, 'y'),
+      (tx) => tx.setLibrary('Lib', 'library Lib\ndefine "x": 1\n'),
+      (tx) => tx.removeIntervention(sampleProject().interventions[0]!.id),
+      (tx) => tx.removeDecisionTable('t1'),
+    ]
+    for (const step of steps) {
+      const before = doc.snapshot()
+      doc.transact(step)
+      const after = doc.snapshot()
+      expect(after).toEqual(projectFromDoc(doc.doc))
+      for (const id of Object.keys(after.activities))
+        if (id !== A && id !== 'extra' && before.activities[id])
+          expect(after.activities[id]).toBe(before.activities[id])
+    }
+  })
+})

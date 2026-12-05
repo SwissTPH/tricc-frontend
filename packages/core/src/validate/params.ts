@@ -1,5 +1,6 @@
 import type { Activity, Project } from '../model/types.js'
 import { activityKind, callsOf, isBlock } from '../model/activity-kind.js'
+import { cyclicNodes, reaching } from '../model/graph.js'
 import { PARAM_NAME_RE } from '../format/schema/activity.js'
 import { argRef, effectiveParams, paramConflicts, paramPlaceholders } from '../params/effective.js'
 import { argProblem, paramEnvironments } from '../params/resolve.js'
@@ -227,11 +228,18 @@ function calls(
 function cycles(project: Project): Issue[] {
   const out: Issue[] = []
   const reported = new Set<string>()
+  // A call into a page from which no cycle can be reached finds nothing below it: skip it.
+  // The walk is otherwise unchanged, so the same loops are reported, in the same words.
+  const graph = new Map(
+    Object.entries(project.activities).map(([id, a]) => [id, callsOf(a).map((c) => c.link!)]),
+  )
+  const canLoop = reaching(graph, cyclicNodes(graph))
   const walk = (id: string, path: string[]) => {
     const activity = project.activities[id]
     if (!activity) return
     for (const call of callsOf(activity)) {
       const next = call.link!
+      if (!canLoop.has(next)) continue
       const at = path.indexOf(next)
       if (at >= 0) {
         const loop = path.slice(at)

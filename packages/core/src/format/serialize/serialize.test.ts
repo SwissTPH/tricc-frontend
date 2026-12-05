@@ -6,7 +6,10 @@ import {
   createActivity,
   createProcessActivity,
   createProject,
+  FileCache,
+  pagePath,
 } from './index.js'
+import { ProjectDocument } from '../../document/doc.js'
 import { sampleProject, sampleActivity } from '../__fixtures__.js'
 import { decodeActivity, encodeActivity } from '../codec.js'
 import { fromYaml, toYaml } from './yaml.js'
@@ -207,6 +210,39 @@ describe('incremental write', () => {
   it('an unchanged project changes nothing', () => {
     const previous = writeProject(sampleProject())
     expect(writeChanged(sampleProject(), previous).changed).toEqual([])
+  })
+
+  it('re-serialises only the pages a document edit replaced (#96)', () => {
+    const doc = ProjectDocument.fromProject(sampleProject())
+    const cache = new FileCache()
+    const first = writeChanged(doc.snapshot(), {}, { cache })
+    expect(first.files).toEqual(writeProject(doc.snapshot()))
+
+    const page = 'triage-danger-signs'
+    const node = doc.snapshot().activities[page]!.nodes['n-weight']!
+    doc.transact((tx) => tx.updateNode(page, { ...node, label: { en: 'Body weight (kg)' } }))
+    const after = doc.snapshot()
+    // A page the edit did not touch is the same object as before; changing it in place (which
+    // no caller may do) shows whether it was written again or read from the cache.
+    const other = Object.keys(after.activities).find((id) => id !== page)!
+    const untouched = after.activities[other]!
+    const kept = untouched.title
+    untouched.title = { en: 'Not written again' }
+
+    const second = writeChanged(after, first.files, { cache })
+    expect(second.changed).toEqual(['activities/triage-danger-signs.activity.yaml'])
+    expect(second.files[pagePath(untouched)]).toBe(first.files[pagePath(untouched)])
+    untouched.title = kept
+    // With the page restored, the cached files are byte-equal to a full write.
+    expect(second.files).toEqual(writeProject(after))
+  })
+
+  it('writes again what a new language or format version changes (#96)', () => {
+    const cache = new FileCache()
+    const project = sampleProject()
+    const first = writeChanged(project, {}, { cache })
+    const other = { ...project, languages: { ...project.languages, default: 'fr' } }
+    expect(writeChanged(other, first.files, { cache }).files).toEqual(writeProject(other))
   })
 })
 

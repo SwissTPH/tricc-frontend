@@ -8,7 +8,7 @@ import type { UcumUtils } from '@lhncbc/ucum-lhc'
  *
  * Conversions are rounded to 12 significant digits, so 1 a gives exactly 12 mo and a float
  * error never moves a value across a range bound; `tricc_oo` rounds the same way (shared
- * vectors `decision-table/__vectors__/units.json`).
+ * vectors `data/decision_tables/units.json` of `@tricc/test-data`).
  */
 
 /** The FHIR system of UCUM units (`unit_system`). */

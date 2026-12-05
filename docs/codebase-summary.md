@@ -25,7 +25,7 @@ A pnpm 9 workspace driven by Turborepo (`pnpm-workspace.yaml`, `turbo.json`); No
 | `apps/local`               | `@tricc/app-local`        | The shell: `createLocalRuntime()`, home page, git host import, `tricc-local` CLI. |
 | `docs`                     | `@tricc/docs` (VitePress) | User docs. `codebase-*.md` here are excluded from the site (`srcExclude`).        |
 | `e2e`                      | Playwright specs          | One spec per journey, run against the built app.                                  |
-| `scripts`                  | Node scripts              | `sync-lang.mjs`, `generate-lang-parsers.mjs` (see Cross-repo contracts).          |
+| `scripts`                  | Node scripts              | `generate-lang-parsers.mjs` (see Cross-repo contracts).                           |
 
 ## Architecture and layers
 
@@ -53,7 +53,8 @@ Inside core, by folder under `packages/core/src`:
   domain logic over a `Project` value.
 - `ports/` the interfaces an environment supplies; `runtime.ts` composes them and wires
   `LocalDiscussions` and `DerivedNotifications`. `testing/` is the `@tricc/core/testing` entry
-  (port conformance suites).
+  (port conformance suites, and `largeProjectFiles`, the large synthetic project that
+  `scripts/bench-rescans.mjs` measures).
 
 The folders do not form strict layers: `model/types.ts` imports types from `format/schema/*`, which
 import values back from `model/types.ts`; `format/serialize/index.ts` and `tricc-yaml.ts` import each
@@ -108,7 +109,7 @@ other; `discussion/port.ts` imports types from `runtime.ts`; `document/mutations
 
 - Expressions are stored as strings on nodes (`relevance`, `calculate`, `expression`, `constraint`).
 - `core/src/lang/cql.ts`: `parseCql`, `cqlErrors`, `cqlUses`, `cqlKind` over the ANTLR parser
-  generated from the grammar pinned from `tricc` (`lang/lang.lock.json`).
+  generated from the grammars of `@tricc/lang` (tricc's `tricc_oo/lang/` on npm, pinned exactly).
 - `validateProject` (`validate/project.ts`) runs, in this order, `validateActivity` per activity (five
   named passes), the project-level checks in the same file (duplicate names, cross-activity,
   interventions, terminology, flavours), `validateParams`, `validateRetrievals`, `validateTables`,
@@ -154,22 +155,21 @@ other; `discussion/port.ts` imports types from `runtime.ts`; `document/mutations
 
 ## Cross-repo contracts
 
-- Grammar, function catalogue, error codes: `packages/core/src/lang/` is a pinned copy of
-  `tricc_oo/lang/` from the `tricc` repository, and `capabilities/statement.schema.json` a pinned
-  copy of tricc's `capabilities/statement.schema.json`; `lang/lang.lock.json` records the version,
-  the tricc commit and both sha256. `node scripts/sync-lang.mjs --check` and
-  `generate-lang-parsers.mjs --check` (run by `pnpm --filter @tricc/core lang:check`, and in CI by
-  `.github/workflows/lang-drift.yml` on PRs touching those paths) fail on drift. Regenerating the
-  parsers needs Java; `lang/lang.test.ts` skips its regeneration test without it.
+- No file is copied from tricc (fix #95, `fix/20261204-fixture-sync-check.md`); its data comes
+  from npm at exact versions, so a tricc update is a version bump in `package.json` and
+  `pnpm-lock.yaml`. Grammar, function catalogue, error codes, meaning rules, cell vectors and
+  `statement.schema.json`: `@tricc/lang`, a `dependency` of `@tricc/core` (`dist/` imports its JSON
+  at runtime; `LANG_VERSION` is its version). `generate-lang-parsers.mjs --check` (run by
+  `pnpm --filter @tricc/core lang:check`, and in CI by `.github/workflows/lang-drift.yml`)
+  regenerates the committed parsers from the installed grammars and fails on drift; it needs Java,
+  and `lang/lang.test.ts` skips its regeneration test without it.
 - The project format (`FORMAT_VERSION` in `format/schema/project.ts`) is what `tricc_oo` reads; a
   format change needs a mirror spec in `tricc/feature/`.
-- The `calculate_functions` fixture under `terminology/__fixtures__/` must stay identical to
-  `tricc/tests/data/projects/calculate_functions/`; this is kept by a comment only
-  (`logic-library.test.ts`), there is no check script. Other hand-kept copies of tricc test data:
-  `terminology/__vectors__/retrieval-cql.json`, `text/fixtures/*.json` (copied by tricc's
-  `scripts/sync-text-fixtures.sh`), `decision-table/__vectors__/{tables,units}.json` (the frontend
-  copy of `tables.json` is ahead) and `decision-table/__fixtures__/drugs.cjs` (from
-  SwissTPH/global-almanach, also vendored in tricc). Details in inventory §5.5.
+- Shared test data (the `calculate_functions` and `capabilities` projects, retrieval CQL vectors,
+  display-text fixtures, decision-table vectors and `drugs.cjs`): `@tricc/test-data`; capability
+  statements: `@tricc/capabilities-*`. Both are devDependencies of `@tricc/core` (the statements
+  also of `@tricc/editor`), read from `node_modules` by the tests (`src/__fixtures__/tricc-test-data.ts`).
+  `package-files.test.ts` fails on a tracked file with the content of a tricc package file.
 - Behaviour ported from `tricc_oo` with no shared data, only comments: `lang/call-binding.ts`,
   `terminology/logic-library.ts`, `retrievalCqlBody`, `text/*`, `units/ucum.ts`.
 - `tricc_platform` has no TypeScript today. What the hosted platform would take from these packages

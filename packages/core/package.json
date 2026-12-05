@@ -26,12 +26,13 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lang:check": "node ../../scripts/sync-lang.mjs --check && node ../../scripts/generate-lang-parsers.mjs --check",
+    "lang:check": "node ../../scripts/generate-lang-parsers.mjs --check",
     "lint": "eslint .",
     "prepublishOnly": "pnpm lint"
   },
   "dependencies": {
     "@lhncbc/ucum-lhc": "8.0.1",
+    "@tricc/lang": "1.1.0",
     "antlr4": "4.13.2",
     "fflate": "^0.8.2",
     "linkedom": "^0.18.12",
@@ -42,6 +43,11 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@tricc/capabilities-fhir": "1.0.0",
+    "@tricc/capabilities-xlsform": "1.0.0",
+    "@tricc/capabilities-xlsform-cdss": "1.0.0",
+    "@tricc/capabilities-xlsform-cht": "1.0.0",
+    "@tricc/test-data": "1.0.0",
     "@types/markdown-it": "^14.1.2",
     "typescript": "^5.7.2",
     "vitest": "^4.1.11"

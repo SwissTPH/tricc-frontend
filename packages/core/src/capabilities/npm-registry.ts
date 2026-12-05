@@ -21,7 +21,6 @@ export const TRICC_CAPABILITY_PACKAGES = [
   'html',
   'openmrs',
   'dhis2',
-  'spice',
 ].map((id) => `${CAPABILITY_PREFIX}${id}`)
 
 export type Fetch = (
