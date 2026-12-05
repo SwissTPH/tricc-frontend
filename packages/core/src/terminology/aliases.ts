@@ -29,6 +29,26 @@ export const ALIAS_SYSTEMS: readonly { url: string; label: string }[] = [
   { url: 'http://unitsofmeasure.org', label: 'UCUM' },
 ]
 
+/** An alias system as the author reads it: a dictionary id, a known terminology, or the URI. */
+export function aliasSystemLabel(project: Project, system: string): string {
+  return (
+    findCodeSystem(project, system)?.id ??
+    ALIAS_SYSTEMS.find((s) => s.url === system)?.label ??
+    system
+  )
+}
+
+/**
+ * An alias in one line, for a card or a search hit: `Same as temp_high`, `Broader SNOMED CT
+ * 386661006 (Fever)`. The system is left out when it is the concept's own dictionary.
+ */
+export function aliasText(project: Project, alias: ConceptAlias, ownSystem: string): string {
+  const own = findCodeSystem(project, alias.system)?.url === ownSystem
+  const system = own ? '' : `${aliasSystemLabel(project, alias.system)} `
+  const display = alias.display ? ` (${alias.display})` : ''
+  return `${ALIAS_LABELS[alias.relation]} ${system}${alias.code}${display}`
+}
+
 /** One alias, with the project concept it names when its system is a project dictionary. */
 export interface ResolvedAlias {
   alias: ConceptAlias

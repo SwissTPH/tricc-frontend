@@ -4,7 +4,9 @@ import { decodeCodeSystem, encodeCodeSystem } from '../format/codec.js'
 import { ProjectDocument } from '../document/doc.js'
 import type { CodeSystem, ConceptAlias, Project } from '../model/types.js'
 import { validateProject } from '../validate/project.js'
-import { aliasDirection, conceptAliases, findByAlias } from './aliases.js'
+import { aliasDirection, aliasText, conceptAliases, findByAlias } from './aliases.js'
+import { ConceptIndex } from './index-search.js'
+import { conceptReferences } from './references.js'
 
 const DM = 'https://tricc.org/CodeSystem/dm'
 const SNOMED = 'http://snomed.info/sct'
@@ -150,5 +152,51 @@ describe('alias validation', () => {
       ['concept.alias-ambiguous', 'error', 'fever_high'],
       ['concept.alias-ambiguous', 'error', 'fever'],
     ])
+  })
+})
+
+describe('aliases in search and text', () => {
+  it('finds a concept by an alias code', () => {
+    const project = withDictionary(decodeCodeSystem(FILE))
+    const hits = ConceptIndex.fromProject(project).search('386661006')
+    expect(hits.map((h) => [h.concept.code, h.matchedOn])).toEqual([['fever_high', 'alias']])
+    expect(ConceptIndex.fromProject(project).search('temp_h')[0]!.concept.code).toBe('fever_high')
+  })
+
+  it('writes an alias in one line', () => {
+    const project = withDictionary(decodeCodeSystem(FILE))
+    const [same, broader] = project.codeSystems[DM]!.concepts['fever_high']!.aliases!
+    expect(aliasText(project, same!, DM)).toBe('Same as temp_high')
+    expect(aliasText(project, broader!, DM)).toBe('Broader SNOMED CT 386661006 (Fever)')
+  })
+})
+
+describe('keep the old code as a synonym', () => {
+  const TRICC = 'http://tricc.org/CodeSystem/tricc'
+  const WEIGHT = { system: TRICC, code: 'weight' }
+
+  it('adds a same-dictionary synonym on a rename, and the checks stay quiet', () => {
+    const project = sampleProject()
+    const doc = ProjectDocument.fromProject(project)
+    const refs = conceptReferences(project, WEIGHT)
+    doc.transact((tx) =>
+      tx.changeConceptCode({ key: WEIGHT, to: 'body_weight', refs, keepSynonym: true }),
+    )
+    const after = doc.snapshot()
+    expect(after.codeSystems[TRICC]!.concepts['body_weight']!.aliases).toEqual([
+      { relation: 'synonym', system: TRICC, code: 'weight' },
+    ])
+    expect(findByAlias(after, TRICC, 'weight')).toEqual([{ system: TRICC, code: 'body_weight' }])
+    expect(validateProject(after).filter((i) => i.rule.startsWith('concept.alias'))).toEqual([])
+  })
+
+  it('adds nothing on a split', () => {
+    const project = sampleProject()
+    const doc = ProjectDocument.fromProject(project)
+    const refs = conceptReferences(project, WEIGHT).slice(0, 1)
+    doc.transact((tx) =>
+      tx.changeConceptCode({ key: WEIGHT, to: 'weight_kg', refs, keepSynonym: true }),
+    )
+    expect(doc.snapshot().codeSystems[TRICC]!.concepts['weight_kg']!.aliases).toBeUndefined()
   })
 })

@@ -53,6 +53,7 @@ import { Textarea } from '../components/ui/textarea.js'
 import { RetrievalFields } from '../logic/RetrievalFields.js'
 import { carryFlavourRenames, flavourUses, uniqueFlavour } from './flavours.js'
 import { ChangeCodeDialog } from './ChangeCodeDialog.js'
+import { AliasesField, cleanAliases } from './AliasesField.js'
 
 const USE_LABELS: Record<DesignationUse, string> = {
   display: 'Display',
@@ -437,6 +438,9 @@ export function ConceptDialog({
         (d) => designationFlavour(d) === undefined || d.value.trim() !== '',
       )
       const concept: Concept = { ...draft, designations, system: cs.url, code }
+      const aliases = cleanAliases(draft.aliases ?? [])
+      if (aliases.length > 0) concept.aliases = aliases
+      else delete concept.aliases
       if (isRetrieval) concept.retrieval = retrieval
       else delete concept.retrieval
       tx.upsertConcept(cs.url, concept)
@@ -708,6 +712,19 @@ export function ConceptDialog({
                     value={draft.targetPath ?? ''}
                     disabled={locked}
                     onChange={(e) => set({ targetPath: e.target.value })}
+                  />
+                  <h4 className="tricc-concept__section">Aliases</h4>
+                  <p className="tricc-concept__intro">
+                    Other codes for this concept: the same, broader or narrower, in a dictionary of
+                    the project or another terminology. Flows keep using the main code.
+                  </p>
+                  <AliasesField
+                    project={project}
+                    ownSystem={isNew ? system : key.system}
+                    self={code || 'this concept'}
+                    value={draft.aliases ?? []}
+                    disabled={locked}
+                    onChange={(aliases) => setDraft({ ...draft, aliases })}
                   />
                 </>
               )}

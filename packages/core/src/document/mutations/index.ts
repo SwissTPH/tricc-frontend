@@ -19,8 +19,7 @@ import type {
 } from '../../model/types.js'
 import type { FunctionSave, LibraryEntry } from '../../terminology/logic-library/index.js'
 import type { RetrievalSave } from '../../terminology/retrieval-library.js'
-import type { ConceptCodeChange, ConceptReference } from '../../terminology/references.js'
-import type { ConceptKey } from '../../terminology/usage.js'
+import type { ConceptCodeChange, ConceptCodeChangeInput } from '../../terminology/references.js'
 import type { Expression } from '../../format/schema/expression.js'
 import type { LocalizedText } from '../../format/schema/localized.js'
 import * as activityOps from './activity.js'
@@ -223,11 +222,7 @@ export class Mutations {
    * Change a concept's code: rename it everywhere (every reference picked) or split the picked
    * references off to a copy (feature/20261205-concept-code-change-and-aliases.md §2).
    */
-  changeConceptCode(change: {
-    key: ConceptKey
-    to: string
-    refs: readonly ConceptReference[]
-  }): ConceptCodeChange {
+  changeConceptCode(change: ConceptCodeChangeInput): ConceptCodeChange {
     return terminologyOps.changeConceptCode(this.doc, change)
   }
 

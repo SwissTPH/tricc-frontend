@@ -296,6 +296,19 @@ export function cqlFieldText(project: Project, where: CqlFieldRef): string | und
   )?.text
 }
 
+/** What `changeConceptCode` is asked to do. */
+export interface ConceptCodeChangeInput {
+  key: ConceptKey
+  to: string
+  /** The references picked, from `conceptReferences`. */
+  refs: readonly ConceptReference[]
+  /**
+   * A rename keeps the old code as a same-dictionary `synonym` alias
+   * (feature/20261205-concept-aliases.md §2). Ignored by a split: the old code stays a concept.
+   */
+  keepSynonym?: boolean
+}
+
 /**
  * Plan a code change. `refs` are the references picked from `conceptReferences`: all of them
  * renames the concept, some of them splits it (§2). Throws on an invalid code or an unknown
@@ -303,7 +316,7 @@ export function cqlFieldText(project: Project, where: CqlFieldRef): string | und
  */
 export function planConceptCodeChange(
   project: Project,
-  change: { key: ConceptKey; to: string; refs: readonly ConceptReference[] },
+  change: ConceptCodeChangeInput,
 ): ConceptCodeChange {
   const { key } = change
   const to = change.to.trim()
@@ -324,6 +337,17 @@ export function planConceptCodeChange(
   const mode = picked.size === all.size ? 'rename' : 'split'
 
   const concept: Concept = { ...structuredClone(original), system: cs.url, code: to }
+  if (mode === 'rename' && change.keepSynonym) {
+    const kept = { relation: 'synonym' as const, system: cs.url, code: key.code }
+    const aliases = (concept.aliases ?? []).filter(
+      (a) => !(a.relation === 'synonym' && a.system === cs.url && a.code === to),
+    )
+    if (
+      !aliases.some((a) => a.relation === 'synonym' && a.system === cs.url && a.code === key.code)
+    )
+      aliases.push(kept)
+    concept.aliases = aliases
+  }
   const plan: ConceptCodeChange = {
     mode,
     system: cs.url,

@@ -12,11 +12,10 @@ import { insertConceptAfter, renameConcept, upsertConcept } from './concepts.js'
 import {
   planConceptCodeChange,
   type ConceptCodeChange,
-  type ConceptReference,
+  type ConceptCodeChangeInput,
 } from '../../terminology/references.js'
 import { projectRetrievals, retrievalEntryText } from '../../terminology/retrieval-library.js'
 import { retrieveCodeSystem } from '../../terminology/dictionaries.js'
-import type { ConceptKey } from '../../terminology/usage.js'
 
 /** A node moved to a retrieval. The concept writes are in `concepts.ts`, re-exported here. */
 
@@ -39,10 +38,7 @@ export function moveToRetrieval(doc: Y.Doc, activityId: string, nodeId: string):
  * The picked references are rewritten; nothing else is. Called in one transaction, so one undo
  * step reverts it all.
  */
-export function changeConceptCode(
-  doc: Y.Doc,
-  change: { key: ConceptKey; to: string; refs: readonly ConceptReference[] },
-): ConceptCodeChange {
+export function changeConceptCode(doc: Y.Doc, change: ConceptCodeChangeInput): ConceptCodeChange {
   const before = projectFromDoc(doc)
   const plan = planConceptCodeChange(before, change)
   const retrievals = new Map(projectRetrievals(before).map((r) => [r.code, r]))

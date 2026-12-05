@@ -41,6 +41,8 @@ export function ChangeCodeDialog({
   const names = useMemo(() => expressionNames(project, lang), [project, lang])
   const [to, setTo] = useState('')
   const [picked, setPicked] = useState<Set<string>>(() => new Set(refs.map(referenceId)))
+  // A rename keeps the old code as a synonym by default (feature/20261205-concept-aliases.md §2).
+  const [keepSynonym, setKeepSynonym] = useState(true)
   const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -79,7 +81,14 @@ export function ChangeCodeDialog({
     const chosen = refs.filter((r) => picked.has(referenceId(r)))
     // A change of its own on the undo stack, never merged with the edit before it.
     document.undo.breakGesture()
-    mutate((tx) => tx.changeConceptCode({ key: conceptKey, to: code, refs: chosen }))
+    mutate((tx) =>
+      tx.changeConceptCode({
+        key: conceptKey,
+        to: code,
+        refs: chosen,
+        keepSynonym: everything && keepSynonym,
+      }),
+    )
     document.undo.breakGesture()
     onChanged?.({ system: conceptKey.system, code })
     onClose()
@@ -195,6 +204,17 @@ export function ChangeCodeDialog({
           </>
         )}
 
+        {everything && (
+          <label className="tricc-change-code__keep">
+            <input
+              type="checkbox"
+              data-testid="change-code-keep-synonym"
+              checked={keepSynonym}
+              onChange={(e) => setKeepSynonym(e.target.checked)}
+            />
+            Keep the old code as a synonym (an alias &quot;Same as {conceptKey.code}&quot;)
+          </label>
+        )}
         {error && (
           <p className="tricc-import-note" data-testid="change-code-error">
             {error}

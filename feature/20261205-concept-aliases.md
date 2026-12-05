@@ -138,6 +138,19 @@ Choices made while building, where the spec did not say or did not match the cod
   `validateProject`); the helpers (`conceptAliases`, `findByAlias`, `aliasDirection`,
   `ALIAS_LABELS`, `ALIAS_SYSTEMS`) in `core/src/terminology/aliases.ts`.
 
+- The Aliases section is in the **Details** tab of the concept window and edits the concept's
+  draft like its other fields: the rows are saved with **Save**, which is one undo step, rather
+  than one undo step per row change (the window has no undo of its own).
+- The code of a project dictionary is typed with that dictionary's codes suggested (up to 500);
+  a same-dictionary code need not exist (an old code). An external system is typed, with SNOMED
+  CT, LOINC, ICD-11 and UCUM suggested.
+- Concept card: one line, e.g. `Same as temp_high · Broader SNOMED CT 386661006 (Fever)`. Project
+  search: the concept index matches alias codes (after code and display), and a concept hit
+  lists its alias codes (`also …`).
+- **Keep the old code as a synonym** (`change-code-keep-synonym`) shows only while every place is
+  picked; `changeConceptCode({ …, keepSynonym })` adds the synonym on a rename and ignores it on a
+  split.
+
 ## Open questions
 
 None.

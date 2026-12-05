@@ -3596,3 +3596,40 @@ ol.tricc-segment-rows > li::before {
   word-break: break-word;
   opacity: 0.85;
 }
+
+/* Aliases in the concept window (feature/20261205-concept-aliases.md §2) */
+.tricc-concept-dialog .tricc-form-grid > .tricc-aliases {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.tricc-aliases {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+ul.tricc-aliases {
+  padding-left: 18px;
+}
+.tricc-aliases__row {
+  display: grid;
+  grid-template-columns: 7.5rem 11rem repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+@media (max-width: 699.98px) {
+  .tricc-aliases__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.tricc-concept-card__aliases {
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+}
+.tricc-change-code__keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
