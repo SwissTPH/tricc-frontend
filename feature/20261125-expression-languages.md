@@ -4,7 +4,7 @@
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Status**        | Implemented (2026-11-25; mirror of SwissTPH/tricc#98, approved 2026-11-25)                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Branch target** | `feature/lang-and-capabilities` → `develop`                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| **Scope**         | `@tricc/core` (pinned `lang/` copy, generated parsers, `@tricc/core/lang` entry, validation), `@tricc/editor` (CQL field lint), `tricc_oo` (cross-repo: the package's home)                                                                                                                                                                                                                                                                                                                                        |
+| **Scope**         | `@tricc/core` (`@tricc/lang` dependency, generated parsers, `@tricc/core/lang` entry, validation), `@tricc/editor` (CQL field lint), `tricc_oo` (cross-repo: the package's home)                                                                                                                                                                                                                                                                                                                                   |
 | **Related**       | Mirror of `tricc/feature/20261125-expression-languages.md` (SwissTPH/tricc#98, phase 4). tricc-frontend#52 (block arguments as CQL text: its token rule is replaced by the parser). `20260825-cql-authoring.md` (the CQL profile; `presentCql` stays for highlighting). `20261120-decision-table-editor.md` (cells on the FEEL grammar). `20261014-answer-options-in-cql.md` (answer codes in conditions, unchanged). `20261125-output-capabilities.md` (statements name the catalogue's operators and functions). |
 | **RFC**           | SwissTPH/tricc#98                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
@@ -44,31 +44,31 @@ is calculated or a fixed text. Decision-table cells are parsed by hand on each s
 
 ### 1. Design
 
-**1.1 Pinned copy.** `packages/core/src/lang/` is a copy of tricc's `tricc_oo/lang/` (grammars,
-`functions.json`, `meaning.json`, `errors.json`, `feel/cells.json`, `VERSION`, READMEs),
-never edited here. `packages/core/src/lang/lang.lock.json` records it:
+**1.1 `@tricc/lang` from npm.** tricc publishes `tricc_oo/lang/` as `@tricc/lang` (grammars,
+`functions.json`, `meaning.json`, `errors.json`, `feel/cells.json`, `statement.schema.json`,
+`VERSION`, READMEs; MPL-2.0). It is a `dependency` of `@tricc/core` at an exact version, locked
+by `pnpm-lock.yaml`; no file of it is copied into this repository (fix #95,
+`../fix/20261204-fixture-sync-check.md`, which replaced the pinned copy and its
+`lang.lock.json`). The code imports the JSON by its package path
+(`import functions from '@tricc/lang/functions.json' with { type: 'json' }`): `tsc` keeps the bare
+specifier in `dist/`, Node resolves it through the package's `exports` (`"./*"`), Vite bundles it
+for the browser. `LANG_VERSION` is the installed package's `version`.
 
-```json
-{ "version": "1.0.0", "tricc_commit": "<sha>", "sha256": "<hex>" }
-```
-
-`sha256` is the hash of the folder: for each file (lock and `generated/` excluded), sorted by
-path, the line `<path> <sha256 of its bytes>\n`, hashed as one text.
-
-**1.2 Sync script.** `scripts/sync-lang.mjs` copies the folder from a tricc clone (`--from
-../tricc`, its `HEAD`) or a commit of a tricc repository (`--ref <commit> --repo <path>`,
-read with `git archive`), rewrites the lock, then regenerates the parsers. `--check` fails when
-the folder does not match the lock (run by `pnpm lang:check` and a test).
+**1.2 Updating.** A new tricc-lang is a version bump: `pnpm --filter @tricc/core add --save-exact
+@tricc/lang@<version>`, then regenerate the parsers (§1.3). The bump shows in `package.json` and
+`pnpm-lock.yaml`.
 
 **1.3 Generated TypeScript.** `scripts/generate-lang-parsers.mjs` runs the ANTLR 4.13.2 tool
 (`-Dlanguage=TypeScript -visitor -no-listener`, Java; the jar from `ANTLR_JAR` or the antlr4-tools
-cache) on `cql/tricc_cql.g4`, `feel/tricc_feel.g4` (lexer kept) and `feel/TriccFeelParser.g4`,
-into `packages/core/src/lang/generated/`, committed. Each file starts with `// @ts-nocheck`
-(generated code; the repository's strict options do not apply) and
-`// tricc-lang <VERSION>`. The `antlr4@4.13.2` runtime declares a few names the generated code
+cache) on `cql/tricc_cql.g4`, `feel/tricc_feel.g4` (lexer kept) and `feel/TriccFeelParser.g4` of
+the installed `@tricc/lang` (resolved from `packages/core`), into
+`packages/core/src/lang/generated/`, committed. Each file starts with `// @ts-nocheck`
+(generated code; the repository's strict options do not apply), `// tricc-lang <version>
+(@tricc/lang)` and an MPL-2.0 notice naming its source grammar (and the Apache-2.0 upstream
+grammar it imports). The `antlr4@4.13.2` runtime declares a few names the generated code
 imports (`DecisionState`, `TokenStream`) only as types, so the script moves them to an
 `import type` (an ES module import of a missing name fails). `--check` regenerates into a temp
-folder and fails on drift.
+folder and fails on drift (`pnpm --filter @tricc/core lang:check`, CI `lang-drift.yml`).
 `@tricc/core` pins `antlr4` to exactly `4.13.2`.
 
 **1.4 The `@tricc/core/lang` entry.** A package subpath (`exports["./lang"]`), so the main
@@ -95,7 +95,7 @@ entry reaches ANTLR (fix #93, `../fix/20261204-lazy-antlr.md`). It exports:
 check input cells only when given it (as CQL without `lang`); `matchingRows` on a raw table and
 `evaluateTable(table, inputs, cells, policy?)` require it; `validateProject` takes it from
 `lang.parseTableCell` (`langValidation` carries it). The decision-table tests read
-`lang/feel/cells.json`; the old `__vectors__/cells.json` copy is deleted.
+`feel/cells.json` of `@tricc/lang`; the old `__vectors__/cells.json` copy is deleted.
 
 **1.6 Validation.** `validateProject(project, { lang })` takes the loaded `@tricc/core/lang`
 module as an option. With it: every CQL field (`relevance`, `calculate`, `expression`,
@@ -114,9 +114,9 @@ tokenizer's messages until the parser is loaded); `presentCql` keeps the tokens 
 
 ### 3. Tests
 
-- `lang.lock.json` matches the folder; `package.json` pins `antlr4` to `4.13.2`; the generated
-  files carry the lock's version and "by ANTLR 4.13.2"; a fresh generation equals the committed
-  files (skipped without Java).
+- `LANG_VERSION` is the installed `@tricc/lang` version, pinned exactly; `package.json` pins
+  `antlr4` to `4.13.2`; the generated files carry that version, the licence notice and "by ANTLR
+  4.13.2"; a fresh generation equals the committed files (skipped without Java).
 - `meaning.json` through `isExpressionArg` and `literalValue`; `feel/cells.json` through
   `parseCell` / `cellMatches`; the profile's accepted and rejected constructs with their
   messages.
@@ -139,3 +139,5 @@ None.
 
 - 2026-11-25: Mirror of SwissTPH/tricc#98, approved there for implementation with #102 on one
   branch, frontend included (@delcroip).
+- 2026-12-04: the pinned copy, `lang.lock.json` and `sync-lang.mjs` are replaced by `@tricc/lang`
+  from npm at an exact version (§1.1–1.3; fix #95, `../fix/20261204-fixture-sync-check.md`).

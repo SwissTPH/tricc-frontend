@@ -1,18 +1,14 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createActivity, createProject } from '../format/serialize/index.js'
 import { statementSet, withStatement, type Statement } from '../capabilities/index.js'
 import { validateProject } from '../validate/project.js'
 import type { Project, TriccNode } from '../model/types.js'
 import { checkCapabilities, langValidation } from './index.js'
+import { fhirStrictStatement, triccStatement } from '../__fixtures__/tricc-test-data.js'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+/** tricc's statements (`@tricc/capabilities-<name>`), and an in-house one (`fhir-strict`). */
 const fixture = (name: string): Statement =>
-  JSON.parse(
-    fs.readFileSync(path.join(here, '../capabilities/__fixtures__', `${name}.json`), 'utf8'),
-  )
+  name === 'fhir-strict' ? fhirStrictStatement<Statement>() : triccStatement<Statement>(name)
 const ALL = ['xlsform', 'xlsform-cdss', 'xlsform-cht', 'fhir', 'fhir-strict'].map(fixture)
 
 /** tricc's fixture tests/data/projects/capabilities, drawn in the editor. */
