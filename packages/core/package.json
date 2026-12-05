@@ -26,7 +26,9 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lang:check": "node ../../scripts/sync-lang.mjs --check && node ../../scripts/generate-lang-parsers.mjs --check"
+    "lang:check": "node ../../scripts/sync-lang.mjs --check && node ../../scripts/generate-lang-parsers.mjs --check",
+    "lint": "eslint .",
+    "prepublishOnly": "pnpm lint"
   },
   "dependencies": {
     "@lhncbc/ucum-lhc": "8.0.1",

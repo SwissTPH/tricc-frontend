@@ -12,13 +12,16 @@ import {
 import { argumentUnit, nameUnit, type ValueUnit } from '../units/quantities.js'
 import { convert, validateUnit } from '../units/ucum.js'
 import { tableProblems } from '../decision-table/evaluate.js'
+import type { CellParser } from '../decision-table/cell.js'
 import { issue, type Issue, type IssueLocation } from './types.js'
 
 /**
  * Decision tables and the calls to them (feature/20261120-decision-table-editor.md §2). Rule
- * ids are the `tricc_oo` codes, so both tools name a problem the same way.
+ * ids are the `tricc_oo` codes, so both tools name a problem the same way. Input cells are
+ * checked only with `cells`, the FEEL parser from `@tricc/core/lang` (`parseTableCell`), as CQL
+ * is only parsed with `lang`: without it there is no `E_DMN_CELL`, `E_DMN_TYPE` or `E_DMN_OVERLAP`.
  */
-export function validateTables(project: Project): Issue[] {
+export function validateTables(project: Project, cells?: CellParser): Issue[] {
   const issues: Issue[] = []
   const tables = project.decisionTables ?? {}
   const calls = projectExpressions(project).flatMap((site) =>
@@ -53,6 +56,7 @@ export function validateTables(project: Project): Issue[] {
     const used = callsByTable.get(id) ?? []
     const listed = used.some((c) => c.call.function === 'DMNList')
     for (const p of tableProblems(table, {
+      ...(cells ? { cells } : {}),
       listValues: table.hitPolicy === 'rule_order' || listed,
     })) {
       issues.push(

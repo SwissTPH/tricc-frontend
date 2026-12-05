@@ -114,12 +114,11 @@ export class FakeDir implements DirHandle {
   externalWrite(path: string, content: string): void {
     const parts = path.split('/')
     const fileName = parts.pop() as string
-    let dir: FakeDir = this
-    for (const part of parts) {
-      const next = dir.dirs.get(part) ?? new FakeDir(part, this.sharedClock)
-      dir.dirs.set(part, next)
-      dir = next
-    }
+    const dir = parts.reduce<FakeDir>((parent, part) => {
+      const next = parent.dirs.get(part) ?? new FakeDir(part, this.sharedClock)
+      parent.dirs.set(part, next)
+      return next
+    }, this)
     dir.files.set(fileName, { content, lastModified: this.tick() })
   }
 

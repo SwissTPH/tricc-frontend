@@ -6,7 +6,7 @@ import {
   READ_ONLY_CAPABILITIES,
   ALL_CAPABILITIES,
 } from './doc.js'
-import { projectFromDoc, projectToDoc } from './codec.js'
+import { projectFromDoc } from './codec.js'
 import { UNDO_ROOTS } from './undo.js'
 import { sampleProject, minimalActivity } from '../format/__fixtures__.js'
 import { readProject, writeProject } from '../format/serialize/index.js'

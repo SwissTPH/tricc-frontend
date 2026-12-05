@@ -72,10 +72,10 @@ folder and fails on drift.
 `@tricc/core` pins `antlr4` to exactly `4.13.2`.
 
 **1.4 The `@tricc/core/lang` entry.** A package subpath (`exports["./lang"]`), so the main
-entry does not load the CQL parser; the editor imports it lazily (`import('@tricc/core/lang')`).
-The exception is the FEEL cell parser: decision-table checks, evaluation and import call it
-synchronously (§1.5), so it and the ANTLR runtime are in the main entry (about 150 KB
-unminified of the editor's main chunk). It exports:
+entry loads no ANTLR; the editor imports it lazily (`import('@tricc/core/lang')`) and prefetches
+it when the browser is idle. Main-entry code that needs a parser receives it from this module
+(§1.5, §1.6); `packages/core/src/entry-graph.test.ts` fails if a static import chain from the main
+entry reaches ANTLR (fix #93, `../fix/20261204-lazy-antlr.md`). It exports:
 
 - `parseCql(text)` → `{ ok, errors: CqlError[] }`; a `CqlError` has `code` (`E_CQL_SYNTAX` /
   `E_CQL_PROFILE`), `message`, `line`, `column`, `construct`. A construct outside the profile
@@ -84,13 +84,18 @@ unminified of the editor's main chunk). It exports:
 - `cqlOperators(text)`: the `TriccOperator` names and catalogue functions an expression uses
   (for `20261125-output-capabilities.md`).
 - `parseCell(cell, type)` / `cellMatches(test, value)`: decision-table cells on the FEEL
-  grammar, with `E_DMN_CELL` / `E_DMN_TYPE`.
+  grammar, with `E_DMN_CELL` / `E_DMN_TYPE`; `parseTableCell(cell, type)`, the same parser as a
+  `CellParser` for the decision-table code (§1.5).
 - `FUNCTIONS` (the catalogue), `LANG_VERSION`, `validateExpressions(project)`.
 
-**1.5 Decision-table cells.** `parseCell` is the FEEL-grammar cell parser.
-`decision-table/cell.ts` delegates to it (mapping its `CellError` to the `{ ok, error }` result
-the table code uses), and the decision-table tests read `lang/feel/cells.json`; the old
-`__vectors__/cells.json` copy is deleted.
+**1.5 Decision-table cells.** `parseCell` is the FEEL-grammar cell parser. `parseTableCell`
+(`lang/table-cell.ts`) adapts it to the `CellParser` port of `decision-table/cell.ts` (mapping its
+`CellError` to the `{ ok, error }` result the table code uses). The parser is injected:
+`compileTable(table, cells?)`, `tableProblems(table, { cells })`, `validateTables(project, cells?)`
+check input cells only when given it (as CQL without `lang`); `matchingRows` on a raw table and
+`evaluateTable(table, inputs, cells, policy?)` require it; `validateProject` takes it from
+`lang.parseTableCell` (`langValidation` carries it). The decision-table tests read
+`lang/feel/cells.json`; the old `__vectors__/cells.json` copy is deleted.
 
 **1.6 Validation.** `validateProject(project, { lang })` takes the loaded `@tricc/core/lang`
 module as an option. With it: every CQL field (`relevance`, `calculate`, `expression`,
