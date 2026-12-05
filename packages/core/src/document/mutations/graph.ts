@@ -101,4 +101,4 @@ export function removeEdge(doc: Y.Doc, activityId: string, edgeId: string): void
   removeFromOrder(a.get('edgeOrder') as Y.Array<string>, edgeId)
 }
 
-export { updateNodeOnly, updateEdge } from './context.js'
+export { updateEdge } from './context.js'
