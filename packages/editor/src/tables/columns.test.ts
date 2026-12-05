@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TableColumn } from '@tricc/core'
-import { columnLabel, columnTypeOf, parseTestValue } from './TablesView.js'
+import { columnLabel, columnTypeOf, parseTestValue } from './columns.js'
 
 const col = (type: TableColumn['type'], unit?: string): TableColumn => ({
   name: 'weight',

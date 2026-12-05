@@ -100,7 +100,7 @@ Phase A — API and cycles (core, small), done 2026-12-04:
 
 Phase B — core splits: `document/mutations/`, `terminology/logic-library/` (done 2026-12-04).
 
-Phase C — editor splits: `ActivityEditor`, `TablesView`, `ActivityNavigator`, `ConceptDialog`, `Canvas`.
+Phase C — editor splits: `ActivityEditor`, `TablesView`, `ActivityNavigator` (done 2026-12-04); `ConceptDialog`, `Canvas` (open, see Decisions).
 
 Phase D — `ProjectWorkspace` reducer.
 
@@ -144,3 +144,12 @@ None.
   `updateNodeOnly` / `updateEdge` in `context.ts` (re-exported by `terminology.ts` and
   `graph.ts`). `terminology/logic-library/` splits into `types`, `text`, `dictionary-function`,
   `functions`, `save`; the exported names are the same.
+- 2026-12-04: Phase C. `ActivityEditor.tsx` → `NodeProperties`, `EdgeProperties`, `NodePalette`,
+  `ActivitySummary`, and the answer options out of `NodeProperties` into `SelectOptionsFields`;
+  `TablesView.tsx` → `TableList`, `TableEditor`, `ColumnHeader` and `columns.ts` (pure helpers);
+  `ActivityNavigator.tsx` → `LibraryPanel`, `LibraryDraftDialog`, `ImportDialog`,
+  `library-types.ts`. Still above ~600 lines: `ActivityEditor.tsx` (875) and
+  `ActivityNavigator.tsx` (720), each one component's state and wiring; `ConceptDialog.tsx`
+  (1105) and `Canvas.tsx` (981), each one large function. Splitting those means moving their
+  state into hooks (`useFlavours`, `useCanvasSelection`, …), a design change rather than a
+  move: left for a follow-up with its own review, R4 not met for these four yet.
