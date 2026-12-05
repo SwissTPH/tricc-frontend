@@ -416,7 +416,7 @@ Confidence: H = verified by reading code, M = reading + reasoning about data siz
 
 **S17. In-place mutation in "plan" style code.** `terminology/texts-to-concepts.ts:121` `delete (item as TriccNode).media`, `delete texts.label`, `item.name = ownName(...)`, `project.codeSystems[cs.url] = cs` while the neighbouring modules return plans; `params/sync.ts:applyParamSync` mutates `Project` and hand-calls `forgetParams`. Why: breaks the immutable-snapshot assumption behind `params/effective.ts:61`. Fix: return a plan/patch like `syncedParams` does. Confidence M.
 
-**S18. The main entry loads ANTLR despite the design.** `lang/index.ts:3` and `editor/src/cql/lang.ts:4` say `@tricc/core/lang` is a separate entry "so the main one does not load ANTLR". But `decision-table/cell.ts:1-5` statically imports `../lang/feel.js` (value import `CellError`, `parseCell`), which imports `antlr4` and `lang/generated/*`; `decision-table/index.ts` is re-exported by `index.ts:104`. Everything importing `@tricc/core` therefore pulls the 12 000-line FEEL/CQL runtime (`feel.ts` only needs the FEEL parser, 732 + 383 lines, but `antlr4` is loaded). Fix: either inject the FEEL parser (`parseCell` takes a `CellParser` port, `lang` supplies it like `LangValidation`) or accept and fix the comments. Confidence H.
+**S18. The main entry loads ANTLR despite the design.** `lang/index.ts:3` and `editor/src/cql/lang.ts:4` say `@tricc/core/lang` is a separate entry "so the main one does not load ANTLR". But `decision-table/cell.ts:1-5` statically imports `../lang/feel.js` (value import `CellError`, `parseCell`), which imports `antlr4` and `lang/generated/*`; `decision-table/index.ts` is re-exported by `index.ts:104`. Everything importing `@tricc/core` therefore pulls the 12 000-line FEEL/CQL runtime (`feel.ts` only needs the FEEL parser, 732 + 383 lines, but `antlr4` is loaded). Fix: either inject the FEEL parser (`parseCell` takes a `CellParser` port, `lang` supplies it like `LangValidation`) or accept and fix the comments. Confidence H. **Fixed** (#93, `fix/20261204-lazy-antlr.md`): the parser is injected.
 
 **S19. Parallel implementations of the cell language and call parsing.** `lang/feel.ts` defines `CellTest` (`negated`), `CellValue`, `cellMatches` (`:158`); `decision-table/cell.ts` defines `CellTest` (`not`), `CellValue`, `testCell`, and an adapter `fromFeel`. `cellMatches` has no production use (tests only). `decision-table/calls.ts:tableCalls` (`:67`) re-implements `lang/call-binding.ts:findCalls` (`:53`) (regex of names, `maskStrings`, `matchingParen`, `splitArgs`); `decision-table/file.ts:135` hard-codes `'DMN'|'DMNFirst'|'DMNList'` instead of `TABLE_FUNCTIONS`. `validate/tables.ts:158/164` binds each call twice (`bindTableCall` then `boundArguments` which binds again). Fix: one cell model (re-export from `lang/feel`), `tableCalls = findCalls(...).map(addAlias)`. Confidence H.
 
@@ -963,3 +963,7 @@ Core with the generated parsers counted: 60.7 % lines after (59.9 before). Figur
 confirmed by the coherence check (see `REPORT-code-quality.md`).
 
 New tests: core +15 (discussion anchors and decision log, validateTables column concepts), editor +4 (table column helpers), adapters-memory +6 (TriccRuntime).
+
+Fixed after the pass (one line per item, with its fix spec):
+
+- core S18, the main entry loads ANTLR: #93, `fix/20261204-lazy-antlr.md`.

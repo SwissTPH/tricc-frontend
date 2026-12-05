@@ -9,6 +9,7 @@ import {
 import { ProjectDocument } from '../document/doc.js'
 import { validateTables } from '../validate/tables.js'
 import { validateProject } from '../validate/project.js'
+import { langValidation, parseTableCell } from '../lang/index.js'
 
 const diazepam: DecisionTable = {
   id: 'diazepam',
@@ -181,7 +182,7 @@ describe('decision table validation', () => {
     t.rules[0]![0] = '>= x'
     t.rules[1]![2] = 'one ml'
     t.inputs[0]!.concept = 'gone'
-    const found = validateTables(p)
+    const found = validateTables(p, parseTableCell)
     expect(found.map((i) => [i.rule, i.location.row, i.location.column])).toEqual([
       ['E_DMN_CELL', 0, 0],
       ['E_DMN_LIST_VALUE', 1, 2],
@@ -203,6 +204,17 @@ describe('decision table validation', () => {
     expect(validateProject(project(`DMN('nope')`)).map((i) => i.rule)).toContain(
       'E_DMN_TABLE_UNKNOWN',
     )
+  })
+
+  it('checks input cells only with the parser from @tricc/core/lang (#93)', () => {
+    const p = project(`DMN('diazepam', 12, 3)`)
+    p.decisionTables!['diazepam']!.rules[0]![0] = '>= x'
+    const cellRules = (issues: { rule: string }[]) =>
+      issues.map((i) => i.rule).filter((r) => r.startsWith('E_DMN_'))
+    expect(cellRules(validateTables(p))).toEqual([])
+    expect(cellRules(validateProject(p))).toEqual([])
+    expect(cellRules(validateTables(p, parseTableCell))).toEqual(['E_DMN_CELL'])
+    expect(cellRules(validateProject(p, { lang: langValidation }))).toEqual(['E_DMN_CELL'])
   })
 })
 

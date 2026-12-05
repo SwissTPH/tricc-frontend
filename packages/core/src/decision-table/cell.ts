@@ -1,8 +1,3 @@
-import {
-  CellError as FeelCellError,
-  parseCell as parseFeelCell,
-  type CellTest as FeelCellTest,
-} from '../lang/feel.js'
 import type { TableColumnType } from '../model/types.js'
 
 /**
@@ -60,31 +55,11 @@ export type ParsedCell = { ok: true; test: CellTest } | { ok: false; error: Cell
 const NUMBER = /^-?\d+(?:\.\d+)?$/
 
 /**
- * Parse an input cell against its column type, on the shared FEEL grammar (`@tricc/core/lang`,
- * feature/20261125-expression-languages.md §1.5): the same parser and messages as tricc_oo.
+ * Parses an input cell against its column type. The parser is the shared FEEL grammar
+ * (`parseTableCell` from `@tricc/core/lang`, feature/20261125-expression-languages.md §1.5): the
+ * same parser and messages as tricc_oo. It is passed in, so this entry does not load ANTLR.
  */
-export function parseCell(text: string, type: TableColumnType): ParsedCell {
-  try {
-    // A quantity's cells are numbers in the column unit: the FEEL grammar reads them as decimals.
-    const cellType = type === 'quantity' ? 'decimal' : type
-    return { ok: true, test: fromFeel(parseFeelCell(text, cellType)) }
-  } catch (e) {
-    if (e instanceof FeelCellError)
-      return { ok: false, error: { code: e.code, message: e.message } }
-    throw e
-  }
-}
-
-function fromFeel(test: FeelCellTest): CellTest {
-  switch (test.kind) {
-    case 'null':
-      return { kind: 'null', not: test.negated }
-    case 'list':
-      return { kind: 'list', items: test.items.map(fromFeel) }
-    default:
-      return test
-  }
-}
+export type CellParser = (text: string, type: TableColumnType) => ParsedCell
 
 /** A number, `'text'` or a boolean; undefined when it is none of them. */
 export function parseLiteral(text: string): CellValue | undefined {

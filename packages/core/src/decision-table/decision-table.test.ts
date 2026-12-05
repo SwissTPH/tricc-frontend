@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import type { DecisionTable, HitPolicy, TableColumnType } from '../model/types.js'
-import { parseCell, testCell, testsOverlap, type InputValue } from './cell.js'
+import { testCell, testsOverlap, type InputValue } from './cell.js'
+import { parseTableCell } from '../lang/index.js'
 import { evaluateTable, tableProblems } from './evaluate.js'
 import { decodeTableFile, encodeTableFile } from './file.js'
 import { boundArguments, tableCalls } from './calls.js'
@@ -30,7 +31,7 @@ const diazepam = tableFromVector(vectors.tables.diazepam)
 describe('cells (shared vectors)', () => {
   for (const c of cells.cases) {
     it(`${JSON.stringify(c.cell)} on ${c.type}`, () => {
-      const parsed = parseCell(c.cell, c.type as TableColumnType)
+      const parsed = parseTableCell(c.cell, c.type as TableColumnType)
       if ('error' in c) {
         expect(parsed.ok ? 'ok' : parsed.error.code).toBe(c.error)
         return
@@ -47,13 +48,13 @@ describe('tables (shared vectors)', () => {
     it(`${c.table} ${JSON.stringify(c.inputs)}`, () => {
       const table = tableFromVector(vectors.tables[c.table as 'diazepam'] as VectorTable)
       const inputs = c.inputs as InputValue[]
-      const first = evaluateTable(table, inputs, 'first')
+      const first = evaluateTable(table, inputs, parseTableCell, 'first')
       expect(first.matches).toEqual(c.matches)
       expect((first.value as unknown[])[0] ?? null).toBe(c.first)
       expect(first.inputProblems.map((p) => p.column)).toEqual(
         (c as { unit_errors?: number[] }).unit_errors ?? [],
       )
-      const list = evaluateTable(table, inputs, 'rule_order')
+      const list = evaluateTable(table, inputs, parseTableCell, 'rule_order')
       expect((list.value as unknown[][]).map((v) => v[0])).toEqual(c.list)
     })
   }
@@ -61,13 +62,14 @@ describe('tables (shared vectors)', () => {
 
 describe('quantities', () => {
   const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
-  const dose = (inputs: InputValue[]) => (evaluateTable(quantity, inputs).value as unknown[])[0]
+  const dose = (inputs: InputValue[]) =>
+    (evaluateTable(quantity, inputs, parseTableCell).value as unknown[])[0]
 
   it('converts the arguments to the column unit (spec §3)', () => {
     expect(dose([{ value: 11500, unit: 'g' }, null])).toBe(1.2)
     expect(dose([{ value: 11.5, unit: 'kg' }, null])).toBe(1.2)
     expect(dose([null, { value: 1, unit: 'a' }])).toBe(1.2)
-    const cel = evaluateTable(quantity, [{ value: 37, unit: 'Cel' }, null])
+    const cel = evaluateTable(quantity, [{ value: 37, unit: 'Cel' }, null], parseTableCell)
     expect(cel.inputProblems).toEqual([expect.objectContaining({ code: 'E_DMN_UNIT', column: 0 })])
     expect(cel.matches).toEqual([])
   })
@@ -80,32 +82,32 @@ describe('quantities', () => {
       outputs: [{ name: 'o', type: 'string' }],
       rules: [['= 2', 'two']],
     }
-    expect(evaluateTable(t, [2.9]).matches).toEqual([0])
-    expect(evaluateTable(t, [{ value: 2.9, unit: 'kg' }]).matches).toEqual([0])
+    expect(evaluateTable(t, [2.9], parseTableCell).matches).toEqual([0])
+    expect(evaluateTable(t, [{ value: 2.9, unit: 'kg' }], parseTableCell).matches).toEqual([0])
   })
 })
 
 describe('hit policies', () => {
   it('first keeps the first matching row, rule order every one in order', () => {
-    expect(evaluateTable(diazepam, [25, 40]).kept).toEqual([0])
-    const list = evaluateTable({ ...diazepam, hitPolicy: 'rule_order' }, [25, 40])
+    expect(evaluateTable(diazepam, [25, 40], parseTableCell).kept).toEqual([0])
+    const list = evaluateTable({ ...diazepam, hitPolicy: 'rule_order' }, [25, 40], parseTableCell)
     expect(list.kept).toEqual([0, 5])
   })
 
   it('unique flags rows that can both match', () => {
-    const problems = tableProblems({ ...diazepam, hitPolicy: 'unique' })
+    const problems = tableProblems({ ...diazepam, hitPolicy: 'unique' }, { cells: parseTableCell })
     expect(problems.filter((p) => p.code === 'E_DMN_OVERLAP')).toHaveLength(20)
     const weightOnly: DecisionTable = {
       ...diazepam,
       hitPolicy: 'unique',
       rules: diazepam.rules.slice(0, 5),
     }
-    expect(tableProblems(weightOnly)).toEqual([])
+    expect(tableProblems(weightOnly, { cells: parseTableCell })).toEqual([])
   })
 
   it('overlap follows bounds and nulls', () => {
     const t = (cell: string) => {
-      const p = parseCell(cell, 'decimal')
+      const p = parseTableCell(cell, 'decimal')
       if (!p.ok) throw new Error(p.error.message)
       return p.test
     }
@@ -122,8 +124,10 @@ describe('hit policies', () => {
       hitPolicy: 'rule_order',
       rules: [['-', '-', 'two words']],
     }
-    expect(tableProblems(table).map((p) => p.code)).toEqual(['E_DMN_LIST_VALUE'])
-    expect(tableProblems({ ...table, hitPolicy: 'first' })).toEqual([])
+    expect(tableProblems(table, { cells: parseTableCell }).map((p) => p.code)).toEqual([
+      'E_DMN_LIST_VALUE',
+    ])
+    expect(tableProblems({ ...table, hitPolicy: 'first' }, { cells: parseTableCell })).toEqual([])
   })
 
   it('reports cell and shape problems with their place', () => {
@@ -134,7 +138,7 @@ describe('hit policies', () => {
         ['-', '-'],
       ],
     }
-    expect(tableProblems(table)).toMatchObject([
+    expect(tableProblems(table, { cells: parseTableCell })).toMatchObject([
       { code: 'E_DMN_CELL', row: 0, column: 0 },
       { code: 'E_DMN_SHAPE', row: 1 },
     ])
@@ -216,7 +220,7 @@ rules:                        # one cell per input, then the outputs
 
   it('checks quantity column units', () => {
     const quantity = tableFromVector(vectors.tables.diazepam_quantity as VectorTable)
-    expect(tableProblems(quantity)).toEqual([])
+    expect(tableProblems(quantity, { cells: parseTableCell })).toEqual([])
     const bad: DecisionTable = {
       ...quantity,
       inputs: [
@@ -225,7 +229,9 @@ rules:                        # one cell per input, then the outputs
       ],
       outputs: [{ name: 'dose', type: 'string', unit: 'mL' }],
     }
-    const problems = tableProblems(bad).filter((p) => p.code === 'E_DMN_UNIT')
+    const problems = tableProblems(bad, { cells: parseTableCell }).filter(
+      (p) => p.code === 'E_DMN_UNIT',
+    )
     expect(problems.map((p) => p.column)).toEqual([0, 1, 2])
     expect(problems[0]!.message).toMatch(/Did you mean kg/)
   })
@@ -330,7 +336,7 @@ describe('Global drugs.js as tables', () => {
   it('gives one valid table per drug, read back byte-identical', () => {
     expect(tables).toHaveLength(33)
     for (const table of tables) {
-      expect(tableProblems(table), table.id).toEqual([])
+      expect(tableProblems(table, { cells: parseTableCell }), table.id).toEqual([])
       const text = encodeTableFile(table)
       expect(encodeTableFile(decodeTableFile(text, `tables/${table.id}.yaml`))).toBe(text)
     }
@@ -344,7 +350,7 @@ describe('Global drugs.js as tables', () => {
     for (const table of tables) {
       for (const weight of weights) {
         for (const age of ages) {
-          const got = evaluateTable(table, [weight, age]).value[0]
+          const got = evaluateTable(table, [weight, age], parseTableCell).value[0]
           expect(got ?? '', `${table.id} weight ${weight} age ${age}`).toBe(
             dose(table.id, age, weight),
           )

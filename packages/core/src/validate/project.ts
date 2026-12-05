@@ -7,6 +7,7 @@ import { validateActivity, MACHINE_NAME } from './activity.js'
 import { validateParams } from './params.js'
 import { validateRetrievals } from './retrievals.js'
 import { validateTables } from './tables.js'
+import type { CellParser } from '../decision-table/cell.js'
 import { validateFunctions } from './functions.js'
 import { issue, type Issue } from './types.js'
 import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
@@ -31,10 +32,12 @@ export interface LangValidation {
   isExpressionArg(arg: unknown): boolean
   validateExpressions(project: Project): Issue[]
   checkCapabilities?(project: Project): Issue[]
+  /** The FEEL parser for decision-table input cells; without it they are not checked. */
+  parseTableCell?: CellParser
 }
 
 export interface ValidateOptions {
-  /** The loaded `@tricc/core/lang` rules; without them CQL is not parsed. */
+  /** The loaded `@tricc/core/lang` rules; without them CQL and table cells are not parsed. */
   lang?: LangValidation
 }
 
@@ -57,7 +60,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateFlavours(project))
   issues.push(...validateParams(project, options.lang))
   issues.push(...validateRetrievals(project))
-  issues.push(...validateTables(project))
+  issues.push(...validateTables(project, options.lang?.parseTableCell))
   issues.push(...validateFunctions(project))
   issues.push(...validateUnits(project))
   if (options.lang) {
