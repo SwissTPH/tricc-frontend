@@ -8,6 +8,8 @@ import type {
   Designation,
   CanvasGroup,
   Retrieval,
+  AliasRelation,
+  ConceptAlias,
 } from '../model/types.js'
 import {
   activitySchema,
@@ -17,6 +19,8 @@ import {
   type ParamInput,
 } from './schema/activity.js'
 import {
+  ALIAS_PROPERTY_DEFS,
+  ALIAS_RELATIONS,
   codeSystemSchema,
   readProperty,
   type CodeSystemInput,
@@ -279,6 +283,32 @@ function decodeRetrieval(c: CsConceptInput): {
   if (others.length !== extensions.length) out.otherExtensions = others
   return out
 }
+/** A concept's aliases: `synonym` / `broader` / `narrower` properties with a coding, in order. */
+function decodeAliases(c: CsConceptInput): ConceptAlias[] {
+  const out: ConceptAlias[] = []
+  for (const p of c.property ?? []) {
+    if (!(ALIAS_RELATIONS as readonly string[]).includes(p.code)) continue
+    const coding = p.valueCoding
+    if (!coding?.code) continue
+    const alias: ConceptAlias = {
+      relation: p.code as AliasRelation,
+      system: coding.system ?? '',
+      code: coding.code,
+    }
+    if (coding.display) alias.display = coding.display
+    out.push(alias)
+  }
+  return out
+}
+
+/** The declarations of the alias properties the CodeSystem's concepts use, in a fixed order. */
+function aliasPropertyDefs(cs: CodeSystem): Record<string, unknown>[] {
+  const used = new Set<string>()
+  for (const code of cs.conceptOrder)
+    for (const a of cs.concepts[code]?.aliases ?? []) used.add(a.relation)
+  return ALIAS_PROPERTY_DEFS.filter((d) => used.has(d.code)).map((d) => ({ ...d }))
+}
+
 /** TRICC properties written as `valueCode` unless the file had `valueString`. */
 const CODE_PROPERTIES = new Set(['dataType', 'conceptType', 'targetResource', 'kind'])
 
@@ -333,6 +363,8 @@ export function decodeCodeSystem(input: unknown): CodeSystem {
     if (options.length > 0) concept.paramOptions = options
     const def = readProperty(c, 'default')
     if (def !== undefined) concept.paramDefault = String(def)
+    const aliases = decodeAliases(c)
+    if (aliases.length > 0) concept.aliases = aliases
     concepts[c.code] = concept
     conceptOrder.push(c.code)
   }
@@ -478,6 +510,7 @@ export function encodeCodeSystem(cs: CodeSystem): Record<string, unknown> {
   put(o, 'description', cs.description)
   put(o, 'content', cs.content)
   put(o, 'caseSensitive', cs.caseSensitive)
+  put(o, 'property', aliasPropertyDefs(cs))
   o['concept'] = cs.conceptOrder
     .filter((code) => cs.concepts[code])
     .map((code) => {
@@ -533,6 +566,11 @@ export function encodeCodeSystem(cs: CodeSystem): Record<string, unknown> {
             })),
           ]
         }
+      }
+      for (const a of c.aliases ?? []) {
+        const coding: Record<string, unknown> = { system: a.system, code: a.code }
+        if (a.display) coding['display'] = a.display
+        props.push({ code: a.relation, valueCoding: coding })
       }
       put(co, 'property', props)
       return co

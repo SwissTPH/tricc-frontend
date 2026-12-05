@@ -123,6 +123,21 @@ same-dictionary `synonym` row with the old code.
 
 ---
 
+## Implementation notes
+
+Choices made while building, where the spec did not say or did not match the code (2026-12-05):
+
+- The CodeSystem schema now accepts `uri` on a property declaration (it refused it). Encoding
+  writes the declarations of the alias properties the concepts use, in the order synonym,
+  broader, narrower. The reader still does not keep other declarations or unknown concept
+  properties (as before this feature); a CodeSystem that had them loses them on save.
+- `concept.alias-target` does not apply to a same-dictionary `synonym`: such a synonym is another
+  code for the concept (an old code kept after a rename) and is expected not to be a concept;
+  `alias-clash` is the check for it.
+- The checks live in `core/src/validate/aliases.ts` (`validateAliases`, run by
+  `validateProject`); the helpers (`conceptAliases`, `findByAlias`, `aliasDirection`,
+  `ALIAS_LABELS`, `ALIAS_SYSTEMS`) in `core/src/terminology/aliases.ts`.
+
 ## Open questions
 
 None.

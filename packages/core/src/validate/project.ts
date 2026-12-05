@@ -9,6 +9,7 @@ import { validateRetrievals } from './retrievals.js'
 import { validateTables } from './tables.js'
 import type { CellParser } from '../decision-table/cell.js'
 import { validateFunctions } from './functions.js'
+import { validateAliases } from './aliases.js'
 import { issue, type Issue } from './types.js'
 import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
 import {
@@ -64,6 +65,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateTables(project, options.lang?.parseTableCell))
   issues.push(...validateFunctions(project))
   issues.push(...validateUnits(project))
+  issues.push(...validateAliases(project))
   if (options.lang) {
     issues.push(...options.lang.validateExpressions(project))
     if (options.lang.checkCapabilities) issues.push(...options.lang.checkCapabilities(project))

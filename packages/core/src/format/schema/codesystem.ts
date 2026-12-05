@@ -78,6 +78,7 @@ export const codeSystemSchema = z
         z
           .object({
             code: z.string().min(1),
+            uri: z.string().optional(),
             description: z.string().optional(),
             type: z.enum(['code', 'Coding', 'string', 'integer', 'boolean', 'dateTime', 'decimal']),
           })
@@ -125,6 +126,31 @@ export const TRICC_PROPERTY_DEFS = [
     type: 'boolean' as const,
     description:
       'Made from a generic name ending with _ (label_ + item id): review its code and text',
+  },
+]
+
+/** The alias properties, in the order they are declared (feature/20261205-concept-aliases.md §1). */
+export const ALIAS_RELATIONS = ['synonym', 'broader', 'narrower'] as const
+
+/** Their declarations, added to a CodeSystem whose concepts use them. */
+export const ALIAS_PROPERTY_DEFS = [
+  {
+    code: 'synonym',
+    uri: 'http://hl7.org/fhir/concept-properties#synonym',
+    description: 'The coding means the same as this concept',
+    type: 'Coding' as const,
+  },
+  {
+    code: 'broader',
+    uri: 'http://www.w3.org/2004/02/skos/core#broader',
+    description: 'The coding is broader than this concept',
+    type: 'Coding' as const,
+  },
+  {
+    code: 'narrower',
+    uri: 'http://www.w3.org/2004/02/skos/core#narrower',
+    description: 'The coding is narrower than this concept',
+    type: 'Coding' as const,
   },
 ]
 
