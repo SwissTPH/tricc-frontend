@@ -14,7 +14,8 @@ import type { PmDoc } from '../text/schema.js'
 import { isTextNode, type NodeType } from '../format/schema/node-types.js'
 import { NODE_TYPE_SPECS } from '../format/schema/node-spec.js'
 import { DESIGNATION_USES, designationUse, isUnscoped, type DesignationUse } from './designation.js'
-import { defaultCodeSystem, findCodeSystem, type ConceptKey } from './usage.js'
+import { defaultCodeSystem, findCodeSystem } from './dictionaries.js'
+import type { ConceptKey } from './usage.js'
 
 /**
  * Activity YAML holds codes, not texts (feature/20261008-data-dictionary-and-concept-texts.md

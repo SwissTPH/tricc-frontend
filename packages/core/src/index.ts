@@ -17,6 +17,7 @@ export * from './model/show-as.js'
 
 // Format
 export * from './format/schema/index.js'
+export { COMMENT_COLORS } from './format/schema/discussion.js'
 export * from './format/codec.js'
 export {
   readProject,

@@ -11,6 +11,7 @@
     "test": "turbo run test",
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck",
+    "check:cycles": "node scripts/check-cycles.mjs",
     "lint": "turbo run lint && pnpm lint:root",
     "lint:root": "eslint e2e scripts .github docs/.vitepress playwright.config.ts eslint.config.js",
     "lint:fix": "turbo run lint -- --fix && pnpm lint:root --fix",

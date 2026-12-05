@@ -3,6 +3,10 @@ import type { Expression } from '../format/schema/expression.js'
 import type { PmDoc } from '../text/schema.js'
 import type { ConceptRef } from '../format/schema/concept.js'
 import type { NodeType } from '../format/schema/node-types.js'
+import type { ParamType } from '../format/schema/activity.js'
+import type { CommentColor } from '../format/schema/discussion.js'
+
+export type { ParamType, CommentColor }
 
 /**
  * The normalized in-memory model. Plain, immutable data — this is what `snapshot()`
@@ -41,23 +45,6 @@ export interface SelectOption {
   /** Legacy picture (draw.io, `media.image`): moved into the questionnaire text on load. */
   media?: { image: string }
 }
-
-/**
- * Parameter types (tricc_oo block-params spec §2). The first four are the primitive ones the
- * editor offers by default; each declared one is a concept in the calculate dictionary. `name`,
- * `concept` and `expression` are substitution-only advanced types and have no concept.
- */
-export const PARAM_TYPES = [
-  'boolean',
-  'number',
-  'string',
-  'choice',
-  'name',
-  'concept',
-  'expression',
-] as const
-export type ParamType = (typeof PARAM_TYPES)[number]
-export const PRIMITIVE_PARAM_TYPES: readonly ParamType[] = ['boolean', 'number', 'string', 'choice']
 
 /** A literal argument, or `{{name}}` (a string) binding it to a setting of the calling page. */
 export type ParamValue = string | number | boolean | ConceptRef
@@ -195,10 +182,6 @@ export interface TriccEdge {
   value?: string
   ui?: EdgeUi
 }
-
-/** Colours a comment can take, as sticky notes. */
-export const COMMENT_COLORS = ['yellow', 'blue', 'green', 'pink', 'grey'] as const
-export type CommentColor = (typeof COMMENT_COLORS)[number]
 
 /**
  * A comment on the diagram: a note for authors, never part of the guideline. It lives in the

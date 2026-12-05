@@ -629,21 +629,6 @@ export function dataTypeOfCql(type: string): string | undefined {
   return CQL_TO_DATA_TYPE[type.trim().split('.').pop()!.toLowerCase()]
 }
 
-/** The CQL type written for a dictionary data type. */
-export function cqlTypeOf(dataType: string): string {
-  const map: Record<string, string> = {
-    boolean: 'Boolean',
-    integer: 'Integer',
-    decimal: 'Decimal',
-    string: 'String',
-    date: 'Date',
-    dateTime: 'DateTime',
-    quantity: 'Quantity',
-    coded: 'Code',
-  }
-  return map[dataType] ?? dataType
-}
-
 /** The types a function or parameter can have, as the editor offers them. */
 export const FUNCTION_TYPES = [
   'Boolean',
@@ -872,12 +857,6 @@ export function callersOf(functions: readonly ProjectFunction[], code: string): 
   }
   out.delete(findFunction(functions, code)?.code ?? code)
   return [...out]
-}
-
-/** The calculate concept of a function: its label and translations (tricc#101 §1). */
-export function functionConcept(project: Project, code: string): Concept | undefined {
-  const cs: CodeSystem | undefined = calculateCodeSystem(project)
-  return cs?.concepts[code]
 }
 
 /** What saving a function writes (feature §1): the library entry and its calculate concept. */

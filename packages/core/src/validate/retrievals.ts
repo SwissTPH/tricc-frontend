@@ -10,6 +10,7 @@ import {
   projectExpressions,
   retrievalFunction,
   retrievalRefs,
+  isRetrievalCode,
 } from '../terminology/retrieval.js'
 import { lookupConcept } from '../terminology/usage.js'
 import { issue, type Issue } from './types.js'
@@ -45,7 +46,7 @@ export function validateRetrievals(project: Project): Issue[] {
   for (const other of Object.values(project.codeSystems)) {
     if (other === cs) continue
     for (const code of other.conceptOrder) {
-      if (!code.startsWith('#')) continue
+      if (!isRetrievalCode(code)) continue
       // The label of a library retrieval is a calculate concept with its code.
       if (other === calc && all.some((r) => r.code === code && r.source === 'library')) continue
       issues.push(

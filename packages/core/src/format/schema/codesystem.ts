@@ -91,18 +91,6 @@ export const codeSystemSchema = z
 export type CodeSystemInput = z.infer<typeof codeSystemSchema>
 export type CsConceptInput = z.infer<typeof csConceptSchema>
 
-/** TRICC concept properties. */
-export const TRICC_PROPERTIES = {
-  dataType: 'dataType',
-  conceptType: 'conceptType',
-  unit: 'unit',
-  source: 'source',
-  sourceVersion: 'sourceVersion',
-  /** Persistence mapping — tricc_oo/feature/20260826-concept-persistence-mapping.md §1. */
-  targetResource: 'targetResource',
-  targetPath: 'targetPath',
-} as const
-
 /** The property declarations a TRICC-authored CodeSystem carries. */
 export const TRICC_PROPERTY_DEFS = [
   { code: 'dataType', type: 'code' as const, description: `One of: ${DATA_TYPES.join(', ')}` },

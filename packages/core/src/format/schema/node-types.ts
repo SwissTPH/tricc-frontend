@@ -5,55 +5,15 @@
  * the activity YAML and read by the Python side.
  */
 import {
+  NODE_TYPES,
   NODE_TYPE_SPECS,
   PALETTE_GROUPS,
+  type NodeType,
   type NodeTypeSpec,
   type PaletteGroup,
 } from './node-spec.js'
 
-export const NODE_TYPES = [
-  // Flow
-  'start',
-  'activity_start',
-  'activity_end',
-  'end',
-  'goto',
-  // Building blocks
-  'block_start',
-  'block',
-  'link_in',
-  'link_out',
-  'bridge',
-  'wait',
-  'create_task',
-  // Questions
-  'select_one',
-  'select_multiple',
-  'select_yesno',
-  'select_option',
-  'integer',
-  'decimal',
-  'quantity',
-  'text',
-  'date',
-  'note',
-  'acknowledge',
-  // Logic
-  'calculate',
-  'rhombus',
-  'count',
-  'add',
-  'not',
-  // Data
-  'populate',
-  // Clinical
-  'diagnosis',
-  'proposed_diagnosis',
-  // Modifier-generated (serialized as a node, shown as a badge)
-  'not_available',
-] as const
-
-export type NodeType = (typeof NODE_TYPES)[number]
+export { NODE_TYPES, type NodeType } from './node-spec.js'
 
 /** Older spellings tricc_oo still reads. Read as their new type, never written. */
 export const NODE_TYPE_ALIASES: Readonly<Record<string, NodeType>> = {

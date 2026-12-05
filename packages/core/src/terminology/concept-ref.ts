@@ -1,6 +1,5 @@
 import type { CodeSystem, Project } from '../model/types.js'
-import { calculateCodeSystem } from './dictionaries.js'
-import { defaultCodeSystem, findCodeSystem } from './usage.js'
+import { calculateCodeSystem, defaultCodeSystem, findCodeSystem } from './dictionaries.js'
 
 /**
  * A concept named in a logic library tag (`@param.<name>: fallback=…`, `@retrieval.reads`):

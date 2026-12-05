@@ -8,7 +8,7 @@ import {
   conceptRefText,
   parseConceptRef,
 } from './concept-ref.js'
-import { defaultCodeSystem } from './usage.js'
+import { defaultCodeSystem } from './dictionaries.js'
 
 describe('concept references in library tags', () => {
   it('parses code and system|code (the code after the last bar)', () => {

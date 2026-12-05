@@ -28,6 +28,7 @@ import { ActivityNavigator } from './ActivityNavigator.js'
 import { Breadcrumbs, nextTrail } from './Breadcrumbs.js'
 import { LibraryView, type LibraryKind } from './LibraryView.js'
 import { ProjectOverview, type OverviewView } from './Overview.js'
+import { isRetrievalCode } from '@tricc/core'
 import { OVERVIEW_ROUTE, routeToPath, type WorkspaceRoute } from './route.js'
 
 /** What the host places in its own top bar and main area. */
@@ -257,7 +258,7 @@ export function ProjectWorkspace({
   const openConcept = useCallback(
     (key: ConceptKey) => {
       // A retrieval (`#code`) is on the Logic tab, no longer with the concepts.
-      if (key.code.startsWith('#')) return openLogic({ kind: 'retrieval', code: key.code })
+      if (isRetrievalCode(key.code)) return openLogic({ kind: 'retrieval', code: key.code })
       setConcept(key)
       setDictionarySystem(key.system)
       setLogic(false)

@@ -20,6 +20,7 @@ import {
   type FunctionParam,
   type Project,
   type ProjectFunction,
+  isRetrievalCode,
 } from '@tricc/core'
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { CqlExpressionField } from '../cql/CqlExpressionField.js'
@@ -548,7 +549,7 @@ function fallbackOptions(project: Project): TypeaheadOption[] {
     if (cs === skip) continue
     for (const code of cs.conceptOrder) {
       // `#code`: a retrieval's label, not a value to fall back to.
-      if (code.startsWith('#')) continue
+      if (isRetrievalCode(code)) continue
       seen.add(code)
       out.push({
         id: `${cs.url}|${code}`,

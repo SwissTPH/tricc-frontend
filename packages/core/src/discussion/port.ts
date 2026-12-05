@@ -1,5 +1,6 @@
 import type { Anchor, DiscussionLabel, DiscussionStatus, Person } from '../model/types.js'
-import type { OpenProject, TriccRuntime } from '../runtime.js'
+import type { OpenProject } from '../open-project.js'
+import type { IdentityPort } from '../ports/identity.js'
 import { anchorLabel } from './anchor.js'
 import type { DiscussionActor } from './store.js'
 
@@ -39,7 +40,7 @@ export class LocalDiscussions implements DiscussionPort {
   readonly id = 'local'
   readonly people = false
 
-  constructor(private readonly runtime: TriccRuntime) {}
+  constructor(private readonly runtime: { readonly identity: IdentityPort }) {}
 
   start(open: OpenProject, about: Anchor, text: string, labels?: string[]): Promise<string> {
     const project = open.document.snapshot()

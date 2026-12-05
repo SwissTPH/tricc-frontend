@@ -24,6 +24,7 @@ import { parseXml as parseXmlAs, type XmlNode } from './xml.js'
 import { fromHtml } from '../text/parse.js'
 import { isStructured, simplify } from '../text/render.js'
 import { parseParamArg, parseParamShorthand } from '../params/drawio.js'
+import { slugify } from '../model/labels.js'
 
 /**
  * Open a draw.io file whose pages are either inline `mxGraphModel` XML or the
@@ -474,7 +475,9 @@ function resolveLink(raw: string, pageActivity: Map<string, string>, label?: str
   const match = /^data:page\/(?:id|name),(.+)$/.exec(raw.trim())
   if (!match) return raw
   const token = match[1] ?? ''
-  return pageActivity.get(token) ?? (label ? slug(label) : slug(token) || token)
+  return (
+    pageActivity.get(token) ?? (label ? slugify(label, 'page') : slugify(token, 'page') || token)
+  )
 }
 
 function commentOf(shape: Shape, text: string, color: CanvasComment['color']): CanvasComment {
@@ -615,21 +618,11 @@ function intAttr(value: string | undefined): number | undefined {
 }
 
 function uniqueSlug(name: string, taken: Set<string>): string {
-  const base = slug(name)
+  const base = slugify(name, 'page')
   if (!taken.has(base)) return base
   let n = 2
   while (taken.has(`${base}-${n}`)) n += 1
   return `${base}-${n}`
-}
-
-function slug(name: string): string {
-  return (
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'page'
-  )
 }
 
 function b64ToBytes(data: string): Uint8Array {

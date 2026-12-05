@@ -18,7 +18,8 @@ import {
 } from './retrieval.js'
 import { planMoveToRetrieval } from './retrieval-migration.js'
 import { projectRetrievals } from './retrieval-library.js'
-import { defaultCodeSystem, populateSourceKey } from './usage.js'
+import { defaultCodeSystem } from './dictionaries.js'
+import { populateSourceKey } from './usage.js'
 
 const DEFAULT = 'http://tricc.org/CodeSystem/tricc'
 const RETRIEVE = `${DEFAULT}-retrieve`

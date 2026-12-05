@@ -23,6 +23,7 @@ import { nodeConceptKey } from '../terminology/usage.js'
 import { TEXT_NODE_TYPES } from '../format/schema/node-types.js'
 import { designationDocError, sharedDesignationText } from '../text/designation.js'
 import { imageRefs, references } from '../text/render.js'
+import { isRetrievalCode } from '../terminology/retrieval.js'
 
 /**
  * What `@tricc/core/lang` adds to validation once it is loaded (its `langValidation`, plus the
@@ -545,7 +546,7 @@ function validateTerminology(project: Project): Issue[] {
       }
       // A retrieval's value type comes from its function or the concept it reads; a `#code`
       // concept is the label of a logic-library retrieval.
-      if (!c.dataType && !c.retrieval && !code.startsWith('#')) {
+      if (!c.dataType && !c.retrieval && !isRetrievalCode(code)) {
         issues.push(
           issue(
             'concept.no-datatype',

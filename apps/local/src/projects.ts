@@ -1,6 +1,7 @@
 import type { ProjectRef } from '@tricc/core'
 import type { LocalRuntime } from './adapters.js'
 import { forgetRepoState } from './git/ui.js'
+import { slugify } from '@tricc/core'
 
 /** Project list operations shared by the home page and the open project. */
 
@@ -44,12 +45,5 @@ export function stripExtension(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '')
 }
 
-export function slug(name: string): string {
-  return (
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'project'
-  )
-}
+/** A project id from its name (`project` when the name has no letter or digit). */
+export const slug = (name: string): string => slugify(name, 'project')

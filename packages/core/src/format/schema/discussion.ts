@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { COMMENT_COLORS } from '../../model/types.js'
+
+/** Colours a comment can take, as sticky notes. */
+export const COMMENT_COLORS = ['yellow', 'blue', 'green', 'pink', 'grey'] as const
+export type CommentColor = (typeof COMMENT_COLORS)[number]
 
 const personSchema = z.object({ id: z.string().min(1), name: z.string() })
 

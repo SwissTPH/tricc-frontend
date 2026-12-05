@@ -1,4 +1,51 @@
-import type { NodeType } from './node-types.js'
+/**
+ * TRICC node types. Values match `TriccNodeType` in tricc_oo/models/base.py exactly — they are
+ * written to the activity YAML and read by the Python side. Declared here, beside their specs,
+ * and re-exported by `node-types.ts`.
+ */
+export const NODE_TYPES = [
+  // Flow
+  'start',
+  'activity_start',
+  'activity_end',
+  'end',
+  'goto',
+  // Building blocks
+  'block_start',
+  'block',
+  'link_in',
+  'link_out',
+  'bridge',
+  'wait',
+  'create_task',
+  // Questions
+  'select_one',
+  'select_multiple',
+  'select_yesno',
+  'select_option',
+  'integer',
+  'decimal',
+  'quantity',
+  'text',
+  'date',
+  'note',
+  'acknowledge',
+  // Logic
+  'calculate',
+  'rhombus',
+  'count',
+  'add',
+  'not',
+  // Data
+  'populate',
+  // Clinical
+  'diagnosis',
+  'proposed_diagnosis',
+  // Modifier-generated (serialized as a node, shown as a badge)
+  'not_available',
+] as const
+
+export type NodeType = (typeof NODE_TYPES)[number]
 import type { DataType } from './concept.js'
 
 /** Palette sections, in palette order. */
@@ -274,8 +321,4 @@ export const NODE_TYPE_SPECS: Record<NodeType, NodeTypeSpec> = {
     unreachableOk: true,
     dataType: 'coded',
   },
-}
-
-export function nodeSpec(type: NodeType): NodeTypeSpec {
-  return NODE_TYPE_SPECS[type]
 }

@@ -21,7 +21,7 @@ import {
 import { TABLE_FUNCTIONS } from '../decision-table/calls.js'
 import { effectiveAliases } from '../decision-table/file.js'
 import { conceptRefExists } from '../terminology/concept-ref.js'
-import { findCodeSystem } from '../terminology/usage.js'
+import { findCodeSystem } from '../terminology/dictionaries.js'
 import { conceptExists } from './tables.js'
 import { issue, type Issue, type IssueLocation } from './types.js'
 
