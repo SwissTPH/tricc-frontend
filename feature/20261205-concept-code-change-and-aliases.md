@@ -143,6 +143,11 @@ Choices made while building, where the spec did not match the code (2026-12-05):
   `mutations/terminology.ts`. A split copy goes right after the original in the dictionary order.
 - A retrieval code (`#…`) defined in a logic library: a rename rewrites the `define` in place, a
   split adds a copy. Retrievals that read the concept get their `@retrieval.reads` rewritten.
+- Dialog: **Change code…** sits beside the read-only code field. The change is applied at once
+  and closes the concept window, which was opened on the old code (its unsaved edits are
+  discarded; the button's tooltip says so). With places to pick and none picked, the button is
+  disabled ("Pick at least one place, or all of them to rename"). The undo gesture is broken
+  before and after, so the change is one undo step of its own.
 - Not rewritten (outside the spec's list): function bodies in the logic library, decision table
   cells, page parameter defaults, and discussions anchored to the concept (they live in a
   separate document, outside undo).

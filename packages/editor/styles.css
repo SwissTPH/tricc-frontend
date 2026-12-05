@@ -3543,3 +3543,56 @@ ol.tricc-segment-rows > li::before {
   display: block;
   font-size: 13px;
 }
+
+/* Change code… (feature/20261205-concept-code-change-and-aliases.md §3) */
+.tricc-change-code .tricc-form-grid > p.tricc-concept__hint {
+  grid-column: 2;
+  margin: -6px 0 0;
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+}
+.tricc-change-code__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.tricc-change-code__bar > span {
+  flex: 1;
+}
+.tricc-change-code__list {
+  max-height: 50vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tricc-change-code__group {
+  border: 1px solid var(--tricc-border);
+  border-radius: 6px;
+  padding: 4px 10px 8px;
+  margin: 0;
+}
+.tricc-change-code__group legend label,
+.tricc-change-code__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tricc-change-code__group legend label {
+  font-weight: 600;
+}
+.tricc-change-code__row {
+  padding: 2px 0 2px 18px;
+}
+.tricc-change-code__row > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tricc-change-code__cql {
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  opacity: 0.85;
+}

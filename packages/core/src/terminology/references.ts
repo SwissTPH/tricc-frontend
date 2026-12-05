@@ -285,7 +285,7 @@ function setNodeField(node: TriccNode, field: string, text: string): void {
 }
 
 /** The text of one CQL field of the project, as `projectExpressions` lists it. */
-function siteText(project: Project, where: CqlFieldRef): string | undefined {
+export function cqlFieldText(project: Project, where: CqlFieldRef): string | undefined {
   return projectExpressions(project).find(
     (s) =>
       s.activityId === where.activityId &&
@@ -447,7 +447,7 @@ export function planConceptCodeChange(
 
   // CQL: each field rewritten from its end, so earlier offsets stay right.
   for (const { where, spans } of cqlBySite.values()) {
-    let text = siteText(project, where)
+    let text = cqlFieldText(project, where)
     if (text === undefined) continue
     for (const span of [...spans].sort((a, b) => b.from - a.from)) {
       if (text.slice(span.from, span.to) !== `"${key.code}"`) continue
