@@ -12,8 +12,8 @@ import {
 import type { Recognizer, Token } from 'antlr4'
 import tricc_cqlLexer from './generated/tricc_cqlLexer.js'
 import tricc_cqlParser, * as P from './generated/tricc_cqlParser.js'
-import errors from './errors.json' with { type: 'json' }
-import functions from './functions.json' with { type: 'json' }
+import errors from '@tricc/lang/errors.json' with { type: 'json' }
+import functions from '@tricc/lang/functions.json' with { type: 'json' }
 
 export interface CqlError {
   /** `E_CQL_SYNTAX`, or `E_CQL_PROFILE` for a construct outside the profile. */
@@ -135,8 +135,38 @@ export function parseCql(text: string): ParsedCql {
   }
 }
 
-/** The errors of an expression, empty when it parses. */
-export const cqlErrors = (text: string): CqlError[] => parseCql(text).errors
+/** What validation keeps of a parse: the errors, and what the expression uses. */
+interface CqlSummary {
+  errors: CqlError[]
+  use: CqlUse
+}
+
+/** Most recently used summaries by text, oldest first (fix/20261204-project-rescans.md R3). */
+const summaries = new Map<string, CqlSummary>()
+const SUMMARY_LIMIT = 5000
+
+/**
+ * The errors and uses of an expression, parsed once per text: they depend on the text only.
+ * Bounded (least recently used out), and without the parse tree, so memory stays small.
+ */
+function summary(text: string): CqlSummary {
+  const known = summaries.get(text)
+  if (known) {
+    summaries.delete(text)
+    summaries.set(text, known)
+    return known
+  }
+  const parsed = parseCql(text)
+  const use = emptyUse()
+  if (parsed.tree) walk(parsed.tree, use)
+  const made = { errors: parsed.errors, use }
+  summaries.set(text, made)
+  if (summaries.size > SUMMARY_LIMIT) summaries.delete(summaries.keys().next().value!)
+  return made
+}
+
+/** The errors of an expression, empty when it parses. Shared between calls: do not change it. */
+export const cqlErrors = (text: string): CqlError[] => summary(text).errors
 
 // ---------------------------------------------------------------- operators
 
@@ -170,17 +200,16 @@ const TABLE_OPERATORS = new Set(['DMN', 'ZSCORE', 'IZSCORE'])
 
 const childText = (ctx: ParserRuleContext, i: number): string => ctx.getChild(i)?.getText() ?? ''
 
-/** What an expression uses, by tricc_oo's names (for capability checks). Empty when it does not parse. */
+/**
+ * What an expression uses, by tricc_oo's names (for capability checks). Empty when it does not
+ * parse. Kept per text and shared between calls: do not change it.
+ */
 export function cqlUses(text: string): CqlUse {
-  const use: CqlUse = {
-    operators: new Set(),
-    functions: new Set(),
-    retrievals: new Set(),
-    tableCalls: 0,
-  }
-  const parsed = parseCql(text)
-  if (parsed.tree) walk(parsed.tree, use)
-  return use
+  return summary(text).use
+}
+
+function emptyUse(): CqlUse {
+  return { operators: new Set(), functions: new Set(), retrievals: new Set(), tableCalls: 0 }
 }
 
 function walk(node: ParserRuleContext | TerminalNode, use: CqlUse): void {

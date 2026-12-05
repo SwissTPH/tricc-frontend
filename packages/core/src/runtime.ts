@@ -21,6 +21,7 @@ import {
   readProject,
   writeProject,
   writeChanged,
+  FileCache,
   type ProjectFiles,
 } from './format/serialize/index.js'
 
@@ -110,8 +111,20 @@ export class TriccRuntime {
   }
 
   /** Writes only what changed, and returns the new baseline. */
+  /**
+   * One file cache per open document: its snapshots are never changed in place, so an
+   * autosave serialises only the entries an edit replaced (fix/20261204-project-rescans.md R5).
+   */
+  private readonly fileCaches = new WeakMap<ProjectDocument, FileCache>()
+
+  private changes(open: OpenProject) {
+    let cache = this.fileCaches.get(open.document)
+    if (!cache) this.fileCaches.set(open.document, (cache = new FileCache()))
+    return writeChanged(open.document.snapshot(), open.baseline, { cache })
+  }
+
   async save(open: OpenProject): Promise<{ baseline: ProjectFiles; changed: string[] }> {
-    const { files, changed, removed } = writeChanged(open.document.snapshot(), open.baseline)
+    const { files, changed, removed } = this.changes(open)
     if (changed.length === 0 && removed.length === 0) {
       return { baseline: open.baseline, changed: [] }
     }
@@ -143,7 +156,7 @@ export class TriccRuntime {
   }
 
   hasUnsavedChanges(open: OpenProject): boolean {
-    const { changed, removed } = writeChanged(open.document.snapshot(), open.baseline)
+    const { changed, removed } = this.changes(open)
     return changed.length > 0 || removed.length > 0
   }
 }

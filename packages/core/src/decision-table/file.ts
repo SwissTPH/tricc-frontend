@@ -54,7 +54,9 @@ export function decodeTableFile(text: string, path: string): DecisionTable {
   try {
     raw = fromYaml(text)
   } catch (e) {
-    throw new Error(`${path} is not valid YAML (${e instanceof Error ? e.message : String(e)}).`)
+    throw new Error(`${path} is not valid YAML (${e instanceof Error ? e.message : String(e)}).`, {
+      cause: e,
+    })
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error(`${path} must be a mapping with id, inputs, outputs and rules.`)

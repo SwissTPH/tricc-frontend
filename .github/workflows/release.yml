@@ -29,6 +29,7 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match apps/local version $version"; exit 1; }
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm lint
       - run: pnpm build
       - name: Pack
         run: |

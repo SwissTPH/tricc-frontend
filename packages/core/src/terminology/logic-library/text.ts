@@ -245,10 +245,22 @@ export function readLibrary(key: string, text: string): ParsedLibrary {
 }
 
 /** Every library of the project, read. Sorted by key. */
+// Snapshots are immutable and share an unchanged `libraries` record (R1), so the parse is kept
+// per record object (fix/20261204-project-rescans.md R3).
+const parsedLibraries = new WeakMap<object, ParsedLibrary[]>()
+
+/**
+ * Every library, parsed, by key. Kept per `project.libraries` object: change a project's
+ * libraries by giving it a new record, not in place.
+ */
 export function projectLibraries(project: Pick<Project, 'libraries'>): ParsedLibrary[] {
-  return Object.keys(project.libraries)
+  const known = parsedLibraries.get(project.libraries)
+  if (known) return [...known]
+  const parsed = Object.keys(project.libraries)
     .sort()
     .map((key) => readLibrary(key, project.libraries[key] ?? ''))
+  parsedLibraries.set(project.libraries, parsed)
+  return [...parsed]
 }
 
 /** Every entry of every library. */

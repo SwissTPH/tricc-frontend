@@ -1,5 +1,10 @@
 // @ts-nocheck
-// tricc-lang 1.0.0 (packages/core/src/lang/VERSION)
+// tricc-lang 1.1.0 (@tricc/lang)
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a
+// copy of the MPL was not distributed with this file, You can obtain one at
+// https://mozilla.org/MPL/2.0/.
+// Source: TriccFeelParser.g4 of @tricc/lang (MPL-2.0).
 // Generated from TriccFeelParser.g4 by ANTLR 4.13.2
 // noinspection ES6UnusedImports,JSUnusedGlobalSymbols,JSUnusedLocalSymbols
 

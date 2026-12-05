@@ -39,7 +39,8 @@
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "start": "node bin/tricc-local.js"
+    "start": "node bin/tricc-local.js",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@emotion/react": "^11",

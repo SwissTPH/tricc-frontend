@@ -34,14 +34,25 @@ export function planParamRename(
   from: string,
   to: string,
 ): ParamRenamePlan {
+  // A page is copied on its first write only (fix/20261204-project-rescans.md R4); reads see the
+  // written copy when there is one, else the project's page. The plan writes a page's parameter
+  // rows, its nodes record and its edges record, and replaces nodes and edges whole, so those
+  // are what the copy holds of its own; the rest is shared with the project.
   const pages = new Map<string, Activity>()
   const changedNodes = new Map<string, Set<string>>()
   const changedEdges = new Map<string, Set<string>>()
   const changedParams = new Set<string>()
-  const page = (id: string): Activity => {
+  const view = (id: string): Activity => pages.get(id) ?? project.activities[id]!
+  const write = (id: string): Activity => {
     let a = pages.get(id)
     if (!a) {
-      a = structuredClone(project.activities[id]!)
+      const from = project.activities[id]!
+      a = {
+        ...from,
+        ...(from.params ? { params: from.params.map((p) => ({ ...p })) } : {}),
+        nodes: { ...from.nodes },
+        edges: { ...from.edges },
+      }
       pages.set(id, a)
     }
     return a
@@ -52,6 +63,21 @@ export function planParamRename(
     map.set(id, set)
   }
   const interventions = new Map<string, Intervention>()
+  // Who calls each page, found once on the project's pages (a rename never moves a call).
+  const callers = new Map<string, [string, string][]>()
+  for (const callerId of Object.keys(project.activities).sort()) {
+    for (const call of callsOf(project.activities[callerId]!)) {
+      const list = callers.get(call.link!) ?? []
+      list.push([callerId, call.id])
+      callers.set(call.link!, list)
+    }
+  }
+  const renamers = new Map<string, (value: unknown) => unknown>()
+  const renamerFor = (f: string, t: string) => {
+    let r = renamers.get(`${f}|${t}`)
+    if (!r) renamers.set(`${f}|${t}`, (r = placeholderRenamer(f, t)))
+    return r
+  }
 
   const work: [string, string, string][] = [[ownerId, from, to]]
   const seen = new Set<string>()
@@ -59,42 +85,37 @@ export function planParamRename(
     const [id, f, t] = work.pop()!
     if (seen.has(`${id}|${f}`) || !project.activities[id]) continue
     seen.add(`${id}|${f}`)
-    const a = page(id)
-    for (const p of a.params ?? []) {
-      if (p.name === f) {
-        p.name = t
-        changedParams.add(id)
-      }
+    const rename = renamerFor(f, t)
+    if (view(id).params?.some((p) => p.name === f)) {
+      for (const p of write(id).params ?? []) if (p.name === f) p.name = t
+      changedParams.add(id)
     }
-    for (const node of Object.values(a.nodes)) {
-      const next = renamePlaceholder(node, f, t) as TriccNode
-      if (JSON.stringify(next) !== JSON.stringify(node)) {
-        a.nodes[node.id] = next
+    for (const node of Object.values(view(id).nodes)) {
+      const next = rename(node) as TriccNode
+      if (next !== node) {
+        write(id).nodes[node.id] = next
         touch(changedNodes, id, node.id)
       }
     }
-    for (const edge of Object.values(a.edges)) {
+    for (const edge of Object.values(view(id).edges)) {
       if (!edge.value) continue
-      const value = renamePlaceholder(edge.value, f, t) as string
+      const value = rename(edge.value) as string
       if (value !== edge.value) {
-        a.edges[edge.id] = { ...edge, value }
+        write(id).edges[edge.id] = { ...edge, value }
         touch(changedEdges, id, edge.id)
       }
     }
     // Calls of this page: a value set there moves to the new name; a caller that sets nothing
     // inherits the parameter, so it is renamed there too.
-    for (const callerId of Object.keys(project.activities).sort()) {
-      const caller = page(callerId)
-      for (const call of callsOf(caller)) {
-        if (call.link !== id) continue
-        if (call.args && f in call.args) {
-          const args: Record<string, ParamValue> = {}
-          for (const [k, v] of Object.entries(call.args)) args[k === f ? t : k] = v
-          caller.nodes[call.id] = { ...call, args }
-          touch(changedNodes, callerId, call.id)
-        } else {
-          work.push([callerId, f, t])
-        }
+    for (const [callerId, callId] of callers.get(id) ?? []) {
+      const call = view(callerId).nodes[callId]!
+      if (call.args && f in call.args) {
+        const args: Record<string, ParamValue> = {}
+        for (const [k, v] of Object.entries(call.args)) args[k === f ? t : k] = v
+        write(callerId).nodes[call.id] = { ...call, args }
+        touch(changedNodes, callerId, call.id)
+      } else {
+        work.push([callerId, f, t])
       }
     }
     for (const iv of project.interventions) {
@@ -119,22 +140,37 @@ export function planParamRename(
 
 /** Every `{{from}}` (and `{{from|raw}}`) in a value, in any string inside it, renamed. */
 export function renamePlaceholder(value: unknown, from: string, to: string): unknown {
-  if (typeof value === 'string') {
-    return value.replace(
-      new RegExp(`\\{\\{(\\s*)${from}(\\s*(?:\\|\\s*raw\\s*)?)\\}\\}`, 'g'),
-      (_m, a: string, b: string) => `{{${a}${to}${b}}}`,
-    )
+  return placeholderRenamer(from, to)(value)
+}
+
+/**
+ * `renamePlaceholder` with its pattern built once. A value with nothing to rename comes back as
+ * the same object (or string), so a caller compares with `!==` instead of serialising.
+ */
+function placeholderRenamer(from: string, to: string): (value: unknown) => unknown {
+  const pattern = new RegExp(`\\{\\{(\\s*)${from}(\\s*(?:\\|\\s*raw\\s*)?)\\}\\}`, 'g')
+  const rename = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      if (!value.includes(from)) return value
+      const next = value.replace(pattern, (_m, a: string, b: string) => `{{${a}${to}${b}}}`)
+      return next === value ? value : next
+    }
+    if (Array.isArray(value)) {
+      const next = value.map(rename)
+      return next.some((v, i) => v !== value[i]) ? next : value
+    }
+    if (value && typeof value === 'object') {
+      let changed = false
+      const entries = Object.entries(value).map(([k, v]) => {
+        const next = k === 'id' || k === 'type' || k === 'ui' ? v : rename(v)
+        if (next !== v) changed = true
+        return [k, next] as const
+      })
+      return changed ? Object.fromEntries(entries) : value
+    }
+    return value
   }
-  if (Array.isArray(value)) return value.map((v) => renamePlaceholder(v, from, to))
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [
-        k,
-        k === 'id' || k === 'type' || k === 'ui' ? v : renamePlaceholder(v, from, to),
-      ]),
-    )
-  }
-  return value
+  return rename
 }
 
 /**

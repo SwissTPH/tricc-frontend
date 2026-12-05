@@ -32,12 +32,15 @@ import {
   NotificationBell,
   HistoryButtons,
   ProjectWorkspace,
+  routeFromPath,
+  routeToPath,
   Textarea,
   TriccRuntimeProvider,
   useSave,
   useThemeMode,
   Icon,
   type ThemeMode,
+  type WorkspaceRoute,
 } from '@tricc/editor'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
@@ -227,6 +230,19 @@ function ProjectPage({
   /** The project whose copy-or-branch choice is made: open it without asking again. */
   const [chosenFor, setChosenFor] = useState<string | undefined>(undefined)
   const navigate = useNavigate()
+  const location = useLocation()
+  // What follows /project/:id, read from the raw (still encoded) path so ids holding a slash
+  // or a percent sign come back as they were.
+  const subPath = location.pathname.split('/').slice(3).join('/') + location.search
+  const route = useMemo(() => routeFromPath(subPath), [subPath])
+  const onRouteChange = useCallback(
+    (next: WorkspaceRoute) => {
+      const path = routeToPath(next)
+      if (path === routeToPath(route) || !id) return
+      navigate(`/project/${encodeURIComponent(id)}${path ? `/${path}` : ''}`)
+    },
+    [id, navigate, route],
+  )
 
   useEffect(() => {
     if (settingsOnOpen) setSearch({}, { replace: true })
@@ -330,6 +346,8 @@ function ProjectPage({
     <ProjectWorkspace
       project={open}
       initialSettingsOpen={settingsOnOpen}
+      route={route}
+      onRouteChange={onRouteChange}
       onRename={(name) => void local.catalog.rename(open.ref, name)}
       deleteNote={deleteNote(local, open.ref)}
       onDelete={() => void deleteProject(local, open.ref, () => navigate('/'))}

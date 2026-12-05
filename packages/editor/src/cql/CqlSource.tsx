@@ -426,6 +426,6 @@ function highlightLayer(
     offset += t.text.length
   }
   if (opts.caret !== null && opts.caret >= offset)
-    out.push(<span key={`c${key++}`} ref={opts.caretRef} />)
+    out.push(<span key={`c${key}`} ref={opts.caretRef} />)
   return out
 }

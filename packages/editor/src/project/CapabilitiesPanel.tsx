@@ -137,7 +137,7 @@ export function CapabilitiesPanel() {
       const changes = diffStatements(resolveStatement(pkg, before), resolveStatement(pkg, after))
       setPending({ pkg, statement, changes })
     } catch (e) {
-      throw new Error(errorMessage(e))
+      throw new Error(errorMessage(e), { cause: e })
     }
   }
 

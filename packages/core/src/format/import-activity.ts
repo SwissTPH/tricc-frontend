@@ -64,6 +64,7 @@ function drawioActivities(body: string, taken: Set<string>, lang: string): Parse
       error instanceof Error && error.message
         ? error.message
         : 'This file is not a draw.io diagram.',
+      { cause: error },
     )
   }
   // Ids come from page names. An id with a numeric suffix whose base is already taken,
@@ -101,7 +102,9 @@ function yamlActivity(
     parsed = fromYaml(body)
   } catch (error) {
     const detail = error instanceof Error ? error.message.split('\n')[0] : ''
-    throw new Error(detail || 'This file is not an activity file or a draw.io diagram.')
+    throw new Error(detail || 'This file is not an activity file or a draw.io diagram.', {
+      cause: error,
+    })
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('This file is not an activity file.')
@@ -116,7 +119,7 @@ function yamlActivity(
   try {
     activity = decodeActivity(checked.raw, lang)
   } catch (error) {
-    throw new Error(schemaMessage(error))
+    throw new Error(schemaMessage(error), { cause: error })
   }
   if (!taken.has(activity.id)) {
     taken.add(activity.id)

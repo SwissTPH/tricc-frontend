@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { TABLE_FILE_ACCEPT, readTableFile } from './files.js'
 import { errorMessage } from '../lib/error-message.js'
+import { useLang } from '../cql/lang.js'
 import { POLICY_TEXT } from './columns.js'
 
 export function TableList({ onOpen }: { onOpen: (id: string) => void }) {
@@ -15,7 +16,9 @@ export function TableList({ onOpen }: { onOpen: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const [importNote, setImportNote] = useState<{ error: boolean; text: string } | undefined>()
   const fileRef = useRef<HTMLInputElement>(null)
-  const issues = useMemo(() => validateTables(project), [project])
+  // Input cells are checked once `@tricc/core/lang` (the FEEL parser) is loaded.
+  const cells = useLang()?.parseTableCell
+  const issues = useMemo(() => validateTables(project, cells), [project, cells])
   const tables = useMemo(() => {
     const q = query.trim().toLowerCase()
     return Object.values(project.decisionTables ?? {})

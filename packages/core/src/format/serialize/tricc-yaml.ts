@@ -190,6 +190,7 @@ export function readTriccYamlMeta(
     const message = e instanceof Error ? e.message : String(e)
     throw new Error(
       `tricc.yaml could not be parsed (${message}). Fix the YAML, then import the folder again.`,
+      { cause: e },
     )
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -421,7 +422,7 @@ function drawioPages(
     pages = activitiesFromDrawio(text, taken, lang, images)
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
-    throw new Error(`Could not open the draw.io file "${path}" (${message}).`)
+    throw new Error(`Could not open the draw.io file "${path}" (${message}).`, { cause: e })
   }
   const ids: string[] = []
   for (const activity of pages) {

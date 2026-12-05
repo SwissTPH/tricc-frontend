@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { convert, sameKind, suggestUnits, validateUnit } from './ucum.js'
-import vectors from '../decision-table/__vectors__/units.json' with { type: 'json' }
+import { triccTestJson } from '../__fixtures__/tricc-test-data.js'
+
+const vectors = triccTestJson<{
+  valid: string[]
+  invalid: { unit: string; suggest?: string }[]
+  conversions: { value: number; from: string; to: string; result: number }[]
+  incommensurable: { from: string; to: string }[]
+}>('data/decision_tables/units.json')
 
 describe('UCUM units (shared vectors)', () => {
   for (const unit of vectors.valid) {
     it(`${unit} is valid`, () => expect(validateUnit(unit).valid).toBe(true))
   }
-  for (const c of vectors.invalid as { unit: string; suggest?: string }[]) {
+  for (const c of vectors.invalid) {
     it(`${JSON.stringify(c.unit)} is not`, () => {
       const r = validateUnit(c.unit)
       expect(r.valid).toBe(false)

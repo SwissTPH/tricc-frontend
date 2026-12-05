@@ -1,10 +1,10 @@
 import type { DecisionTable, HitPolicy, TableColumn } from '../model/types.js'
 import {
-  parseCell,
   parseOutput,
   testCell,
   testsOverlap,
   type CellError,
+  type CellParser,
   type CellTest,
   type CellValue,
   type InputValue,
@@ -40,8 +40,13 @@ export interface CompiledTable {
   problems: TableProblem[]
 }
 
-/** Parse every cell once. Problems are returned, never thrown: a table is mostly half-written. */
-export function compileTable(table: DecisionTable): CompiledTable {
+/**
+ * Parse every cell once. Problems are returned, never thrown: a table is mostly half-written.
+ * Input cells need the FEEL parser (`parseTableCell` from `@tricc/core/lang`); without it they
+ * are not parsed, so their tests are `undefined`, no row matches and no `E_DMN_CELL`,
+ * `E_DMN_TYPE` or `E_DMN_OVERLAP` is reported. Output cells, shape and units are always checked.
+ */
+export function compileTable(table: DecisionTable, cells?: CellParser): CompiledTable {
   const problems: TableProblem[] = columnUnitProblems(table)
   const width = table.inputs.length + table.outputs.length
   const rows = table.rules.map((rule, row): CompiledRow => {
@@ -53,7 +58,8 @@ export function compileTable(table: DecisionTable): CompiledTable {
       })
     }
     const tests = table.inputs.map((col, i) => {
-      const parsed = parseCell(rule[i] ?? '', col.type)
+      if (!cells) return undefined
+      const parsed = cells(rule[i] ?? '', col.type)
       if (parsed.ok) return parsed.test
       problems.push(located(parsed.error, row, i))
       return undefined
@@ -109,13 +115,14 @@ function located(error: CellError, row: number, column: number): TableProblem {
 /**
  * Problems of the table alone: cell syntax and types, and for `unique`, rows that can both
  * match. `listValues` adds the check of a list result read by XPath (`rule_order`, or a
- * `DMNList` call): a value with a space would read as two.
+ * `DMNList` call): a value with a space would read as two. Input cells are checked only with
+ * `cells`, the FEEL parser (see `compileTable`).
  */
 export function tableProblems(
   table: DecisionTable,
-  opts: { listValues?: boolean } = {},
+  opts: { cells?: CellParser; listValues?: boolean } = {},
 ): TableProblem[] {
-  const compiled = compileTable(table)
+  const compiled = compileTable(table, opts.cells)
   const problems = [...compiled.problems]
   if (table.hitPolicy === 'unique') problems.push(...overlaps(compiled))
   if (opts.listValues ?? table.hitPolicy === 'rule_order') {
@@ -203,9 +210,22 @@ export function normalizeInputs(
   return { values, problems }
 }
 
-/** The rows whose every input test passes, in row order. Invalid rows never match. */
-export function matchingRows(table: DecisionTable | CompiledTable, inputs: InputValue[]): number[] {
-  const compiled = 'rows' in table ? table : compileTable(table)
+/**
+ * The rows whose every input test passes, in row order. Invalid rows never match. A raw table
+ * needs the cell parser (`parseTableCell` from `@tricc/core/lang`).
+ */
+export function matchingRows(compiled: CompiledTable, inputs: InputValue[]): number[]
+export function matchingRows(
+  table: DecisionTable,
+  inputs: InputValue[],
+  cells: CellParser,
+): number[]
+export function matchingRows(
+  table: DecisionTable | CompiledTable,
+  inputs: InputValue[],
+  cells?: CellParser,
+): number[] {
+  const compiled = 'rows' in table ? table : compileTable(table, cells)
   const { values } = normalizeInputs(compiled.table, inputs)
   const out: number[] = []
   compiled.rows.forEach((row, index) => {
@@ -232,14 +252,16 @@ export interface TableResult {
 
 /**
  * The table's result for these inputs (in input order). `policy` overrides the table's, as
- * `DMNFirst` / `DMNList` do at a call. The same semantics as the `tricc_oo` expansion.
+ * `DMNFirst` / `DMNList` do at a call. The same semantics as the `tricc_oo` expansion. `cells` is
+ * the FEEL cell parser, `parseTableCell` from `@tricc/core/lang`.
  */
 export function evaluateTable(
   table: DecisionTable,
   inputs: InputValue[],
+  cells: CellParser,
   policy: HitPolicy = table.hitPolicy,
 ): TableResult {
-  const compiled = compileTable(table)
+  const compiled = compileTable(table, cells)
   const matches = matchingRows(compiled, inputs)
   const inputProblems = normalizeInputs(table, inputs).problems
   if (policy === 'rule_order') {

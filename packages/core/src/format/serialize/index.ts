@@ -66,10 +66,30 @@ export interface ReadResult {
   warnings?: string[]
 }
 
+/**
+ * File texts kept per activity, code system, decision table and discussion object, for
+ * `writeChanged` (fix/20261204-project-rescans.md R5). Only for projects nobody changes in place,
+ * such as `ProjectDocument` snapshots: an unchanged entry is the same object from one snapshot to
+ * the next, so its text is not written again; a changed one is a new object.
+ */
+export class FileCache {
+  private readonly texts = new WeakMap<object, { key: string; text: string }>()
+
+  text(entry: object, key: string, write: () => string): string {
+    const hit = this.texts.get(entry)
+    if (hit?.key === key) return hit.text
+    const text = write()
+    this.texts.set(entry, { key, text })
+    return text
+  }
+}
+
 /** Serialize a whole project to its file set. `project.json` is never written. */
-export function writeProject(project: Project): ProjectFiles {
+export function writeProject(project: Project, cache?: FileCache): ProjectFiles {
   const files: ProjectFiles = {}
   const lang = project.languages.default
+  const text = (entry: object, key: string, write: () => string) =>
+    cache ? cache.text(entry, key, write) : write()
 
   // Same activities, referenced by path. Not a second copy of the flow.
   files[PATHS.tricc] = toYaml(encodeTriccYaml(project))
@@ -77,7 +97,9 @@ export function writeProject(project: Project): ProjectFiles {
   for (const id of Object.keys(project.activities).sort()) {
     const a = project.activities[id]
     if (!a) continue
-    files[pagePath(a)] = toYaml(encodeActivity(a, lang, project.formatVersion))
+    files[pagePath(a)] = text(a, `${lang}|${project.formatVersion ?? ''}`, () =>
+      toYaml(encodeActivity(a, lang, project.formatVersion)),
+    )
   }
   // The calculate and retrieve dictionaries always carry their role tag, so tricc_oo finds
   // the same ones.
@@ -86,9 +108,16 @@ export function writeProject(project: Project): ProjectFiles {
   for (const url of Object.keys(project.codeSystems).sort()) {
     const cs = project.codeSystems[url]
     if (!cs) continue
-    files[cs.path ?? codeSystemPath(cs.id)] = toJson(
-      encodeCodeSystem(
-        cs === calculate ? withCalculateTag(cs) : cs === retrieve ? withRetrieveTag(cs) : cs,
+    const role = cs === calculate ? 'calculate' : cs === retrieve ? 'retrieve' : ''
+    files[cs.path ?? codeSystemPath(cs.id)] = text(cs, role, () =>
+      toJson(
+        encodeCodeSystem(
+          role === 'calculate'
+            ? withCalculateTag(cs)
+            : role === 'retrieve'
+              ? withRetrieveTag(cs)
+              : cs,
+        ),
       ),
     )
   }
@@ -97,7 +126,8 @@ export function writeProject(project: Project): ProjectFiles {
   }
   for (const id of Object.keys(project.decisionTables ?? {}).sort()) {
     const table = project.decisionTables?.[id]
-    if (table) files[table.path ?? tablePath(table.id)] = encodeTableFile(table)
+    if (table)
+      files[table.path ?? tablePath(table.id)] = text(table, '', () => encodeTableFile(table))
   }
   for (const id of Object.keys(project.images ?? {}).sort()) {
     const image = project.images?.[id]
@@ -106,7 +136,7 @@ export function writeProject(project: Project): ProjectFiles {
   for (const path of Object.keys(project.capabilityFiles ?? {}).sort()) {
     files[path] = project.capabilityFiles![path]!
   }
-  writeDiscussions(project, files)
+  writeDiscussions(project, files, text)
   return files
 }
 
@@ -116,7 +146,11 @@ export function pagePath(activity: Activity): string {
 }
 
 /** Discussions are their own files. A project with none writes no `discussions/` folder. */
-function writeDiscussions(project: Project, files: ProjectFiles): void {
+function writeDiscussions(
+  project: Project,
+  files: ProjectFiles,
+  text: (entry: object, key: string, write: () => string) => string,
+): void {
   for (const [path, text] of Object.entries(project.discussionKeep ?? {}).sort(([a], [b]) =>
     a.localeCompare(b),
   )) {
@@ -125,7 +159,9 @@ function writeDiscussions(project: Project, files: ProjectFiles): void {
   for (const id of Object.keys(project.discussions ?? {}).sort()) {
     const discussion = project.discussions?.[id]
     if (!discussion) continue
-    files[`${PATHS.discussions}/${id}.discussion.yaml`] = toYaml(discussionToFile(discussion))
+    files[`${PATHS.discussions}/${id}.discussion.yaml`] = text(discussion, '', () =>
+      toYaml(discussionToFile(discussion)),
+    )
   }
   if (project.discussionLabels && project.discussionLabels.length > 0) {
     files[`${PATHS.discussions}/labels.yaml`] = toYaml(labelsToFile(project.discussionLabels))
@@ -166,16 +202,20 @@ function readDiscussionsInto(project: Project, files: ProjectFiles): void {
   if (Object.keys(keep).length > 0) project.discussionKeep = keep
 }
 
-/** Serialize only what changed, given the previous file set. */
+/**
+ * Serialize only what changed, given the previous file set. With `cache`, an entry whose object
+ * was written before is not serialised again (see `FileCache` for when that is safe).
+ */
 export function writeChanged(
   project: Project,
   previous: ProjectFiles,
+  options: { cache?: FileCache } = {},
 ): {
   files: ProjectFiles
   changed: string[]
   removed: string[]
 } {
-  const files = writeProject(project)
+  const files = writeProject(project, options.cache)
   const changed = Object.keys(files).filter((p) => !sameContent(previous[p], files[p]))
   // A `.drawio` stays in the folder. Saving writes activity YAML and points
   // tricc.yaml at those paths; it does not delete or rewrite the drawing.
@@ -518,6 +558,7 @@ function attachFiles(
         const message = e instanceof Error ? e.message : String(e)
         throw new Error(
           `${path} could not be read as an activity (${message}). Fix that file, or remove it from the folder, then import again.`,
+          { cause: e },
         )
       }
       if (project.activities[activity.id]) {

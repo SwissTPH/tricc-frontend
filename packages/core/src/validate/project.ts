@@ -7,6 +7,7 @@ import { validateActivity, MACHINE_NAME } from './activity.js'
 import { validateParams } from './params.js'
 import { validateRetrievals } from './retrievals.js'
 import { validateTables } from './tables.js'
+import type { CellParser } from '../decision-table/cell.js'
 import { validateFunctions } from './functions.js'
 import { issue, type Issue } from './types.js'
 import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
@@ -20,7 +21,7 @@ import {
 } from '../terminology/designation.js'
 import { nodeConceptKey } from '../terminology/usage.js'
 import { TEXT_NODE_TYPES } from '../format/schema/node-types.js'
-import { designationDocError, designationText } from '../text/designation.js'
+import { designationDocError, sharedDesignationText } from '../text/designation.js'
 import { imageRefs, references } from '../text/render.js'
 import { isRetrievalCode } from '../terminology/retrieval.js'
 
@@ -32,10 +33,12 @@ export interface LangValidation {
   isExpressionArg(arg: unknown): boolean
   validateExpressions(project: Project): Issue[]
   checkCapabilities?(project: Project): Issue[]
+  /** The FEEL parser for decision-table input cells; without it they are not checked. */
+  parseTableCell?: CellParser
 }
 
 export interface ValidateOptions {
-  /** The loaded `@tricc/core/lang` rules; without them CQL is not parsed. */
+  /** The loaded `@tricc/core/lang` rules; without them CQL and table cells are not parsed. */
   lang?: LangValidation
 }
 
@@ -58,7 +61,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateFlavours(project))
   issues.push(...validateParams(project, options.lang))
   issues.push(...validateRetrievals(project))
-  issues.push(...validateTables(project))
+  issues.push(...validateTables(project, options.lang?.parseTableCell))
   issues.push(...validateFunctions(project))
   issues.push(...validateUnits(project))
   if (options.lang) {
@@ -476,7 +479,7 @@ function validateTerminology(project: Project): Issue[] {
         )
       }
       for (const d of c.designations) {
-        for (const id of imageRefs(designationText(d))) {
+        for (const id of imageRefs(sharedDesignationText(d))) {
           if (!project.images?.[id]) {
             issues.push(
               issue(
@@ -488,7 +491,7 @@ function validateTerminology(project: Project): Issue[] {
             )
           }
         }
-        for (const name of references(designationText(d))) {
+        for (const name of references(sharedDesignationText(d))) {
           if (!known.has(name)) {
             issues.push(
               issue(
@@ -559,7 +562,8 @@ function validateTerminology(project: Project): Issue[] {
   const shown = new Set<string>()
   for (const cs of Object.values(project.codeSystems)) {
     for (const c of Object.values(cs.concepts)) {
-      for (const d of c.designations) for (const id of imageRefs(designationText(d))) shown.add(id)
+      for (const d of c.designations)
+        for (const id of imageRefs(sharedDesignationText(d))) shown.add(id)
     }
   }
   for (const id of Object.keys(project.images ?? {}).sort()) {

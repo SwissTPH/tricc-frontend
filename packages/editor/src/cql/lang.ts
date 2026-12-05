@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 
 /**
  * `@tricc/core/lang` (tricc's shared parsers, ANTLR) loaded on first use, so the editor's
- * first paint does not wait for it (feature/20261125-expression-languages.md §1.4).
+ * first paint does not wait for it (feature/20261125-expression-languages.md §1.4). The main
+ * `@tricc/core` entry loads no ANTLR: CQL validation and decision-table cells get their parser
+ * from here (`langValidation`, `parseTableCell`; fix/20261204-lazy-antlr.md).
+ * `ProjectWorkspace` prefetches it when the browser is idle.
  */
 export type LangModule = typeof import('@tricc/core/lang')
 

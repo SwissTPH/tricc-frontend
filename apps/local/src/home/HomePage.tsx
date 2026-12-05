@@ -115,6 +115,7 @@ export function HomePage({ local }: { local: LocalRuntime }) {
     } catch (e) {
       throw new Error(
         `That does not look like a TRICC project: ${e instanceof Error ? e.message : String(e)}`,
+        { cause: e },
       )
     }
     const label = resolveName(project.title, project.languages.default) ?? fallbackName
