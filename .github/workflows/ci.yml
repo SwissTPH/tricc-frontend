@@ -16,6 +16,8 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm knip
       - run: pnpm typecheck
       - run: pnpm check:cycles
       - run: pnpm test

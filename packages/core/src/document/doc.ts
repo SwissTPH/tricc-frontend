@@ -7,7 +7,14 @@ import {
   DiscussionMutations,
   type DiscussionActor,
 } from '../discussion/store.js'
-import { LOCAL_ORIGIN, projectFromDoc, projectToDoc } from './codec.js'
+import {
+  LOCAL_ORIGIN,
+  collectChanges,
+  noChanges,
+  projectFromDoc,
+  projectToDoc,
+  type DocChanges,
+} from './codec.js'
 import { Mutations } from './mutations/index.js'
 import { UndoController } from './undo.js'
 import { CapabilityError } from './errors.js'
@@ -35,6 +42,9 @@ export class ProjectDocument {
   readonly undo: UndoController
   private readonly caps: () => CapabilitySet
   private cached: { version: number; value: Project } | undefined
+  /** The last snapshot built, and what changed in the document since (R1). */
+  private last: Project | undefined
+  private changes: DocChanges = noChanges()
   private version = 0
   private readonly listeners = new Set<() => void>()
 
@@ -48,7 +58,10 @@ export class ProjectDocument {
       this.cached = undefined
       for (const l of this.listeners) l()
     }
-    this.doc.on('afterTransaction', bump)
+    this.doc.on('afterTransaction', (tx: Y.Transaction) => {
+      collectChanges(this.doc, tx, this.changes)
+      bump()
+    })
     this.discussionDoc.on('afterTransaction', bump)
   }
 
@@ -66,11 +79,19 @@ export class ProjectDocument {
 
   /**
    * A plain, immutable view. Memoized per document version, so repeated reads between
-   * edits are free and pure consumers never see a Y type.
+   * edits are free and pure consumers never see a Y type. After a change only the entries it
+   * touched (an activity, a code system, a table…) are read again: every other entry is the
+   * same object as in the previous snapshot, so caches keyed on it keep hitting
+   * (fix/20261204-project-rescans.md R1).
    */
   snapshot(): Project {
     if (this.cached?.version === this.version) return this.cached.value
-    const value = projectFromDoc(this.doc)
+    const value = projectFromDoc(
+      this.doc,
+      this.last ? { prev: this.last, changes: this.changes } : undefined,
+    )
+    this.changes = noChanges()
+    this.last = value
     const extra = readDiscussions(this.discussionDoc)
     if (extra.discussions) value.discussions = extra.discussions
     if (extra.discussionLabels) value.discussionLabels = extra.discussionLabels
@@ -97,9 +118,23 @@ export class ProjectDocument {
    */
   transact<T>(fn: (tx: Mutations) => T, origin: unknown = LOCAL_ORIGIN): T {
     this.require('project.write')
+    // The snapshot before the change: what the first mutation reads as "before" (R2). After the
+    // first call, the document has moved on from it.
+    const tx = new Mutations(this.doc, this.snapshot())
+    let calls = 0
+    const scoped = new Proxy(tx, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver) as unknown
+        if (typeof value !== 'function') return value
+        return (...args: unknown[]) => {
+          if (calls++ > 0) target.dropBase()
+          return (value as (...a: unknown[]) => unknown).apply(target, args)
+        }
+      },
+    })
     let result!: T
     this.doc.transact(() => {
-      result = fn(new Mutations(this.doc))
+      result = fn(scoped)
     }, origin)
     return result
   }

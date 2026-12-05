@@ -14,6 +14,7 @@ interface FakeFile {
 /** Shared across the whole tree so a nested write is visible from the root. */
 interface Clock {
   value: number
+  getFileCalls?: number
 }
 
 export class FakeDir implements DirHandle {
@@ -38,6 +39,11 @@ export class FakeDir implements DirHandle {
     return this.sharedClock.value
   }
 
+  /** `getFile()` calls on any file of this tree: each is an IPC round trip in Chromium. */
+  get getFileCalls(): number {
+    return this.sharedClock.getFileCalls ?? 0
+  }
+
   async getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<DirHandle> {
     const existing = this.dirs.get(name)
     if (existing) return existing
@@ -56,10 +62,12 @@ export class FakeDir implements DirHandle {
     }
     const store = this.files
     const tick = () => this.tick()
+    const clock = this.sharedClock
     return {
       kind: 'file',
       name,
       async getFile() {
+        clock.getFileCalls = (clock.getFileCalls ?? 0) + 1
         const f = store.get(name) as FakeFile
         const bytes = () =>
           typeof f.content === 'string' ? new TextEncoder().encode(f.content) : f.content
@@ -114,12 +122,11 @@ export class FakeDir implements DirHandle {
   externalWrite(path: string, content: string): void {
     const parts = path.split('/')
     const fileName = parts.pop() as string
-    let dir: FakeDir = this
-    for (const part of parts) {
-      const next = dir.dirs.get(part) ?? new FakeDir(part, this.sharedClock)
-      dir.dirs.set(part, next)
-      dir = next
-    }
+    const dir = parts.reduce<FakeDir>((parent, part) => {
+      const next = parent.dirs.get(part) ?? new FakeDir(part, this.sharedClock)
+      parent.dirs.set(part, next)
+      return next
+    }, this)
     dir.files.set(fileName, { content, lastModified: this.tick() })
   }
 

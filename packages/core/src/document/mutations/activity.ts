@@ -1,12 +1,13 @@
 import * as Y from 'yjs'
 import type { Activity, ActivityUi } from '../../model/types.js'
-import { activityToY, projectFromDoc } from '../codec.js'
+import { activityToY } from '../codec.js'
 import { paramConceptCode } from '../../params/sync.js'
+import { calculateCodeSystem } from '../../terminology/dictionaries.js'
 import { expressionToY, localizedToY, setPlain, setScalar, updateLocalized } from '../ytypes.js'
 import type { Expression } from '../../format/schema/expression.js'
 import type { LocalizedText } from '../../format/schema/localized.js'
 import { activitiesY, isCall, activityY } from './context.js'
-import { syncParams, moveParamConcept } from './params.js'
+import { syncParams, moveParamConcept, ownConcepts, paramView, type BeforeView } from './params.js'
 
 /** Activities: add, remove, title, name, process, applicability, viewport. */
 
@@ -20,8 +21,12 @@ export function removeActivity(doc: Y.Doc, activityId: string): void {
   activitiesY(doc).delete(activityId)
 }
 
-export function deleteActivity(doc: Y.Doc, activityId: string): void {
-  const before = projectFromDoc(doc)
+export function deleteActivity(
+  doc: Y.Doc,
+  activityId: string,
+  beforeView: BeforeView = () => paramView(doc),
+): void {
+  const before = beforeView()
   for (const iv of doc.getMap<Y.Map<unknown>>('interventions').values()) {
     const refs = iv.get('activities') as Y.Array<Y.Map<unknown>> | undefined
     if (!refs) continue
@@ -48,15 +53,23 @@ export function setActivityProcess(
   setScalar(activityY(doc, activityId), 'process', process)
 }
 
-export function setActivityName(doc: Y.Doc, activityId: string, name: string | undefined): void {
-  const before = projectFromDoc(doc).activities[activityId]
+export function setActivityName(
+  doc: Y.Doc,
+  activityId: string,
+  name: string | undefined,
+  beforeView: BeforeView = () => paramView(doc),
+): void {
+  const view = beforeView()
+  const before = view.activities[activityId]
   setScalar(activityY(doc, activityId), 'name', name)
   if (!before?.params?.length) return
+  const cs = ownConcepts(calculateCodeSystem(view))
   for (const p of before.params) {
     moveParamConcept(
       doc,
       paramConceptCode(before, p.name),
       paramConceptCode({ id: activityId, name }, p.name),
+      cs,
     )
   }
   syncParams(doc)

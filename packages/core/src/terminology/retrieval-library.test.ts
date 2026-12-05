@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import vectors from './__vectors__/retrieval-cql.json' with { type: 'json' }
+import { triccTestJson } from '../__fixtures__/tricc-test-data.js'
 import { sampleProject } from '../format/__fixtures__.js'
 import { readProject, writeProject } from '../format/serialize/index.js'
 import { ProjectDocument } from '../document/doc.js'
@@ -15,19 +15,29 @@ import {
 } from './retrieval-library.js'
 import { fixtureFiles } from './logic-library.test.js'
 
+/** `@tricc/test-data` `data/retrieval_cql_vectors.json`. */
+const vectors = triccTestJson<{
+  cases: {
+    code: string
+    retrieval: Record<string, string>
+    read: { dataType: string; conceptType?: string } | null
+    cql: string
+  }[]
+}>('data/retrieval_cql_vectors.json')
+
 /** The sample project with the concepts the vectors read (one case's, or every case's). */
 function withReads(only?: (typeof vectors.cases)[number]): Project {
   const project = sampleProject()
   const cs = defaultCodeSystem(project)!
   for (const c of only ? [only] : vectors.cases) {
-    const code = (c.retrieval as { reads?: string }).reads
+    const code = c.retrieval['reads']
     if (!code || !c.read) continue
     cs.concepts[code] = {
       system: cs.url,
       code,
       designations: [],
       dataType: c.read.dataType,
-      ...('conceptType' in c.read ? { conceptType: c.read.conceptType as string } : {}),
+      ...(c.read.conceptType ? { conceptType: c.read.conceptType } : {}),
     }
     if (!cs.conceptOrder.includes(code)) cs.conceptOrder.push(code)
   }
@@ -47,7 +57,7 @@ describe('retrieval bodies', () => {
   it('match what the engine writes for FHIR (shared vectors)', () => {
     for (const c of vectors.cases) {
       const project = withReads(c)
-      const r = toRetrieval(project, c.retrieval as unknown as Record<string, string>)
+      const r = toRetrieval(project, c.retrieval)
       expect([c.code, retrievalCqlBody(project, r)]).toEqual([c.code, c.cql])
     }
   })
@@ -57,7 +67,7 @@ describe('retrievals in the logic library', () => {
   it('writes tags and reads them back as the same retrieval', () => {
     const project = withReads()
     for (const c of vectors.cases) {
-      const r = toRetrieval(project, c.retrieval as unknown as Record<string, string>)
+      const r = toRetrieval(project, c.retrieval)
       project.libraries[LOGIC_LIBRARY] =
         (project.libraries[LOGIC_LIBRARY] ?? "library Logic version '1.0.0'\n") +
         '\n' +
@@ -67,7 +77,7 @@ describe('retrievals in the logic library', () => {
     expect(readLibrary(LOGIC_LIBRARY, project.libraries[LOGIC_LIBRARY]!).error).toBeUndefined()
     const read = new Map(projectRetrievals(project).map((p) => [p.code, p]))
     for (const c of vectors.cases) {
-      const expected = toRetrieval(project, c.retrieval as unknown as Record<string, string>)
+      const expected = toRetrieval(project, c.retrieval)
       expect([c.code, read.get(c.code)?.retrieval]).toEqual([c.code, expected])
       expect(read.get(c.code)?.problems).toEqual([])
     }

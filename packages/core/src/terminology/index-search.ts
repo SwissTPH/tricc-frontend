@@ -42,8 +42,8 @@ const SCORE = {
 } as const
 
 export class ConceptIndex {
-  private entries: Entry[] = []
-  private byKey = new Map<string, Concept>()
+  /** Keyed `system|code`, in code system then concept order (a new key goes last). */
+  private entries = new Map<string, Entry>()
 
   constructor(codeSystems: Record<string, CodeSystem> = {}) {
     this.rebuild(codeSystems)
@@ -54,57 +54,44 @@ export class ConceptIndex {
   }
 
   rebuild(codeSystems: Record<string, CodeSystem>): void {
-    this.entries = []
-    this.byKey.clear()
+    this.entries.clear()
     for (const cs of Object.values(codeSystems)) {
       for (const code of cs.conceptOrder) {
         const c = cs.concepts[code]
-        if (c) this.add(c)
+        if (c) this.upsert(c)
       }
     }
   }
 
   /** Incremental update — cheaper than a rebuild when one concept changes. */
   upsert(concept: Concept): void {
-    const key = `${concept.system}|${concept.code}`
-    const existing = this.entries.findIndex((e) => `${e.concept.system}|${e.concept.code}` === key)
-    const entry = toEntry(concept)
-    if (existing >= 0) this.entries[existing] = entry
-    else this.entries.push(entry)
-    this.byKey.set(key, concept)
+    this.entries.set(`${concept.system}|${concept.code}`, toEntry(concept))
   }
 
   remove(system: string, code: string): void {
-    const key = `${system}|${code}`
-    this.entries = this.entries.filter((e) => `${e.concept.system}|${e.concept.code}` !== key)
-    this.byKey.delete(key)
-  }
-
-  private add(concept: Concept): void {
-    this.entries.push(toEntry(concept))
-    this.byKey.set(`${concept.system}|${concept.code}`, concept)
+    this.entries.delete(`${system}|${code}`)
   }
 
   get size(): number {
-    return this.entries.length
+    return this.entries.size
   }
 
   lookup(system: string, code: string): Concept | undefined {
-    return this.byKey.get(`${system}|${code}`)
+    return this.entries.get(`${system}|${code}`)?.concept
   }
 
   search(query: string, opts: SearchOptions = {}): ConceptMatch[] {
     const q = query.trim().toLowerCase()
     const limit = opts.limit ?? 25
     if (q === '') {
-      return this.entries
+      return [...this.entries.values()]
         .filter((e) => passes(e, opts))
         .slice(0, limit)
         .map((e) => ({ concept: e.concept, score: 0, matchedOn: 'display' as const }))
     }
 
     const out: ConceptMatch[] = []
-    for (const e of this.entries) {
+    for (const e of this.entries.values()) {
       if (!passes(e, opts)) continue
       const m = scoreEntry(e, q)
       if (m) out.push({ concept: e.concept, ...m })
@@ -114,6 +101,23 @@ export class ConceptIndex {
     out.sort((a, b) => b.score - a.score || a.concept.code.localeCompare(b.concept.code))
     return out.slice(0, limit)
   }
+}
+
+const indexes = new WeakMap<Record<string, CodeSystem>, ConceptIndex>()
+
+/**
+ * The project's concept index, built once per `codeSystems` record. Every project mutation that
+ * touches a code system gives a new record (the document snapshot and `structuredClone` both do),
+ * so a search keystroke reuses the index and a concept edit rebuilds it. Callers that change
+ * `codeSystems` in place must not use this (they keep their own `ConceptIndex`).
+ */
+export function conceptIndexFor(project: Project): ConceptIndex {
+  let index = indexes.get(project.codeSystems)
+  if (!index) {
+    index = new ConceptIndex(project.codeSystems)
+    indexes.set(project.codeSystems, index)
+  }
+  return index
 }
 
 function toEntry(concept: Concept): Entry {

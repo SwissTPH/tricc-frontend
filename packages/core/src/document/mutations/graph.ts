@@ -1,9 +1,9 @@
 import * as Y from 'yjs'
 import type { ActivityUi, TriccEdge, TriccNode } from '../../model/types.js'
-import { edgeToY, nodeToY, projectFromDoc, updateNodeY } from '../codec.js'
+import { edgeToY, nodeToY, updateNodeY } from '../codec.js'
 import { setPlain } from '../ytypes.js'
 import { activityY, isCall, isCallType, removeFromOrder } from './context.js'
-import { syncParams } from './params.js'
+import { paramView, syncParams, type BeforeView } from './params.js'
 
 /** Nodes and edges. */
 
@@ -16,12 +16,17 @@ export function addNode(doc: Y.Doc, activityId: string, node: TriccNode): void {
   if (isCall(node)) syncParams(doc)
 }
 
-export function updateNode(doc: Y.Doc, activityId: string, node: TriccNode): void {
+export function updateNode(
+  doc: Y.Doc,
+  activityId: string,
+  node: TriccNode,
+  beforeView: BeforeView = () => paramView(doc),
+): void {
   const nodes = activityY(doc, activityId).get('nodes') as Y.Map<Y.Map<unknown>>
   const existing = nodes.get(node.id)
   if (!existing) throw new Error(`no such node: ${node.id}`)
   const wasCall = isCallType(existing.get('type'))
-  const before = wasCall || isCall(node) ? projectFromDoc(doc) : undefined
+  const before = wasCall || isCall(node) ? beforeView() : undefined
   updateNodeY(existing, node)
   // What a call sets, or where it goes, changes the parameters of the page holding it.
   if (before) syncParams(doc, before)
@@ -41,10 +46,15 @@ export function moveNode(
   n.set('ui', { ...ui, x, y })
 }
 
-export function removeNode(doc: Y.Doc, activityId: string, nodeId: string): void {
+export function removeNode(
+  doc: Y.Doc,
+  activityId: string,
+  nodeId: string,
+  beforeView: BeforeView = () => paramView(doc),
+): void {
   const a = activityY(doc, activityId)
   const nodes = a.get('nodes') as Y.Map<Y.Map<unknown>>
-  const before = isCallType(nodes.get(nodeId)?.get('type')) ? projectFromDoc(doc) : undefined
+  const before = isCallType(nodes.get(nodeId)?.get('type')) ? beforeView() : undefined
   nodes.delete(nodeId)
   removeFromOrder(a.get('nodeOrder') as Y.Array<string>, nodeId)
   if (before) syncParams(doc, before)

@@ -1,4 +1,12 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { Anchor, ConceptKey, OpenProject } from '@tricc/core'
 import { ActivityEditor } from '../activity/ActivityEditor.js'
 import { BlocksView } from '../blocks/BlocksView.js'
@@ -13,6 +21,7 @@ import {
 } from '../logic/LogicView.js'
 import { OpenFunctionContext, OpenTableContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
+import { loadLang } from '../cql/lang.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
 import { ActivityNavigator } from './ActivityNavigator.js'
@@ -20,6 +29,7 @@ import { Breadcrumbs, nextTrail } from './Breadcrumbs.js'
 import { LibraryView, type LibraryKind } from './LibraryView.js'
 import { ProjectOverview, type OverviewView } from './Overview.js'
 import { isRetrievalCode } from '@tricc/core'
+import { OVERVIEW_ROUTE, routeToPath, type WorkspaceRoute } from './route.js'
 
 /** What the host places in its own top bar and main area. */
 export interface ProjectWorkspaceFrame {
@@ -58,6 +68,8 @@ export function ProjectWorkspace({
   onRename,
   onDelete,
   deleteNote,
+  route,
+  onRouteChange,
   frame,
 }: {
   project?: OpenProject
@@ -71,10 +83,19 @@ export function ProjectWorkspace({
   onDelete?: () => void
   /** What deleting does to the files, said in the confirmation. The host knows where they live. */
   deleteNote?: string
+  /**
+   * Where to be, from the host's URL. Read on mount, and again whenever it changes (back /
+   * forward, a pasted link). Without it the workspace starts on the overview.
+   */
+  route?: WorkspaceRoute
+  /** The author moved somewhere else in the project. The host puts it in its URL. */
+  onRouteChange?: (route: WorkspaceRoute) => void
   frame: (parts: ProjectWorkspaceFrame) => ReactNode
 }) {
+  useEffect(prefetchLang, [])
+  const start = route ?? OVERVIEW_ROUTE
   /** Activities reached, outermost first; the last one is open. Empty: the overview. */
-  const [trail, setTrail] = useState<string[]>([])
+  const [trail, setTrail] = useState<string[]>(start.view === 'activity' ? start.trail : [])
   const activityId = trail[trail.length - 1]
   const [focus, setFocus] = useState<{
     activityId: string
@@ -82,23 +103,107 @@ export function ProjectWorkspace({
     edgeId?: string
   } | null>(null)
   const [discussJump, setDiscussJump] = useState<DiscussionJump | null>(null)
-  const [dictionary, setDictionary] = useState(false)
-  const [media, setMedia] = useState(false)
+  const [dictionary, setDictionary] = useState(start.view === 'dictionary')
+  const [media, setMedia] = useState(start.view === 'media')
   /**
    * The Logic tab's view (feature/20261201-calculate-functions.md §3): which of its lists is
    * open (Tables, Functions, Retrievals), and what is open over it.
    */
-  const [logic, setLogic] = useState(false)
-  const [logicList, setLogicList] = useState<LogicList>('tables')
-  const [logicItem, setLogicItem] = useState<LogicItem | undefined>(undefined)
+  const [logic, setLogic] = useState(start.view === 'logic')
+  const [logicList, setLogicList] = useState<LogicList>(
+    start.view === 'logic' ? start.list : 'tables',
+  )
+  const [logicItem, setLogicItem] = useState<LogicItem | undefined>(logicItemOf(start))
   /** The decision table open in the Tables list. */
-  const [tableId, setTableId] = useState<string | undefined>(undefined)
-  const [blocks, setBlocks] = useState(false)
+  const [tableId, setTableId] = useState<string | undefined>(tableIdOf(start))
+  const [blocks, setBlocks] = useState(start.view === 'blocks')
   /** The Segments or Activities grid, from its navigator tab. */
-  const [library, setLibrary] = useState<LibraryKind | null>(null)
-  const [concept, setConcept] = useState<ConceptKey | undefined>(undefined)
+  const [library, setLibrary] = useState<LibraryKind | null>(libraryOf(start))
+  const [concept, setConcept] = useState<ConceptKey | undefined>(
+    start.view === 'dictionary' ? start.concept : undefined,
+  )
   /** The dictionary on screen (canonical url); undefined until one is chosen. */
-  const [dictionarySystem, setDictionarySystem] = useState<string | undefined>(undefined)
+  const [dictionarySystem, setDictionarySystem] = useState<string | undefined>(
+    start.view === 'dictionary' ? (start.concept?.system ?? start.system) : undefined,
+  )
+
+  /** Where the author is now, in the order the body below picks what to show. */
+  const current = useMemo<WorkspaceRoute>(() => {
+    if (library) return { view: library === 'process' ? 'segments' : 'activities' }
+    if (blocks) return { view: 'blocks' }
+    if (media) return { view: 'media' }
+    if (logic) {
+      const open =
+        logicList === 'tables'
+          ? tableId
+          : logicItem?.kind === 'function' || logicItem?.kind === 'retrieval'
+            ? logicItem.code
+            : undefined
+      return open !== undefined
+        ? { view: 'logic', list: logicList, open }
+        : { view: 'logic', list: logicList }
+    }
+    if (dictionary) {
+      if (concept) return { view: 'dictionary', system: concept.system, concept }
+      return dictionarySystem
+        ? { view: 'dictionary', system: dictionarySystem }
+        : { view: 'dictionary' }
+    }
+    if (trail.length) return { view: 'activity', trail }
+    return OVERVIEW_ROUTE
+  }, [
+    library,
+    blocks,
+    media,
+    logic,
+    logicList,
+    logicItem,
+    tableId,
+    dictionary,
+    concept,
+    dictionarySystem,
+    trail,
+  ])
+  const currentPath = routeToPath(current)
+  const incomingPath = route ? routeToPath(route) : undefined
+
+  /** The last route the host and the workspace agreed on, so neither echoes the other. */
+  const agreedPath = useRef(incomingPath ?? currentPath)
+  const latest = useRef({ route, current, onRouteChange })
+  // Updated after render, before the effects below read it (react-hooks/refs).
+  useLayoutEffect(() => {
+    latest.current = { route, current, onRouteChange }
+  })
+
+  // The host's route changed (back / forward, a link): show it.
+  useEffect(() => {
+    const next = latest.current.route
+    if (!next || incomingPath === undefined || incomingPath === agreedPath.current) return
+    agreedPath.current = incomingPath
+    if (incomingPath === routeToPath(latest.current.current)) return
+    setDictionary(next.view === 'dictionary')
+    setMedia(next.view === 'media')
+    setLogic(next.view === 'logic')
+    if (next.view === 'logic') setLogicList(next.list)
+    setLogicItem(logicItemOf(next))
+    setTableId(tableIdOf(next))
+    setBlocks(next.view === 'blocks')
+    setLibrary(libraryOf(next))
+    setConcept(next.view === 'dictionary' ? next.concept : undefined)
+    // The URL decides the dictionary too, so the state comes out as the same path and is not
+    // reported back (a report here would push a history entry and lose Forward).
+    if (next.view === 'dictionary') setDictionarySystem(next.concept?.system ?? next.system)
+    if (next.view === 'activity') setTrail(next.trail)
+    else if (next.view === 'overview') setTrail([])
+    setFocus(null)
+  }, [incomingPath])
+
+  // The author moved: tell the host.
+  useEffect(() => {
+    if (currentPath === agreedPath.current) return
+    agreedPath.current = currentPath
+    latest.current.onRouteChange?.(latest.current.current)
+  }, [currentPath])
 
   const openNode = useCallback((nextActivity: string, nodeId: string) => {
     setDictionary(false)
@@ -391,6 +496,23 @@ export function ProjectWorkspace({
   )
 }
 
+/** The function or retrieval a Logic route opens over its list. */
+function logicItemOf(route: WorkspaceRoute): LogicItem | undefined {
+  if (route.view !== 'logic' || route.open === undefined) return undefined
+  if (route.list === 'functions') return { kind: 'function', code: route.open }
+  if (route.list === 'retrievals') return { kind: 'retrieval', code: route.open }
+  return undefined
+}
+
+/** The decision table a Logic › Tables route opens. */
+function tableIdOf(route: WorkspaceRoute): string | undefined {
+  return route.view === 'logic' && route.list === 'tables' ? route.open : undefined
+}
+
+function libraryOf(route: WorkspaceRoute): LibraryKind | null {
+  return route.view === 'segments' ? 'process' : route.view === 'activities' ? 'activity' : null
+}
+
 /** The palette's "Go to" commands: the overview and the side views of the workspace. */
 function GoToCommands({
   onOverview,
@@ -469,4 +591,18 @@ function GoToCommands({
     },
   ])
   return null
+}
+
+/**
+ * Load `@tricc/core/lang` once the browser is idle after first paint, so the views that need its
+ * parsers (CQL, decision-table cells) rarely wait for it (fix/20261204-lazy-antlr.md).
+ */
+function prefetchLang(): () => void {
+  const load = () => void loadLang().catch(() => undefined)
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(load, { timeout: 5000 })
+    return () => cancelIdleCallback(id)
+  }
+  const id = setTimeout(load, 1000)
+  return () => clearTimeout(id)
 }

@@ -1,8 +1,9 @@
 import * as Y from 'yjs'
-import type { ActivityParam, Project, TriccNode } from '../../model/types.js'
-import { projectFromDoc } from '../codec.js'
+import type { ActivityParam, CodeSystem, Project, TriccNode } from '../../model/types.js'
+import { codeSystemFromY, paramProjectFromDoc } from '../codec.js'
 import { syncedParamConcepts, syncedParams, paramConceptCode } from '../../params/sync.js'
 import { coerceArg, planParamRename } from '../../params/rename.js'
+import { forgetParams } from '../../params/effective.js'
 import { calculateCodeSystem } from '../../terminology/dictionaries.js'
 import { setPlain } from '../ytypes.js'
 import { activityY, isCall } from './context.js'
@@ -12,6 +13,32 @@ import { addCodeSystem, upsertConcept, removeConcept } from './concepts.js'
 import { setMeta } from './project.js'
 
 /** Activity parameters and their concepts. */
+
+/**
+ * The project before the change about to be made. `Mutations` passes its starting snapshot while
+ * nothing has been written yet in the transaction (fix/20261204-project-rescans.md R2); without
+ * one it is a read of the parameter view.
+ */
+export type BeforeView = () => Project
+
+/**
+ * The project as the parameter sync needs it, read in the middle of the transaction: every
+ * page, and the concepts of the calculate dictionary only (fix/20261204-project-rescans.md
+ * R2). A full read spends most of its time on the other dictionaries' concepts.
+ */
+export function paramView(doc: Y.Doc): Project {
+  const project = paramProjectFromDoc(doc)
+  const calc = calculateCodeSystem(project)
+  const key = calc && Object.keys(project.codeSystems).find((k) => project.codeSystems[k] === calc)
+  const ym = key ? doc.getMap<Y.Map<unknown>>('codeSystems').get(key) : undefined
+  if (key && ym) project.codeSystems[key] = codeSystemFromY(ym)
+  return project
+}
+
+/** A copy of a code system whose concept record can be changed without touching the original. */
+export function ownConcepts(cs: CodeSystem | undefined): CodeSystem | undefined {
+  return cs && { ...cs, concepts: { ...cs.concepts } }
+}
 
 export function setActivityParams(
   doc: Y.Doc,
@@ -27,14 +54,20 @@ export function updateParam(
   activityId: string,
   name: string,
   next: ActivityParam,
+  beforeView: BeforeView = () => paramView(doc),
 ): void {
-  let project = projectFromDoc(doc)
+  let project = beforeView()
   const before = project
   const activity = project.activities[activityId]
   const current = activity?.params?.find((p) => p.name === name)
   if (!activity || !current) throw new Error(`no such parameter: ${activityId}.${name}`)
   if (next.name !== name) {
-    moveParamConcept(doc, paramConceptCode(activity, name), paramConceptCode(activity, next.name))
+    moveParamConcept(
+      doc,
+      paramConceptCode(activity, name),
+      paramConceptCode(activity, next.name),
+      ownConcepts(calculateCodeSystem(project)),
+    )
     const plan = planParamRename(project, activityId, name, next.name)
     for (const page of plan.activities) {
       if (page.params) setPlain(activityY(doc, page.id), 'params', page.params)
@@ -42,7 +75,7 @@ export function updateParam(
       for (const edge of page.edges) updateEdge(doc, page.id, edge)
     }
     for (const iv of plan.interventions) updateIntervention(doc, iv)
-    project = projectFromDoc(doc)
+    project = paramView(doc)
   }
   const rows = (project.activities[activityId]!.params ?? []).map((p) =>
     p.name === next.name ? next : p,
@@ -67,8 +100,13 @@ export function updateParam(
   syncParams(doc, before)
 }
 
-export function removeParam(doc: Y.Doc, activityId: string, name: string): void {
-  const before = projectFromDoc(doc)
+export function removeParam(
+  doc: Y.Doc,
+  activityId: string,
+  name: string,
+  beforeView: BeforeView = () => paramView(doc),
+): void {
+  const before = beforeView()
   const activity = before.activities[activityId]
   if (!activity) throw new Error(`no such activity: ${activityId}`)
   const rows = (activity.params ?? []).filter((p) => p.name !== name)
@@ -77,10 +115,16 @@ export function removeParam(doc: Y.Doc, activityId: string, name: string): void 
 }
 
 export function syncParams(doc: Y.Doc, before?: Project): void {
-  let project = projectFromDoc(doc)
+  // A read of its own: the rows are set on it below, as they are in the document.
+  const project = paramView(doc)
   const rows = syncedParams(project, before)
-  for (const [id, params] of rows) setPlain(activityY(doc, id), 'params', params)
-  if (rows.size > 0) project = projectFromDoc(doc)
+  for (const [id, params] of rows) {
+    setPlain(activityY(doc, id), 'params', params)
+    const activity = project.activities[id]!
+    if (params) activity.params = params
+    else delete activity.params
+  }
+  if (rows.size > 0) forgetParams(project)
   const concepts = syncedParamConcepts(project)
   if (concepts.createDefault) {
     addCodeSystem(doc, concepts.createDefault)
@@ -100,11 +144,21 @@ export function syncParams(doc: Y.Doc, before?: Project): void {
   }
 }
 
-export function moveParamConcept(doc: Y.Doc, from: string, to: string): void {
+/**
+ * Give a parameter concept a new code, keeping its texts. `cs` is the calculate dictionary as
+ * read before the first move; it is kept up to date here, so several moves need one read.
+ */
+export function moveParamConcept(
+  doc: Y.Doc,
+  from: string,
+  to: string,
+  cs: CodeSystem | undefined,
+): void {
   if (from === to) return
-  const cs = calculateCodeSystem(projectFromDoc(doc))
   const concept = cs?.concepts[from]
   if (!cs || !concept || cs.concepts[to]) return
   removeConcept(doc, cs.url, from)
   upsertConcept(doc, cs.url, { ...concept, code: to })
+  delete cs.concepts[from]
+  cs.concepts[to] = { ...concept, code: to }
 }

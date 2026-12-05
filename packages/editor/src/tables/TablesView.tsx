@@ -25,6 +25,7 @@ import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { TABLE_FILE_ACCEPT, downloadTable, readTableFile, type TableFormat } from './files.js'
 import { errorMessage } from '../lib/error-message.js'
+import { useLang } from '../cql/lang.js'
 
 /** How each hit policy reads to an author. */
 export const POLICY_TEXT: Record<HitPolicy, { label: string; help: string }> = {
@@ -79,7 +80,9 @@ function TableList({ onOpen }: { onOpen: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const [importNote, setImportNote] = useState<{ error: boolean; text: string } | undefined>()
   const fileRef = useRef<HTMLInputElement>(null)
-  const issues = useMemo(() => validateTables(project), [project])
+  // Input cells are checked once `@tricc/core/lang` (the FEEL parser) is loaded.
+  const cells = useLang()?.parseTableCell
+  const issues = useMemo(() => validateTables(project, cells), [project, cells])
   const tables = useMemo(() => {
     const q = query.trim().toLowerCase()
     return Object.values(project.decisionTables ?? {})
@@ -260,13 +263,17 @@ function TableEditor({
   const [dragged, setDragged] = useState<number | undefined>(undefined)
   const [testValues, setTestValues] = useState<Record<string, string>>({})
   const usage = useMemo(() => tableUsage(project, table.id), [project, table.id])
+  // The FEEL cell parser, from `@tricc/core/lang`: until it is loaded, input cells carry no
+  // marks and the tester waits.
+  const cells = useLang()?.parseTableCell
   const problems = useMemo(
     () =>
       tableProblems(table, {
+        ...(cells ? { cells } : {}),
         listValues:
           table.hitPolicy === 'rule_order' || usage.some((s) => /DMNList\s*\(/.test(s.text)),
       }),
-    [table, usage],
+    [table, usage, cells],
   )
   const callIssues = useMemo(
     () =>
@@ -286,7 +293,7 @@ function TableEditor({
     parseTestValue(testValues[col.name] ?? '', col),
   )
   const tested = Object.values(testValues).some((v) => v !== '')
-  const result = tested ? evaluateTable(table, inputValues) : undefined
+  const result = tested && cells ? evaluateTable(table, inputValues, cells) : undefined
 
   const rename = (to: string) => {
     if (to === table.id) return
@@ -673,6 +680,7 @@ function TableEditor({
                 {col.type === 'boolean' ? (
                   <select
                     data-testid={`table-test-${col.name}`}
+                    disabled={!cells}
                     value={testValues[col.name] ?? ''}
                     onChange={(e) => setTestValues({ ...testValues, [col.name]: e.target.value })}
                   >
@@ -684,6 +692,7 @@ function TableEditor({
                   <Input
                     size="sm"
                     data-testid={`table-test-${col.name}`}
+                    disabled={!cells}
                     placeholder={
                       col.type === 'quantity' && col.unit
                         ? `not entered (11.5 or 11.5 ${col.unit})`
@@ -705,7 +714,11 @@ function TableEditor({
             ))}
           </div>
           <p data-testid="table-test-result" aria-live="polite">
-            {result ? describeResult(table, result) : 'Enter input values to see which rows match.'}
+            {result
+              ? describeResult(table, result)
+              : cells
+                ? 'Enter input values to see which rows match.'
+                : 'Loading the cell parser…'}
           </p>
         </section>
 

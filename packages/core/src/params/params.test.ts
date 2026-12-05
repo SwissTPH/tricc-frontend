@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Activity, Project, TriccNode } from '../model/types.js'
 import {
   createActivity,
@@ -254,6 +254,43 @@ describe('values', () => {
     expect(plan.activities.map((a) => a.id).sort()).toEqual(['danger', 'temp'])
     expect(plan.interventions).toEqual([])
   })
+
+  it('clones only the pages a rename writes (#96)', () => {
+    // 50 spare pages beside the sample: only `temp` and its caller `danger` change.
+    const project = sample()
+    for (let i = 0; i < 50; i++) {
+      const spare = createActivity({ id: `spare${i}`, title: `Spare ${i}` })
+      addNode(spare, { id: 'q', type: 'text', name: `q${i}`, ui: { x: 0, y: 0 } } as TriccNode)
+      project.activities[spare.id] = spare
+    }
+    const before = structuredClone(project)
+    const clone = vi.spyOn(globalThis, 'structuredClone')
+    try {
+      const plan = planParamRename(project, 'temp', 'threshold', 'limit')
+      expect(clone.mock.calls.length).toBeLessThanOrEqual(2)
+      expect(plan.activities.map((a) => a.id).sort()).toEqual(['danger', 'temp'])
+      const temp = plan.activities.find((a) => a.id === 'temp')!
+      expect(temp.params?.map((p) => p.name)).toEqual(['site', 'limit'])
+      expect(temp.nodes.map((n) => n.relevance?.expression)).toEqual(['"x" > {{limit}}'])
+      const danger = plan.activities.find((a) => a.id === 'danger')!
+      expect(danger.nodes.map((n) => n.args)).toEqual([{ limit: 38 }])
+    } finally {
+      clone.mockRestore()
+    }
+    // The project itself is not touched.
+    expect(project).toEqual(before)
+  })
+
+  it('renames through an inheriting caller up to the interventions (#96)', () => {
+    const plan = planParamRename(sample(), 'temp', 'site', 'where')
+    expect(plan.activities.map((a) => a.id).sort()).toEqual(['temp'])
+    // `danger` and `triage` set nothing for `site`, so it is inherited up to the intervention.
+    expect(plan.interventions).toEqual([
+      { id: 'iv', activities: [{ ref: 'triage' }], args: { where: 'axillary' } },
+    ])
+    const temp = plan.activities[0]!
+    expect(temp.nodes.map((n) => n.name)).toEqual(['temp_{{where}}'])
+  })
 })
 
 describe('validation', () => {
@@ -283,6 +320,42 @@ describe('validation', () => {
     expect(
       issues.some((i) => i.rule === 'activity.unassigned' && i.location.activityId === 'spare'),
     ).toBe(false)
+  })
+
+  it('walks a deep call graph without following every path (#96)', () => {
+    // 16 layers of two blocks, each calling both blocks of the next layer: 2^16 paths.
+    const project = createProject({ id: 'deep', title: 'Deep' })
+    for (let layer = 0; layer < 16; layer++) {
+      for (const side of ['a', 'b']) {
+        const block = createBlock({ id: `l${layer}${side}`, title: `L${layer}${side}` })
+        if (layer < 15) {
+          addNode(block, call('ca', 'block', `l${layer + 1}a`))
+          addNode(block, call('cb', 'block', `l${layer + 1}b`))
+        }
+        project.activities[block.id] = block
+      }
+    }
+    // A loop elsewhere, that the deep graph does not reach.
+    for (const [id, to] of [
+      ['x', 'y'],
+      ['y', 'x'],
+    ]) {
+      const block = createBlock({ id: id!, title: id!.toUpperCase() })
+      addNode(block, call('c', 'block', to!))
+      project.activities[id!] = block
+    }
+    let reads = 0
+    project.activities = new Proxy(project.activities, {
+      get(target, key, receiver) {
+        reads++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const loops = validateProject(project).filter((i) => i.rule === 'block.cycle')
+    expect(loops.map((i) => i.message)).toEqual([
+      '“X” uses itself through “Y”. A page cannot call itself.',
+    ])
+    expect(reads).toBeLessThan(20_000)
   })
 })
 

@@ -1505,76 +1505,11 @@ ol.tricc-segment-rows > li::before {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.tricc-concept__texts {
-  width: 100%;
-  border-collapse: collapse;
-}
-.tricc-concept__texts td,
-.tricc-concept__texts th {
-  text-align: left;
-  padding: 4px;
-  vertical-align: top;
-}
-.tricc-concept__texts th {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--tricc-text-muted);
-}
-.tricc-concept__texts input:not([size]) {
-  width: 100%;
-}
-/* Every control of a translation row is 36px high with 14px text, top-aligned, like the
-   fields of the rest of the dialog; the text column takes the room left. */
-.tricc-concept__texts td {
-  padding: 4px 6px 4px 0;
-}
-.tricc-concept__texts td input,
-.tricc-concept__texts td button,
-.tricc-concept__texts td [data-slot='select-trigger'] {
-  box-sizing: border-box;
-  height: 36px;
-  font-size: 14px;
-}
-.tricc-concept__texts td input {
-  padding: 4px 12px;
-}
-.tricc-concept__texts td .tricc-rich__preview {
-  min-height: 36px;
-  font-size: 14px;
-  padding: 7px 12px;
-}
-.tricc-concept__texts [data-slot='select-trigger'] {
-  width: 100%;
-  white-space: nowrap;
-}
-/* The intervention and the flavour of a text, one under the other. */
-.tricc-concept__texts [data-slot='select-trigger'] + [data-slot='select-trigger'] {
-  margin-top: 6px;
-}
-/* The modal's 4px top margin on text fields would drop them below the selects and buttons
-   that share their row: in this table, in the flavour name row, beside Format…. */
-.tricc-concept__texts td [data-slot='input'],
+/* The modal's 4px top margin on text fields would drop them below the buttons that share
+   their row: in the flavour and language name rows, beside Format…. */
 .tricc-concept-dialog .tricc-concept__flavour [data-slot='input'],
 .tricc-concept-dialog .tricc-rich__plain [data-slot='input'] {
   margin-top: 0;
-}
-.tricc-concept__texts td input[aria-label='Language'] {
-  width: 5rem;
-}
-.tricc-concept__texts td.tricc-concept__text {
-  width: 100%;
-}
-.tricc-concept__texts td.tricc-concept__text .tricc-rich__plain {
-  display: flex;
-  gap: 6px;
-}
-.tricc-concept__texts td.tricc-concept__text .tricc-rich__plain input {
-  flex: 1 1 auto;
-  min-width: 6rem;
-}
-.tricc-concept__texts td:last-child {
-  width: 1%;
-  padding-right: 0;
 }
 .tricc-concept-card {
   border: 1px solid var(--tricc-border);

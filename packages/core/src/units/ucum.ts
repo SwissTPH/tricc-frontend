@@ -1,4 +1,5 @@
-import ucumPkg from '@lhncbc/ucum-lhc'
+import * as ucumModule from '@lhncbc/ucum-lhc'
+import type { UcumUtils } from '@lhncbc/ucum-lhc'
 
 /**
  * UCUM units (feature/20261127-decision-table-quantities.md §1): one small API over the NLM
@@ -7,7 +8,7 @@ import ucumPkg from '@lhncbc/ucum-lhc'
  *
  * Conversions are rounded to 12 significant digits, so 1 a gives exactly 12 mo and a float
  * error never moves a value across a range bound; `tricc_oo` rounds the same way (shared
- * vectors `decision-table/__vectors__/units.json`).
+ * vectors `data/decision_tables/units.json` of `@tricc/test-data`).
  */
 
 /** The FHIR system of UCUM units (`unit_system`). */
@@ -26,10 +27,14 @@ export type Conversion =
   | { ok: true; value: number }
   | { ok: false; reason: 'invalid' | 'incommensurable'; message: string }
 
-let utils: ucumPkg.UcumUtils | undefined
+// The package is CommonJS marked __esModule, with no default export: Node hands its exports
+// over as `default`, Vite's dev server by name (and `default` undefined). Take whichever is there.
+const UcumLhcUtils = ucumModule.UcumLhcUtils ?? ucumModule.default.UcumLhcUtils
+
+let utils: UcumUtils | undefined
 /** The library loads its definitions (about 230 kB) on first use, not on import. */
-function ucum(): ucumPkg.UcumUtils {
-  utils ??= ucumPkg.UcumLhcUtils.getInstance()
+function ucum(): UcumUtils {
+  utils ??= UcumLhcUtils.getInstance()
   return utils
 }
 
