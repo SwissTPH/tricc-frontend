@@ -1,8 +1,5 @@
 {
   "src/activity/ActivityEditor.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 5
     }
@@ -10,6 +7,11 @@
   "src/activity/ActivitySettings.tsx": {
     "react-hooks/preserve-manual-memoization": {
       "count": 1
+    }
+  },
+  "src/activity/NodePalette.tsx": {
+    "react-hooks/refs": {
+      "count": 2
     }
   },
   "src/activity/canvas/Canvas.tsx": {
