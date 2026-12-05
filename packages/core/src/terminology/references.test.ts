@@ -175,11 +175,13 @@ describe('changeConceptCode', () => {
       }),
     )
     const files = writeProject(doc.snapshot())
-    const cs = Object.entries(files).find(([path]) => path.endsWith('.codesystem.json'))![1]
+    const cs = Object.entries(files).find(([path]) =>
+      path.endsWith('.codesystem.json'),
+    )![1] as string
     const codes = (JSON.parse(cs) as { concept: { code: string }[] }).concept.map((c) => c.code)
     expect(codes[0]).toBe('body_weight')
     expect(codes).not.toContain('weight')
-    const activity = Object.entries(files).find(([path]) => path.includes(ACT))![1]
+    const activity = Object.entries(files).find(([path]) => path.includes(ACT))![1] as string
     expect(activity).toContain('code: body_weight')
     expect(activity).toContain('"convulsions" + "body_weight"')
   })
@@ -188,7 +190,7 @@ describe('changeConceptCode', () => {
     const p = project()
     const doc = ProjectDocument.fromProject(p)
     const all = conceptReferences(p, WEIGHT)
-    const picked = all.filter((r) => r.kind === 'node' || r.kind === 'table')
+    const picked: ConceptReference[] = all.filter((r) => r.kind === 'node' || r.kind === 'table')
     doc.transact((tx) => tx.changeConceptCode({ key: WEIGHT, to: 'weight_kg', refs: picked }))
     const after = doc.snapshot()
     const cs = after.codeSystems[DEFAULT]!
