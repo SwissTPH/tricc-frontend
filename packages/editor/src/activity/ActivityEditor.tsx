@@ -214,6 +214,7 @@ export function ActivityEditor({
     setPanel('details')
     if (edge) setReveal({ ids: [edge.source, edge.target], seq: Date.now() })
     // Only when asked to focus: later edits to the project must not pan the canvas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activityId, focusEdgeId])
 
   const revealNode = (nextActivity: string, nodeId: string) => {

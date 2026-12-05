@@ -1,6 +1,5 @@
 import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -21,9 +20,15 @@ import {
 import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js'
 import { ProjectOverview } from './Overview.js'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const fixture = (name: string): Statement =>
-  JSON.parse(fs.readFileSync(path.join(here, '__fixtures__', `${name}.json`), 'utf8'))
+/** The statements tricc publishes (`@tricc/capabilities-*`, devDependencies), read fresh. */
+const require = createRequire(import.meta.url)
+const STATEMENTS = {
+  xlsform: require.resolve('@tricc/capabilities-xlsform/statement.json'),
+  'xlsform-cdss': require.resolve('@tricc/capabilities-xlsform-cdss/statement.json'),
+  fhir: require.resolve('@tricc/capabilities-fhir/statement.json'),
+}
+const fixture = (name: keyof typeof STATEMENTS): Statement =>
+  JSON.parse(fs.readFileSync(STATEMENTS[name], 'utf8'))
 
 /** A registry in memory: the published statements, by package and version. Never the network. */
 function mockRegistry(calls: string[]): CapabilityRegistryFactory {

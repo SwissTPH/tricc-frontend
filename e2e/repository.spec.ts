@@ -82,6 +82,8 @@ class FakeRepo {
     return blob ? this.blobs.get(blob)!.toString() : undefined
   }
 
+  // The JSON bodies of several GitHub API calls; each route below reads the fields of its own.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   record(route: Route): { method: string; url: URL; body: any } {
     const req = route.request()
     const url = new URL(req.url())

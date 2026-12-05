@@ -803,6 +803,8 @@ function LibraryPanel({
     if (button && typeof button.scrollIntoView === 'function') {
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
+    // `signature` stands for `shown` (a new array on every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, signature])
 
   return (

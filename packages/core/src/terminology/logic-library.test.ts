@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { readProject, writeProject, type ProjectFiles } from '../format/serialize/index.js'
 import { ProjectDocument } from '../document/doc.js'
@@ -24,12 +23,10 @@ import {
   withoutDictionaryFunction,
 } from './logic-library.js'
 import { functionUsage } from './usage.js'
+import { triccTestData } from '../__fixtures__/tricc-test-data.js'
 
-/**
- * A copy of `tricc/tests/data/projects/calculate_functions/` (SwissTPH/tricc#110), kept identical
- * to it: `diff -r` against the tricc folder shows nothing.
- */
-const FIXTURE = fileURLToPath(new URL('./__fixtures__/calculate_functions', import.meta.url))
+/** tricc's `tests/data/projects/calculate_functions/` (SwissTPH/tricc#110), from `@tricc/test-data`. */
+const FIXTURE = triccTestData('data/projects/calculate_functions')
 
 /** The tricc fixture `tests/data/projects/calculate_functions/`, as files. */
 export function fixtureFiles(dir = FIXTURE): ProjectFiles {

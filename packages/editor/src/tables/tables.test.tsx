@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -17,6 +17,7 @@ import {
 } from '@tricc/adapters-memory'
 import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js'
 import { TablesView } from './TablesView.js'
+import { loadLang } from '../cql/lang.js'
 
 /** Decision tables in the editor (feature/20261120-decision-table-editor.md, phase 2). */
 
@@ -118,6 +119,11 @@ function renderWith(h: Harness, initial?: string) {
 
 const table = (h: Harness, id = 'diazepam') => h.open.document.snapshot().decisionTables?.[id]
 
+// Cell marks and the tester use the FEEL parser from @tricc/core/lang, loaded lazily: load it
+// first, as the editor's idle prefetch does.
+beforeAll(async () => {
+  await loadLang()
+})
 beforeEach(cleanup)
 
 describe('decision tables view', () => {

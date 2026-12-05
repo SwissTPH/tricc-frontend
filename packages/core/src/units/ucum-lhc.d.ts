@@ -24,6 +24,10 @@ declare module '@lhncbc/ucum-lhc' {
       checkSynonyms(text: string): { status: string; units?: UnitRef[]; msg?: string }
     }
   }
+  type UcumUtils = ucumPkg.UcumUtils
+  /** By name where the CommonJS exports are detected (Vite), on `default` where not. */
+  export const UcumLhcUtils: { getInstance(): ucumPkg.UcumUtils } | undefined
   const ucumPkg: { UcumLhcUtils: { getInstance(): ucumPkg.UcumUtils } }
   export default ucumPkg
+  export type { UcumUtils }
 }
