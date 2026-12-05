@@ -3,22 +3,17 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
-import type { Anchor, ConceptKey, OpenProject } from '@tricc/core'
+import { isRetrievalCode, type Anchor, type ConceptKey, type OpenProject } from '@tricc/core'
 import { ActivityEditor } from '../activity/ActivityEditor.js'
 import { BlocksView } from '../blocks/BlocksView.js'
 import { TERMS } from '../blocks/terms.js'
 import { MediaView } from '../media/MediaView.js'
-import {
-  LOGIC_LIST_LABELS,
-  LogicView,
-  logicListOf,
-  type LogicItem,
-  type LogicList,
-} from '../logic/LogicView.js'
+import { LOGIC_LIST_LABELS, LogicView, type LogicItem, type LogicList } from '../logic/LogicView.js'
 import { OpenFunctionContext, OpenTableContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
 import { loadLang } from '../cql/lang.js'
@@ -26,10 +21,16 @@ import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
 import { ActivityNavigator } from './ActivityNavigator.js'
 import { Breadcrumbs, nextTrail } from './Breadcrumbs.js'
-import { LibraryView, type LibraryKind } from './LibraryView.js'
-import { ProjectOverview, type OverviewView } from './Overview.js'
-import { isRetrievalCode } from '@tricc/core'
+import { LibraryView } from './LibraryView.js'
+import {
+  isSideScreen,
+  libraryOf,
+  routeOfView,
+  viewOfRoute,
+  workspaceReducer,
+} from './workspace-view.js'
 import { OVERVIEW_ROUTE, routeToPath, type WorkspaceRoute } from './route.js'
+import { ProjectOverview, type OverviewView } from './Overview.js'
 
 /** What the host places in its own top bar and main area. */
 export interface ProjectWorkspaceFrame {
@@ -103,67 +104,17 @@ export function ProjectWorkspace({
     edgeId?: string
   } | null>(null)
   const [discussJump, setDiscussJump] = useState<DiscussionJump | null>(null)
-  const [dictionary, setDictionary] = useState(start.view === 'dictionary')
-  const [media, setMedia] = useState(start.view === 'media')
-  /**
-   * The Logic tab's view (feature/20261201-calculate-functions.md §3): which of its lists is
-   * open (Tables, Functions, Retrievals), and what is open over it.
-   */
-  const [logic, setLogic] = useState(start.view === 'logic')
-  const [logicList, setLogicList] = useState<LogicList>(
-    start.view === 'logic' ? start.list : 'tables',
-  )
-  const [logicItem, setLogicItem] = useState<LogicItem | undefined>(logicItemOf(start))
-  /** The decision table open in the Tables list. */
-  const [tableId, setTableId] = useState<string | undefined>(tableIdOf(start))
-  const [blocks, setBlocks] = useState(start.view === 'blocks')
-  /** The Segments or Activities grid, from its navigator tab. */
-  const [library, setLibrary] = useState<LibraryKind | null>(libraryOf(start))
-  const [concept, setConcept] = useState<ConceptKey | undefined>(
-    start.view === 'dictionary' ? start.concept : undefined,
-  )
-  /** The dictionary on screen (canonical url); undefined until one is chosen. */
-  const [dictionarySystem, setDictionarySystem] = useState<string | undefined>(
-    start.view === 'dictionary' ? (start.concept?.system ?? start.system) : undefined,
-  )
+  /** The screen beside the navigator and what is open on it (fix/20261204-public-api-and-god-files.md R5). */
+  const [view, dispatch] = useReducer(workspaceReducer, start, (r) => viewOfRoute(r))
+  const { logicList, logicItem, tableId, concept, dictionarySystem } = view
+  const dictionary = view.screen === 'dictionary'
+  const logic = view.screen === 'logic'
+  const media = view.screen === 'media'
+  const blocks = view.screen === 'blocks'
+  const library = libraryOf(view)
 
-  /** Where the author is now, in the order the body below picks what to show. */
-  const current = useMemo<WorkspaceRoute>(() => {
-    if (library) return { view: library === 'process' ? 'segments' : 'activities' }
-    if (blocks) return { view: 'blocks' }
-    if (media) return { view: 'media' }
-    if (logic) {
-      const open =
-        logicList === 'tables'
-          ? tableId
-          : logicItem?.kind === 'function' || logicItem?.kind === 'retrieval'
-            ? logicItem.code
-            : undefined
-      return open !== undefined
-        ? { view: 'logic', list: logicList, open }
-        : { view: 'logic', list: logicList }
-    }
-    if (dictionary) {
-      if (concept) return { view: 'dictionary', system: concept.system, concept }
-      return dictionarySystem
-        ? { view: 'dictionary', system: dictionarySystem }
-        : { view: 'dictionary' }
-    }
-    if (trail.length) return { view: 'activity', trail }
-    return OVERVIEW_ROUTE
-  }, [
-    library,
-    blocks,
-    media,
-    logic,
-    logicList,
-    logicItem,
-    tableId,
-    dictionary,
-    concept,
-    dictionarySystem,
-    trail,
-  ])
+  /** Where the author is now. */
+  const current = useMemo(() => routeOfView(view, trail), [view, trail])
   const currentPath = routeToPath(current)
   const incomingPath = route ? routeToPath(route) : undefined
 
@@ -181,18 +132,9 @@ export function ProjectWorkspace({
     if (!next || incomingPath === undefined || incomingPath === agreedPath.current) return
     agreedPath.current = incomingPath
     if (incomingPath === routeToPath(latest.current.current)) return
-    setDictionary(next.view === 'dictionary')
-    setMedia(next.view === 'media')
-    setLogic(next.view === 'logic')
-    if (next.view === 'logic') setLogicList(next.list)
-    setLogicItem(logicItemOf(next))
-    setTableId(tableIdOf(next))
-    setBlocks(next.view === 'blocks')
-    setLibrary(libraryOf(next))
-    setConcept(next.view === 'dictionary' ? next.concept : undefined)
     // The URL decides the dictionary too, so the state comes out as the same path and is not
     // reported back (a report here would push a history entry and lose Forward).
-    if (next.view === 'dictionary') setDictionarySystem(next.concept?.system ?? next.system)
+    dispatch({ type: 'route', route: next })
     if (next.view === 'activity') setTrail(next.trail)
     else if (next.view === 'overview') setTrail([])
     setFocus(null)
@@ -206,76 +148,39 @@ export function ProjectWorkspace({
   }, [currentPath])
 
   const openNode = useCallback((nextActivity: string, nodeId: string) => {
-    setDictionary(false)
-    setLogic(false)
-    setMedia(false)
-    setBlocks(false)
-    setLibrary(null)
-    setConcept(undefined)
+    dispatch({ type: 'activity' })
     setFocus({ activityId: nextActivity, nodeId })
     setTrail((t) => nextTrail(t, nextActivity, 'reset'))
   }, [])
   const openEdge = useCallback((nextActivity: string, edgeId: string) => {
-    setDictionary(false)
-    setLogic(false)
-    setMedia(false)
-    setBlocks(false)
-    setLibrary(null)
-    setConcept(undefined)
+    dispatch({ type: 'activity' })
     setFocus({ activityId: nextActivity, edgeId })
     setTrail((t) => nextTrail(t, nextActivity, 'reset'))
   }, [])
   /** An item over its list, or a list (the one last open without either). */
   const openLogic = useCallback((item?: LogicItem, list?: LogicList) => {
-    setDictionary(false)
-    setMedia(false)
-    setBlocks(false)
-    setLibrary(null)
-    setConcept(undefined)
-    setLogicList((current) => list ?? logicListOf(item, current))
-    // Each list opens on itself, as the other tabs do: a table left open is closed.
-    if (!item) setTableId(undefined)
-    setLogicItem(item)
-    setLogic(true)
+    dispatch({ type: 'logic', ...(item ? { item } : {}), ...(list ? { list } : {}) })
   }, [])
   /** From inside the Logic view: the list follows the item opened. */
   const openLogicItem = useCallback((item: LogicItem | undefined) => {
-    if (item) setLogicList((current) => logicListOf(item, current))
-    setLogicItem(item)
+    dispatch({ type: 'logic-item', item })
   }, [])
   const openFunction = useCallback(
     (code: string) => openLogic({ kind: 'function', code }),
     [openLogic],
   )
   /** A decision-table call's Open table: Logic › Tables › the table, as a Tables list row. */
-  const openTable = useCallback(
-    (id: string) => {
-      openLogic(undefined, 'tables')
-      setTableId(id)
-    },
-    [openLogic],
-  )
+  const openTable = useCallback((id: string) => dispatch({ type: 'table', id }), [])
   const openConcept = useCallback(
     (key: ConceptKey) => {
       // A retrieval (`#code`) is on the Logic tab, no longer with the concepts.
       if (isRetrievalCode(key.code)) return openLogic({ kind: 'retrieval', code: key.code })
-      setConcept(key)
-      setDictionarySystem(key.system)
-      setLogic(false)
-      setMedia(false)
-      setBlocks(false)
-      setLibrary(null)
-      setDictionary(true)
+      dispatch({ type: 'dictionary', system: key.system, concept: key })
     },
     [openLogic],
   )
   const openActivity = useCallback((id: string | undefined) => {
-    setDictionary(false)
-    setLogic(false)
-    setMedia(false)
-    setBlocks(false)
-    setLibrary(null)
-    setConcept(undefined)
+    dispatch({ type: 'activity' })
     setFocus(null)
     setTrail(id ? [id] : [])
   }, [])
@@ -303,11 +208,7 @@ export function ProjectWorkspace({
   )
   /** Through a goto: the activity is added to the breadcrumb. */
   const followActivity = useCallback((next: string) => {
-    setDictionary(false)
-    setLogic(false)
-    setMedia(false)
-    setBlocks(false)
-    setLibrary(null)
+    dispatch({ type: 'activity' })
     setFocus(null)
     setTrail((t) => nextTrail(t, next, 'follow'))
   }, [])
@@ -316,28 +217,15 @@ export function ProjectWorkspace({
     setFocus({ activityId: caller, nodeId })
     setTrail((t) => nextTrail(t, caller, 'return'))
   }, [])
-  const showView = useCallback((view: OverviewView | null) => {
-    // The decision tables were a tab of their own; they are now a list of the Logic tab.
-    const list = view === 'tables' || view === 'functions' || view === 'retrievals' ? view : null
-    setDictionary(view === 'dictionary')
-    setLogic(view === 'logic' || list !== null)
-    if (list) setLogicList(list)
-    setLogicItem(undefined)
-    setMedia(view === 'media')
-    // Each view opens on its list, as the Activities tab does: a table left open is closed.
-    setTableId(undefined)
-    setBlocks(view === 'blocks')
-    setLibrary(view === 'segments' ? 'process' : view === 'activities' ? 'activity' : null)
-    setConcept(undefined)
-  }, [])
+  const showView = useCallback(
+    (next: OverviewView | null) => dispatch({ type: 'show', view: next }),
+    [],
+  )
 
-  const sideView = dictionary || logic || media || blocks || library !== null
+  const sideView = isSideScreen(view)
   /** Logic, its open list, then the table, function or library open over it. */
   const logicCrumbs = () => {
-    const toList = () => {
-      setLogicItem(undefined)
-      setTableId(undefined)
-    }
+    const toList = () => dispatch({ type: 'logic-list' })
     const item =
       logicList === 'tables'
         ? tableId
@@ -401,15 +289,7 @@ export function ProjectWorkspace({
           selected={sideView ? undefined : activityId}
           dictionaryOpen={dictionary}
           dictionarySystem={dictionary ? dictionarySystem : undefined}
-          onOpenDictionary={(system) => {
-            setLogic(false)
-            setMedia(false)
-            setBlocks(false)
-            setLibrary(null)
-            setConcept(undefined)
-            setDictionarySystem(system)
-            setDictionary(true)
-          }}
+          onOpenDictionary={(system) => dispatch({ type: 'dictionary', system })}
           onOpenConcept={openConcept}
           onOpenNode={openNode}
           onOpenEdge={openEdge}
@@ -417,13 +297,7 @@ export function ProjectWorkspace({
           logicList={logicList}
           onOpenLogic={(list) => openLogic(undefined, list)}
           mediaOpen={media}
-          onOpenMedia={() => {
-            setDictionary(false)
-            setLogic(false)
-            setBlocks(false)
-            setLibrary(null)
-            setMedia(true)
-          }}
+          onOpenMedia={() => dispatch({ type: 'media' })}
           blocksOpen={blocks}
           onOpenBlocks={() => showView('blocks')}
           libraryOpen={library ?? undefined}
@@ -441,7 +315,7 @@ export function ProjectWorkspace({
             open={logicItem}
             tableId={tableId}
             onOpen={openLogicItem}
-            onOpenTable={setTableId}
+            onOpenTable={(id) => dispatch({ type: 'table-id', id })}
             onOpenNode={openNode}
             onOpenActivity={openActivity}
           />
@@ -449,7 +323,7 @@ export function ProjectWorkspace({
           <DictionaryView
             system={dictionarySystem}
             open={concept}
-            onOpen={setConcept}
+            onOpen={(key) => dispatch({ type: 'concept', key })}
             onOpenNode={openNode}
             onOpenActivity={openActivity}
           />
@@ -494,23 +368,6 @@ export function ProjectWorkspace({
       <OpenProjectProvider project={project}>{framed}</OpenProjectProvider>
     </CommandsProvider>
   )
-}
-
-/** The function or retrieval a Logic route opens over its list. */
-function logicItemOf(route: WorkspaceRoute): LogicItem | undefined {
-  if (route.view !== 'logic' || route.open === undefined) return undefined
-  if (route.list === 'functions') return { kind: 'function', code: route.open }
-  if (route.list === 'retrievals') return { kind: 'retrieval', code: route.open }
-  return undefined
-}
-
-/** The decision table a Logic › Tables route opens. */
-function tableIdOf(route: WorkspaceRoute): string | undefined {
-  return route.view === 'logic' && route.list === 'tables' ? route.open : undefined
-}
-
-function libraryOf(route: WorkspaceRoute): LibraryKind | null {
-  return route.view === 'segments' ? 'process' : route.view === 'activities' ? 'activity' : null
 }
 
 /** The palette's "Go to" commands: the overview and the side views of the workspace. */

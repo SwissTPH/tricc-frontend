@@ -221,13 +221,14 @@ The full list with file and line is in the inventory and in `REPORT-code-quality
   `readProject` never checks `formatVersion` (`migrations/index.ts` is dead machinery);
   `anchorFromParam` cannot read a `concept` anchor whose system contains a slash;
   `lang/validate.ts` `nodeExpressions` checks fewer fields than `terminology/retrieval.ts`.
-- God files: `ActivityEditor.tsx` (about 2000 lines), `TablesView.tsx`, `ActivityNavigator.tsx`,
-  `ConceptDialog.tsx`, `Canvas.tsx`, `document/mutations.ts`, `terminology/logic-library.ts`.
+- Large files (#97 split most of them): still above ~600 lines are `ConceptDialog.tsx` (1105) and
+  `Canvas.tsx` (981), each one large function, and `ActivityEditor.tsx` (875) and
+  `ActivityNavigator.tsx` (720); the next step is moving their state into hooks.
 - Repeated whole-project scans (`projectFromDoc` per mutation, CQL libraries re-parsed per
   validation, `ConceptIndex` rebuilt per search keystroke).
 - The main `@tricc/core` entry loads the ANTLR runtime because `decision-table/cell.ts` imports
   `lang/feel.ts`.
-- Duplicated helpers (`slugId`, FileReader wrappers, e2e `createProject` / `placeNode` per spec).
+- Duplicated helpers (FileReader wrappers, e2e `createProject` / `placeNode` per spec).
 - No linter; CI (`.github/workflows/ci.yml`) does not run `pnpm lint`.
 - Test hygiene: `editor/src/activity/SequencePaths.test.tsx` can end before the lazy
   `@tricc/core/lang` import started by `cql/lang.ts` resolves; vitest then reports
