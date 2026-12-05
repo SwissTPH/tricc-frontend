@@ -21,8 +21,9 @@ import {
 } from './designation.js'
 import { validateProject } from '../validate/project.js'
 import { conceptUsage, nodeConceptKey } from './usage.js'
-import { describe, expect, it } from 'vitest'
-import { ConceptIndex } from './index-search.js'
+import { describe, expect, it, vi } from 'vitest'
+import { ConceptIndex, conceptIndexFor } from './index-search.js'
+import { searchProject } from './project-search.js'
 import { sampleProject } from '../format/__fixtures__.js'
 import type { CodeSystem, Concept, Project } from '../model/types.js'
 
@@ -135,6 +136,39 @@ describe('index maintenance', () => {
     index.remove('http://x', 'a')
     expect(index.size).toBe(1)
     expect(index.lookup('http://x', 'a')).toBeUndefined()
+  })
+})
+
+describe('index reused', () => {
+  it('builds the index once for two searches of one project (#96)', () => {
+    const project = sampleProject()
+    const rebuild = vi.spyOn(ConceptIndex.prototype, 'rebuild')
+    try {
+      searchProject(project, 'weight')
+      searchProject(project, 'wei')
+      expect(rebuild).toHaveBeenCalledTimes(1)
+      expect(conceptIndexFor(project)).toBe(conceptIndexFor(project))
+      // A new code systems record is a new index.
+      const next = { ...project, codeSystems: { ...project.codeSystems } }
+      expect(conceptIndexFor(next)).not.toBe(conceptIndexFor(project))
+    } finally {
+      rebuild.mockRestore()
+    }
+  })
+
+  it('keeps search results equal to a rebuild after upsert and remove (#96)', () => {
+    const concepts = [concept('a', 'Alpha'), concept('b', 'Beta'), concept('c', 'Gamma alpha')]
+    const index = new ConceptIndex(cs(concepts))
+    index.upsert(concept('b', 'Beta alpha'))
+    index.upsert(concept('d', 'Delta alpha'))
+    index.remove('http://x', 'a')
+    const rebuilt = new ConceptIndex(
+      cs([concept('b', 'Beta alpha'), concept('c', 'Gamma alpha'), concept('d', 'Delta alpha')]),
+    )
+    for (const q of ['', 'alpha', 'b', 'delta']) {
+      expect(index.search(q)).toEqual(rebuilt.search(q))
+    }
+    expect(index.size).toBe(3)
   })
 })
 

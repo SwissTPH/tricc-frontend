@@ -31,6 +31,19 @@ export function designationDocError(d: Designation): string | undefined {
   }
 }
 
+const sharedTexts = new WeakMap<Designation, DisplayText>()
+
+/**
+ * `designationText`, kept per designation object, for read-only callers such as validation:
+ * snapshots share unchanged concepts (fix/20261204-project-rescans.md R3), so the Markdown is
+ * read once per change of the concept. The result is shared: do not change it.
+ */
+export function sharedDesignationText(d: Designation): DisplayText {
+  let text = sharedTexts.get(d)
+  if (text === undefined) sharedTexts.set(d, (text = designationText(d)))
+  return text
+}
+
 /**
  * The display text of a designation: its `designation-doc` when it carries a valid one, else
  * the old `designation-message` tree, else its `value` read as Markdown.

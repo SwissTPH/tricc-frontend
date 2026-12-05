@@ -3,10 +3,13 @@ import {
   INITIAL_VIEW,
   isSideScreen,
   libraryOf,
+  routeOfView,
+  viewOfRoute,
   workspaceReducer,
   type WorkspaceAction,
   type WorkspaceView,
 } from './workspace-view.js'
+import { routeToPath, type WorkspaceRoute } from './route.js'
 
 const run = (...actions: WorkspaceAction[]): WorkspaceView =>
   actions.reduce(workspaceReducer, INITIAL_VIEW)
@@ -89,5 +92,52 @@ describe('workspace view', () => {
       logicList: 'retrievals',
     })
     expect(run({ type: 'media' }, { type: 'show', view: null }).screen).toBe('activity')
+  })
+})
+
+describe('workspace view and route', () => {
+  const routes: [WorkspaceRoute, string[]][] = [
+    [{ view: 'overview' }, []],
+    [{ view: 'activity', trail: ['a', 'b'] }, ['a', 'b']],
+    [{ view: 'segments' }, []],
+    [{ view: 'activities' }, []],
+    [{ view: 'blocks' }, []],
+    [{ view: 'media' }, []],
+    [{ view: 'logic', list: 'tables' }, []],
+    [{ view: 'logic', list: 'tables', open: 't1' }, []],
+    [{ view: 'logic', list: 'functions', open: 'Score' }, []],
+    [{ view: 'logic', list: 'retrievals', open: '#age' }, []],
+    [{ view: 'dictionary' }, []],
+    [{ view: 'dictionary', system: key.system }, []],
+    [{ view: 'dictionary', system: key.system, concept: key }, []],
+  ]
+
+  it.each(routes)('shows %j and reports the same path', (route, trail) => {
+    expect(routeToPath(routeOfView(viewOfRoute(route), trail))).toBe(routeToPath(route))
+  })
+
+  it('keeps what the route does not name: the Logic list and the dictionary', () => {
+    const before = run(
+      { type: 'logic', list: 'retrievals' },
+      { type: 'dictionary', system: key.system },
+    )
+    const after = workspaceReducer(before, { type: 'route', route: { view: 'media' } })
+    expect(after).toEqual({
+      screen: 'media',
+      logicList: 'retrievals',
+      dictionarySystem: key.system,
+    })
+  })
+
+  it('closes what was open over the previous screen', () => {
+    const before = run({ type: 'table', id: 't1' }, { type: 'concept', key })
+    const after = workspaceReducer(before, {
+      type: 'route',
+      route: { view: 'logic', list: 'functions' },
+    })
+    expect(after.tableId).toBeUndefined()
+    expect(after.concept).toBeUndefined()
+    expect(after.logicItem).toBeUndefined()
+    expect(after.logicList).toBe('functions')
   })
 })

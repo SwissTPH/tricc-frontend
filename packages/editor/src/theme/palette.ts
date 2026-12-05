@@ -160,9 +160,15 @@ export const blue: Scale = {
 
 // ------------------------------------------------------------------ 2. brand
 
-/** The brand colour: buttons, links, active and selected states. */
+/**
+ * The brand colour: buttons, links, active and selected states.
+ * @alias
+ */
 export const primary: Scale = pink
-/** The accent beside the primary, used sparingly. */
+/**
+ * The accent beside the primary, used sparingly.
+ * @alias
+ */
 export const secondary: Scale = violet
 
 // ------------------------------------------------------------------ 3. roles
@@ -386,5 +392,8 @@ export const textColours: readonly (readonly [name: string, colour: string])[] =
   ['Blue', '#1565c0'],
   ['Grey', '#616161'],
 ]
-/** The colour a text has when none is applied. */
+/**
+ * The colour a text has when none is applied.
+ * @alias
+ */
 export const defaultTextColour = black

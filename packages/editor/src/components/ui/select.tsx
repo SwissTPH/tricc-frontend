@@ -11,8 +11,6 @@ import { Icon } from '../../theme/Icon.js'
  */
 const Select = SelectPrimitive.Root
 
-const SelectGroup = SelectPrimitive.Group
-
 const SelectValue = SelectPrimitive.Value
 
 // React 18 does not pass `ref` through as a prop, so this keeps shadcn's forwardRef form.
@@ -123,7 +121,6 @@ SelectSeparator.displayName = SelectPrimitive.Separator.displayName
 export {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
   SelectLabel,
   SelectSeparator,

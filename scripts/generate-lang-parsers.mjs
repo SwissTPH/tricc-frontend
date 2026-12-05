@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Generate the TypeScript parsers from the pinned copy packages/core/src/lang/
-// (feature/20261125-expression-languages.md §1.3), with the same ANTLR tool as tricc's Python
-// parsers: 4.13.2, runtime `antlr4@4.13.2`.
+// Generate the TypeScript parsers from the grammars of the installed `@tricc/lang` (a dependency
+// of @tricc/core, pinned exactly; feature/20261125-expression-languages.md §1.3,
+// fix/20261204-fixture-sync-check.md), with the same ANTLR tool as tricc's Python parsers:
+// 4.13.2, runtime `antlr4@4.13.2`.
 //
 //   node scripts/generate-lang-parsers.mjs            write packages/core/src/lang/generated/
 //   node scripts/generate-lang-parsers.mjs --check    regenerate into a temp folder, fail on drift
@@ -18,8 +19,39 @@ import { fileURLToPath } from 'node:url'
 
 export const ANTLR_VERSION = '4.13.2'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const LANG_DIR = path.join(root, 'packages/core/src/lang')
-export const OUT_DIR = path.join(LANG_DIR, 'generated')
+// `@tricc/lang` is a dependency of @tricc/core (one exact pin): resolved from that package.
+const fromCore = createRequire(path.join(root, 'packages/core/package.json'))
+const LANG_PACKAGE = fromCore.resolve('@tricc/lang/package.json')
+const LANG_DIR = path.dirname(LANG_PACKAGE)
+export const OUT_DIR = path.join(root, 'packages/core/src/lang/generated')
+
+/** The licence notice of each generated file, by the grammar ANTLR names in it (MPL-2.0, the
+ * licence of `@tricc/lang`; the upstream grammars they import keep Apache-2.0). */
+const SOURCES = {
+  'tricc_cql.g4':
+    'tricc_cql.g4 of @tricc/lang (MPL-2.0), which imports the HL7 cql.g4 and fhirpath.g4\n' +
+    '// (Apache-2.0, HL7 International and the cqframework contributors).',
+  'tricc_feel.g4':
+    'tricc_feel.g4 of @tricc/lang (MPL-2.0), which imports the KIE FEEL_1_1.g4\n' +
+    '// (Apache-2.0, The Apache Software Foundation).',
+  'TriccFeelParser.g4': 'TriccFeelParser.g4 of @tricc/lang (MPL-2.0).',
+}
+
+/** The header of a generated file: the tricc-lang version, then the licence notice. */
+export function header(version, grammar) {
+  const source = SOURCES[grammar]
+  if (!source) throw new Error(`no licence notice for ${grammar}`)
+  return [
+    '// @ts-nocheck',
+    `// tricc-lang ${version} (@tricc/lang)`,
+    '// SPDX-License-Identifier: MPL-2.0',
+    '// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a',
+    '// copy of the MPL was not distributed with this file, You can obtain one at',
+    '// https://mozilla.org/MPL/2.0/.',
+    `// Source: ${source}`,
+    '',
+  ].join('\n')
+}
 export const GENERATED = [
   'tricc_cqlLexer.ts',
   'tricc_cqlParser.ts',
@@ -83,7 +115,7 @@ export async function generate(out) {
     throw new Error(
       `ANTLR ${ANTLR_VERSION} jar not found: set ANTLR_JAR (or pip install antlr4-tools and run antlr4 once)`,
     )
-  const version = fs.readFileSync(path.join(LANG_DIR, 'VERSION'), 'utf8').trim()
+  const { version } = JSON.parse(fs.readFileSync(LANG_PACKAGE, 'utf8'))
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tricc-lang-ts-'))
   for (const kind of ['cql', 'feel']) {
     for (const f of fs.readdirSync(path.join(LANG_DIR, kind))) {
@@ -97,10 +129,8 @@ export async function generate(out) {
   const exported = await runtimeExports()
   for (const f of GENERATED) {
     const text = splitTypeImports(fs.readFileSync(path.join(work, f), 'utf8'), exported)
-    fs.writeFileSync(
-      path.join(out, f),
-      `// @ts-nocheck\n// tricc-lang ${version} (packages/core/src/lang/VERSION)\n${text}`,
-    )
+    const grammar = /^\/\/ Generated from (\S+) by ANTLR/m.exec(text)?.[1]
+    fs.writeFileSync(path.join(out, f), `${header(version, grammar)}${text}`)
   }
   fs.rmSync(work, { recursive: true, force: true })
 }

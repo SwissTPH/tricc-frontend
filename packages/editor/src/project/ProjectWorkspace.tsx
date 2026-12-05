@@ -1,4 +1,13 @@
-import { useCallback, useReducer, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { isRetrievalCode, type Anchor, type ConceptKey, type OpenProject } from '@tricc/core'
 import { ActivityEditor } from '../activity/ActivityEditor.js'
 import { BlocksView } from '../blocks/BlocksView.js'
@@ -7,12 +16,20 @@ import { MediaView } from '../media/MediaView.js'
 import { LOGIC_LIST_LABELS, LogicView, type LogicItem, type LogicList } from '../logic/LogicView.js'
 import { OpenFunctionContext, OpenTableContext } from '../cql/project-functions.js'
 import { OpenProjectProvider } from '../runtime/context.js'
+import { loadLang } from '../cql/lang.js'
 import { CommandsProvider, useRegisterCommands } from '../commands/registry.js'
 import { DictionaryView } from '../terminology/DictionaryView.js'
 import { ActivityNavigator } from './ActivityNavigator.js'
 import { Breadcrumbs, nextTrail } from './Breadcrumbs.js'
 import { LibraryView } from './LibraryView.js'
-import { INITIAL_VIEW, isSideScreen, libraryOf, workspaceReducer } from './workspace-view.js'
+import {
+  isSideScreen,
+  libraryOf,
+  routeOfView,
+  viewOfRoute,
+  workspaceReducer,
+} from './workspace-view.js'
+import { OVERVIEW_ROUTE, routeToPath, type WorkspaceRoute } from './route.js'
 import { ProjectOverview, type OverviewView } from './Overview.js'
 
 /** What the host places in its own top bar and main area. */
@@ -52,6 +69,8 @@ export function ProjectWorkspace({
   onRename,
   onDelete,
   deleteNote,
+  route,
+  onRouteChange,
   frame,
 }: {
   project?: OpenProject
@@ -65,10 +84,19 @@ export function ProjectWorkspace({
   onDelete?: () => void
   /** What deleting does to the files, said in the confirmation. The host knows where they live. */
   deleteNote?: string
+  /**
+   * Where to be, from the host's URL. Read on mount, and again whenever it changes (back /
+   * forward, a pasted link). Without it the workspace starts on the overview.
+   */
+  route?: WorkspaceRoute
+  /** The author moved somewhere else in the project. The host puts it in its URL. */
+  onRouteChange?: (route: WorkspaceRoute) => void
   frame: (parts: ProjectWorkspaceFrame) => ReactNode
 }) {
+  useEffect(prefetchLang, [])
+  const start = route ?? OVERVIEW_ROUTE
   /** Activities reached, outermost first; the last one is open. Empty: the overview. */
-  const [trail, setTrail] = useState<string[]>([])
+  const [trail, setTrail] = useState<string[]>(start.view === 'activity' ? start.trail : [])
   const activityId = trail[trail.length - 1]
   const [focus, setFocus] = useState<{
     activityId: string
@@ -77,13 +105,47 @@ export function ProjectWorkspace({
   } | null>(null)
   const [discussJump, setDiscussJump] = useState<DiscussionJump | null>(null)
   /** The screen beside the navigator and what is open on it (fix/20261204-public-api-and-god-files.md R5). */
-  const [view, dispatch] = useReducer(workspaceReducer, INITIAL_VIEW)
+  const [view, dispatch] = useReducer(workspaceReducer, start, (r) => viewOfRoute(r))
   const { logicList, logicItem, tableId, concept, dictionarySystem } = view
   const dictionary = view.screen === 'dictionary'
   const logic = view.screen === 'logic'
   const media = view.screen === 'media'
   const blocks = view.screen === 'blocks'
   const library = libraryOf(view)
+
+  /** Where the author is now. */
+  const current = useMemo(() => routeOfView(view, trail), [view, trail])
+  const currentPath = routeToPath(current)
+  const incomingPath = route ? routeToPath(route) : undefined
+
+  /** The last route the host and the workspace agreed on, so neither echoes the other. */
+  const agreedPath = useRef(incomingPath ?? currentPath)
+  const latest = useRef({ route, current, onRouteChange })
+  // Updated after render, before the effects below read it (react-hooks/refs).
+  useLayoutEffect(() => {
+    latest.current = { route, current, onRouteChange }
+  })
+
+  // The host's route changed (back / forward, a link): show it.
+  useEffect(() => {
+    const next = latest.current.route
+    if (!next || incomingPath === undefined || incomingPath === agreedPath.current) return
+    agreedPath.current = incomingPath
+    if (incomingPath === routeToPath(latest.current.current)) return
+    // The URL decides the dictionary too, so the state comes out as the same path and is not
+    // reported back (a report here would push a history entry and lose Forward).
+    dispatch({ type: 'route', route: next })
+    if (next.view === 'activity') setTrail(next.trail)
+    else if (next.view === 'overview') setTrail([])
+    setFocus(null)
+  }, [incomingPath])
+
+  // The author moved: tell the host.
+  useEffect(() => {
+    if (currentPath === agreedPath.current) return
+    agreedPath.current = currentPath
+    latest.current.onRouteChange?.(latest.current.current)
+  }, [currentPath])
 
   const openNode = useCallback((nextActivity: string, nodeId: string) => {
     dispatch({ type: 'activity' })
@@ -386,4 +448,18 @@ function GoToCommands({
     },
   ])
   return null
+}
+
+/**
+ * Load `@tricc/core/lang` once the browser is idle after first paint, so the views that need its
+ * parsers (CQL, decision-table cells) rarely wait for it (fix/20261204-lazy-antlr.md).
+ */
+function prefetchLang(): () => void {
+  const load = () => void loadLang().catch(() => undefined)
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(load, { timeout: 5000 })
+    return () => cancelIdleCallback(id)
+  }
+  const id = setTimeout(load, 1000)
+  return () => clearTimeout(id)
 }

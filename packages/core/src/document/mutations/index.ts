@@ -40,7 +40,34 @@ import * as terminologyOps from './terminology.js'
  * structural rules (§3) enforceable in one place.
  */
 export class Mutations {
-  constructor(private readonly doc: Y.Doc) {}
+  /**
+   * The document's snapshot from just before the transaction (fix/20261204-project-rescans.md
+   * R2), while nothing has been written yet: what the first mutation reads as "before".
+   * `dropBase` forgets it.
+   */
+  private base: Project | undefined
+
+  constructor(
+    private readonly doc: Y.Doc,
+    base?: Project,
+  ) {
+    this.base = base
+  }
+
+  /** The transaction has moved on from the snapshot it started at. */
+  dropBase(): void {
+    this.base = undefined
+  }
+
+  /**
+   * The project before the change about to be made: the starting snapshot when nothing has
+   * been written yet in this transaction, else a read of the parameter view.
+   */
+  private readonly beforeView = (): Project => {
+    const base = this.base
+    this.base = undefined
+    return base ?? paramsOps.paramView(this.doc)
+  }
 
   addActivity(activity: Activity): void {
     activityOps.addActivity(this.doc, activity)
@@ -55,7 +82,7 @@ export class Mutations {
    * from other activities stay, so they show as missing and an undo restores them.
    */
   deleteActivity(activityId: string): void {
-    activityOps.deleteActivity(this.doc, activityId)
+    activityOps.deleteActivity(this.doc, activityId, this.beforeView)
   }
 
   setActivityTitle(activityId: string, title: LocalizedText): void {
@@ -68,7 +95,7 @@ export class Mutations {
 
   /** The name is part of each parameter concept's code: those concepts move with it. */
   setActivityName(activityId: string, name: string | undefined): void {
-    activityOps.setActivityName(this.doc, activityId, name)
+    activityOps.setActivityName(this.doc, activityId, name, this.beforeView)
   }
 
   /** Replace a page's parameter rows, then bring computed rows and concepts up to date. */
@@ -81,12 +108,12 @@ export class Mutations {
    * keeps the values set at calls where nothing is lost, and clears the others.
    */
   updateParam(activityId: string, name: string, next: ActivityParam): void {
-    paramsOps.updateParam(this.doc, activityId, name, next)
+    paramsOps.updateParam(this.doc, activityId, name, next, this.beforeView)
   }
 
   /** Remove a parameter row. Values set for it at calls stay and are flagged until cleared. */
   removeParam(activityId: string, name: string): void {
-    paramsOps.removeParam(this.doc, activityId, name)
+    paramsOps.removeParam(this.doc, activityId, name, this.beforeView)
   }
 
   /**
@@ -94,6 +121,7 @@ export class Mutations {
    * concepts, in line with the call graph. Runs inside the transaction that changed it.
    */
   syncParams(before?: Project): void {
+    this.base = undefined
     paramsOps.syncParams(this.doc, before)
   }
 
@@ -143,7 +171,7 @@ export class Mutations {
   }
 
   updateNode(activityId: string, node: TriccNode): void {
-    graphOps.updateNode(this.doc, activityId, node)
+    graphOps.updateNode(this.doc, activityId, node, this.beforeView)
   }
 
   /** Position only — the common, high-frequency mutation during a drag. */
@@ -152,7 +180,7 @@ export class Mutations {
   }
 
   removeNode(activityId: string, nodeId: string): void {
-    graphOps.removeNode(this.doc, activityId, nodeId)
+    graphOps.removeNode(this.doc, activityId, nodeId, this.beforeView)
   }
 
   addEdge(activityId: string, edge: TriccEdge): void {

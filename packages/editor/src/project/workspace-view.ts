@@ -2,6 +2,7 @@ import type { ConceptKey } from '@tricc/core'
 import { logicListOf, type LogicItem, type LogicList } from '../logic/LogicView.js'
 import type { LibraryKind } from './LibraryView.js'
 import type { OverviewView } from './Overview.js'
+import { OVERVIEW_ROUTE, type WorkspaceRoute } from './route.js'
 
 /**
  * Which screen the project workspace shows beside its navigator, and what is open on it
@@ -52,6 +53,8 @@ export type WorkspaceAction =
   | { type: 'media' }
   /** A view of the overview or of the Go to commands; null is the overview itself. */
   | { type: 'show'; view: OverviewView | null }
+  /** The host's route (back / forward, a pasted link): the screen it names. */
+  | { type: 'route'; route: WorkspaceRoute }
 
 export const INITIAL_VIEW: WorkspaceView = { screen: 'activity', logicList: 'tables' }
 
@@ -69,8 +72,76 @@ function without<K extends keyof WorkspaceView>(view: WorkspaceView, ...keys: K[
   return next
 }
 
+/**
+ * The screen a route names. What the route does not say is kept from `previous`: the Logic list
+ * outside the Logic tab, the dictionary outside the dictionary.
+ */
+export function viewOfRoute(
+  route: WorkspaceRoute,
+  previous: WorkspaceView = INITIAL_VIEW,
+): WorkspaceView {
+  const next = without(previous, 'logicItem', 'tableId', 'concept')
+  switch (route.view) {
+    case 'overview':
+    case 'activity':
+      return { ...next, screen: 'activity' }
+    case 'segments':
+    case 'activities':
+    case 'blocks':
+    case 'media':
+      return { ...next, screen: route.view }
+    case 'logic': {
+      const out: WorkspaceView = { ...next, screen: 'logic', logicList: route.list }
+      if (route.open === undefined) return out
+      if (route.list === 'tables') out.tableId = route.open
+      else if (route.list === 'functions') out.logicItem = { kind: 'function', code: route.open }
+      else out.logicItem = { kind: 'retrieval', code: route.open }
+      return out
+    }
+    case 'dictionary': {
+      const out: WorkspaceView = { ...without(next, 'dictionarySystem'), screen: 'dictionary' }
+      const system = route.concept?.system ?? route.system
+      if (system !== undefined) out.dictionarySystem = system
+      if (route.concept) out.concept = route.concept
+      return out
+    }
+  }
+}
+
+/** Where the author is, as a route: the screen, and the activity trail when no side screen shows. */
+export function routeOfView(view: WorkspaceView, trail: string[]): WorkspaceRoute {
+  switch (view.screen) {
+    case 'segments':
+    case 'activities':
+    case 'blocks':
+    case 'media':
+      return { view: view.screen }
+    case 'logic': {
+      const open =
+        view.logicList === 'tables'
+          ? view.tableId
+          : view.logicItem?.kind === 'function' || view.logicItem?.kind === 'retrieval'
+            ? view.logicItem.code
+            : undefined
+      return open !== undefined
+        ? { view: 'logic', list: view.logicList, open }
+        : { view: 'logic', list: view.logicList }
+    }
+    case 'dictionary':
+      if (view.concept)
+        return { view: 'dictionary', system: view.concept.system, concept: view.concept }
+      return view.dictionarySystem
+        ? { view: 'dictionary', system: view.dictionarySystem }
+        : { view: 'dictionary' }
+    case 'activity':
+      return trail.length ? { view: 'activity', trail } : OVERVIEW_ROUTE
+  }
+}
+
 export function workspaceReducer(view: WorkspaceView, action: WorkspaceAction): WorkspaceView {
   switch (action.type) {
+    case 'route':
+      return viewOfRoute(action.route, view)
     case 'activity':
       return { ...without(view, 'concept'), screen: 'activity' }
     case 'logic': {

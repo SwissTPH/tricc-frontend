@@ -2,7 +2,7 @@ import type { Project } from '../model/types.js'
 import { activityKind, processOf } from '../model/activity-kind.js'
 import { resolve } from '../format/schema/localized.js'
 import { NODE_TYPE_SPECS } from '../format/schema/node-spec.js'
-import { ConceptIndex, type ConceptMatch } from './index-search.js'
+import { conceptIndexFor, type ConceptMatch } from './index-search.js'
 import { lookupConcept, nodeConceptKey } from './usage.js'
 import { projectDictionaries } from './dictionaries.js'
 import { projectExpressions, type ExpressionSite } from './retrieval.js'
@@ -54,7 +54,7 @@ export function searchProject(
   const has = (value: string | undefined) => Boolean(value && value.toLowerCase().includes(q))
 
   const dictionaryOf = new Map(projectDictionaries(project).map((d) => [d.url, d.id]))
-  const concepts = ConceptIndex.fromProject(project)
+  const concepts = conceptIndexFor(project)
     .search(q, { limit })
     .map((m) => ({ ...m, dictionary: dictionaryOf.get(m.concept.system) ?? m.concept.system }))
 

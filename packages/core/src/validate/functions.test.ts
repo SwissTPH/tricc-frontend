@@ -3,6 +3,12 @@ import { sampleProject } from '../format/__fixtures__.js'
 import type { Project } from '../model/types.js'
 import { emptyCodeSystem, projectDictionaries } from '../terminology/dictionaries.js'
 import { validateFunctions } from './functions.js'
+import { validateProject } from './project.js'
+import {
+  functionCycles,
+  recursionPath,
+  type ProjectFunction,
+} from '../terminology/logic-library/index.js'
 import { validateTables } from './tables.js'
 
 /** The sample project with a retrieval `#age_years`, a library, and an expression on a node. */
@@ -71,18 +77,19 @@ describe('function validation', () => {
   })
 
   it('checks a system|code fallback in the dictionary it names', () => {
+    // Parsed libraries are kept per `libraries` record: each change gives a new one.
     const p = project('')
     const cs = Object.values(p.codeSystems)[0]!
     const code = cs.conceptOrder.find((c) => !c.startsWith('#'))!
     for (const system of [cs.url, cs.id, cs.name]) {
-      p.libraries['logic'] = ADULT.replace('AGE', `${system}|${code}`)
+      p.libraries = { ...p.libraries, logic: ADULT.replace('AGE', `${system}|${code}`) }
       expect(rules(p)).toEqual([])
     }
     // The code exists, but not in the dictionary named.
     const retrieve = Object.values(p.codeSystems).find((c) => c.concepts['#age_years'])!
-    p.libraries['logic'] = ADULT.replace('AGE', `${retrieve.url}|${code}`)
+    p.libraries = { ...p.libraries, logic: ADULT.replace('AGE', `${retrieve.url}|${code}`) }
     expect(rules(p)).toEqual(['E_PARAM_FALLBACK_UNKNOWN'])
-    p.libraries['logic'] = ADULT.replace('AGE', `http://nowhere|${code}`)
+    p.libraries = { ...p.libraries, logic: ADULT.replace('AGE', `http://nowhere|${code}`) }
     expect(validateFunctions(p)[0]!.message).toMatch(/no dictionary has that url/)
   })
 
@@ -130,6 +137,64 @@ define function B(x Integer) returns Integer: x
   it('reports a library that does not scan, and a define it cannot read', () => {
     expect(rules(project(`define "x": (1\n`))).toEqual(['E_CQL_SYNTAX'])
     expect(rules(project(`define function F(x Integer) Integer: x\n`))).toEqual(['E_CQL_SYNTAX'])
+  })
+})
+
+describe('work per validation (#96)', () => {
+  it('parses each library once per validateProject', () => {
+    const p = project(ADULT, 'IsAdult(30, true)')
+    p.libraries = { logic: ADULT, other: 'define "x": 1\n' }
+    let reads = 0
+    p.libraries = new Proxy(p.libraries, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && key in target) reads++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    // Each library is read once to be parsed, and once by the terminology check's scan of
+    // `define` names (a regex, not a parse). A second run on the same project parses nothing.
+    validateProject(p)
+    expect(reads).toBe(4)
+    reads = 0
+    validateProject(p)
+    expect(reads).toBe(2)
+  })
+
+  it('finds a cycle in a chain of 400 functions reading each body once', () => {
+    let bodyReads = 0
+    const fn = (i: number): ProjectFunction => {
+      const body = i === 399 ? 'F200(1)' : `F${i + 1}(1)`
+      return {
+        code: `F${i}`,
+        get body() {
+          bodyReads++
+          return body
+        },
+      } as unknown as ProjectFunction
+    }
+    const functions = Array.from({ length: 400 }, (_, i) => fn(i))
+    const cycle = functionCycles(functions)
+    expect(bodyReads).toBe(400)
+    expect(cycle.size).toBe(200)
+    expect(cycle.has('F200') && cycle.has('F399') && !cycle.has('F199')).toBe(true)
+    expect(recursionPath(functions, 'F399')).toEqual([
+      'F399',
+      ...Array.from({ length: 200 }, (_, i) => `F${200 + i}`),
+    ])
+  })
+
+  it('reports the same recursion as before, with its path', () => {
+    const lib = `define function A(x Integer) returns Integer: B(x)
+define function B(x Integer) returns Integer: A(x)
+define function C(x Integer) returns Integer: C(x)
+define function D(x Integer) returns Integer: A(x)
+`
+    const found = validateFunctions(project(lib)).filter((i) => i.rule === 'E_FUNCTION_RECURSIVE')
+    expect(found.map((i) => i.message)).toEqual([
+      expect.stringContaining('(A > B > A)'),
+      expect.stringContaining('(B > A > B)'),
+      expect.stringContaining('(C > C)'),
+    ])
   })
 })
 

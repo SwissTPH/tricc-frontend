@@ -11,6 +11,7 @@ import {
 import { TriccRuntimeProvider } from '../runtime/context.js'
 import { TERMS } from '../blocks/terms.js'
 import { ProjectWorkspace, type ProjectWorkspaceFrame } from './ProjectWorkspace.js'
+import type { WorkspaceRoute } from './route.js'
 
 function seed(): Project {
   const project = createProject({ id: 'test-guideline', title: 'Test guideline' })
@@ -41,6 +42,45 @@ async function openProject(): Promise<{
 beforeEach(cleanup)
 
 describe('ProjectWorkspace', () => {
+  it('reports where the author goes and follows the host back', async () => {
+    const user = userEvent.setup()
+    const { runtime, open } = await openProject()
+    const reported: WorkspaceRoute[] = []
+    const view = (route: WorkspaceRoute) => (
+      <TriccRuntimeProvider runtime={runtime}>
+        <ProjectWorkspace
+          project={open}
+          route={route}
+          onRouteChange={(r) => reported.push(r)}
+          frame={({ crumbs, body }) => (
+            <div>
+              <header>{crumbs}</header>
+              <main>{body}</main>
+            </div>
+          )}
+        />
+      </TriccRuntimeProvider>
+    )
+    const { rerender } = render(view({ view: 'activity', trail: ['triage'] }))
+    expect(screen.getByTestId('activity-editor')).toBeInTheDocument()
+    expect(reported).toEqual([])
+
+    await user.click(screen.getByTestId('tab-dictionary'))
+    expect(reported.at(-1)).toMatchObject({ view: 'dictionary' })
+    rerender(view(reported.at(-1)!))
+    await user.click(screen.getByTestId('tab-processes'))
+    expect(reported.at(-1)).toEqual({ view: 'segments' })
+    rerender(view(reported.at(-1)!))
+    const count = reported.length
+
+    // Back, twice: the host's URL changes and the workspace follows without reporting again.
+    rerender(view({ view: 'dictionary' }))
+    expect(screen.getByTestId('dictionary-view')).toBeInTheDocument()
+    rerender(view({ view: 'activity', trail: ['triage'] }))
+    expect(screen.getByTestId('activity-editor')).toBeInTheDocument()
+    expect(reported.length).toBe(count)
+  })
+
   it('opens the overview, then an activity, the dictionary and media', async () => {
     const user = userEvent.setup()
     const { runtime, open } = await openProject()
