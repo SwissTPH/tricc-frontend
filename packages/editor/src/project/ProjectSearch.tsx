@@ -188,7 +188,13 @@ export function ProjectSearchCommand({
                     onOpenConcept?.({ system: concept.system, code: concept.code }),
                   )}
                   main={concept.display ?? concept.code}
-                  detail={`${concept.code} · ${dictionary}`}
+                  detail={[
+                    concept.code,
+                    dictionary,
+                    ...(concept.aliases?.length
+                      ? [`also ${concept.aliases.map((a) => a.code).join(', ')}`]
+                      : []),
+                  ].join(' · ')}
                 />
               ))}
             </Hits>

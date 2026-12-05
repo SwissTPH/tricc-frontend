@@ -13,7 +13,7 @@ export interface ConceptMatch {
   concept: Concept
   /** Higher is better. Exact code beats exact display beats prefix beats substring. */
   score: number
-  matchedOn: 'code' | 'display' | 'designation' | 'definition'
+  matchedOn: 'code' | 'display' | 'alias' | 'designation' | 'definition'
 }
 
 export interface SearchOptions {
@@ -29,6 +29,8 @@ interface Entry {
   display: string
   designations: string[]
   definition: string
+  /** Alias codes (feature/20261205-concept-aliases.md): a concept is found by them too. */
+  aliases: string[]
 }
 
 const SCORE = {
@@ -37,6 +39,8 @@ const SCORE = {
   prefixCode: 800,
   prefixDisplay: 700,
   substringDisplay: 500,
+  exactAlias: 450,
+  substringAlias: 400,
   designation: 300,
   definition: 100,
 } as const
@@ -127,6 +131,7 @@ function toEntry(concept: Concept): Entry {
     display: (concept.display ?? '').toLowerCase(),
     designations: concept.designations.map((d) => d.value.toLowerCase()),
     definition: (concept.definition ?? '').toLowerCase(),
+    aliases: (concept.aliases ?? []).map((a) => a.code.toLowerCase()),
   }
 }
 
@@ -147,6 +152,9 @@ function scoreEntry(
   if (e.display.startsWith(q)) return { score: SCORE.prefixDisplay, matchedOn: 'display' }
   if (e.display.includes(q)) return { score: SCORE.substringDisplay, matchedOn: 'display' }
   if (e.code.includes(q)) return { score: SCORE.substringDisplay - 1, matchedOn: 'code' }
+  if (e.aliases.includes(q)) return { score: SCORE.exactAlias, matchedOn: 'alias' }
+  if (e.aliases.some((a) => a.includes(q)))
+    return { score: SCORE.substringAlias, matchedOn: 'alias' }
   if (e.designations.some((d) => d.includes(q)))
     return { score: SCORE.designation, matchedOn: 'designation' }
   if (e.definition.includes(q)) return { score: SCORE.definition, matchedOn: 'definition' }

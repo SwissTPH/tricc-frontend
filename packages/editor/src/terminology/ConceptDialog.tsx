@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  CONCEPT_CODE,
   DATA_TYPES,
   DESIGNATION_USES,
   PARAMETER_KIND,
@@ -51,8 +52,9 @@ import { WrappingInput } from '../components/WrappingInput.js'
 import { Textarea } from '../components/ui/textarea.js'
 import { RetrievalFields } from '../logic/RetrievalFields.js'
 import { carryFlavourRenames, flavourUses, uniqueFlavour } from './flavours.js'
+import { ChangeCodeDialog } from './ChangeCodeDialog.js'
+import { AliasesField, cleanAliases } from './AliasesField.js'
 
-const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const USE_LABELS: Record<DesignationUse, string> = {
   display: 'Display',
   'q-display': 'Questionnaire text',
@@ -192,6 +194,8 @@ export function ConceptDialog({
   )
   const [pickedLang, setPickedLang] = useState<string | undefined>(undefined)
   const [trFlavourPicked, setTrFlavour] = useState<string | undefined>(undefined)
+  // Change code… (feature/20261205-concept-code-change-and-aliases.md §3) open on top.
+  const [changingCode, setChangingCode] = useState(false)
   const readOnly = !canWrite
   // A parameter's concept is its declaration: edited in its page's settings, except its texts.
   const owner = existing?.kind === PARAMETER_KIND ? paramOwner(project, existing.code) : undefined
@@ -258,7 +262,7 @@ export function ConceptDialog({
             ? 'Give the concept a code.'
             : isRetrieval && !RETRIEVAL_CODE.test(code)
               ? 'A retrieval code is # followed by lowercase letters, digits and _, like #age_months.'
-              : !isRetrieval && !CODE.test(code)
+              : !isRetrieval && !CONCEPT_CODE.test(code)
                 ? 'A code uses letters, digits, ".", "_" and "-".'
                 : existingCs?.concepts[code]
                   ? 'The dictionary already has this code.'
@@ -434,6 +438,9 @@ export function ConceptDialog({
         (d) => designationFlavour(d) === undefined || d.value.trim() !== '',
       )
       const concept: Concept = { ...draft, designations, system: cs.url, code }
+      const aliases = cleanAliases(draft.aliases ?? [])
+      if (aliases.length > 0) concept.aliases = aliases
+      else delete concept.aliases
       if (isRetrieval) concept.retrieval = retrieval
       else delete concept.retrieval
       tx.upsertConcept(cs.url, concept)
@@ -539,17 +546,31 @@ export function ConceptDialog({
           )}
 
           <label htmlFor="concept-code">Code</label>
-          <Input
-            id="concept-code"
-            data-testid="concept-code"
-            value={draft.code}
-            readOnly={!isNew}
-            disabled={!isNew || readOnly}
-            onChange={(e) => set({ code: e.target.value })}
-          />
+          <div className="tricc-concept__flavour">
+            <Input
+              id="concept-code"
+              data-testid="concept-code"
+              value={draft.code}
+              readOnly={!isNew}
+              disabled={!isNew || readOnly}
+              onChange={(e) => set({ code: e.target.value })}
+            />
+            {!isNew && !locked && (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                data-testid="concept-change-code"
+                title="Rename this concept everywhere, or split some of its uses off to a new code. Unsaved edits here are discarded."
+                onClick={() => setChangingCode(true)}
+              >
+                Change code…
+              </Button>
+            )}
+          </div>
           {isNew && (
             <p className="tricc-concept__hint">
-              The name expressions use for this value. It cannot be changed later.
+              The name expressions use for this value. Change code… in this window renames it later.
             </p>
           )}
 
@@ -691,6 +712,19 @@ export function ConceptDialog({
                     value={draft.targetPath ?? ''}
                     disabled={locked}
                     onChange={(e) => set({ targetPath: e.target.value })}
+                  />
+                  <h4 className="tricc-concept__section">Aliases</h4>
+                  <p className="tricc-concept__intro">
+                    Other codes for this concept: the same, broader or narrower, in a dictionary of
+                    the project or another terminology. Flows keep using the main code.
+                  </p>
+                  <AliasesField
+                    project={project}
+                    ownSystem={isNew ? system : key.system}
+                    self={code || 'this concept'}
+                    value={draft.aliases ?? []}
+                    disabled={locked}
+                    onChange={(aliases) => setDraft({ ...draft, aliases })}
                   />
                 </>
               )}
@@ -1099,6 +1133,14 @@ export function ConceptDialog({
             </Button>
           </div>
         </form>
+        {changingCode && (
+          <ChangeCodeDialog
+            conceptKey={key}
+            onClose={() => setChangingCode(false)}
+            // The concept window was opened on the old code: it closes after the change.
+            onChanged={onClose}
+          />
+        )}
       </div>
     </div>,
     document.body,

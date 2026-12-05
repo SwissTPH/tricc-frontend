@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CALCULATED_TYPES,
+  aliasText,
   TEXT_NODE_TYPES,
   conceptFlavours,
   conceptRichText,
@@ -162,6 +163,11 @@ export function ConceptCard({
       {questionnaire && questionnaire !== concept.display && (
         <p data-testid="concept-card-q-display">{questionnaire}</p>
       )}
+      {concept.aliases?.length ? (
+        <p className="tricc-concept-card__aliases" data-testid="concept-card-aliases">
+          {concept.aliases.map((a) => aliasText(project, a, concept.system)).join(' · ')}
+        </p>
+      ) : null}
       {uses > 1 && (
         <p className="tricc-import-note" data-testid="concept-card-shared">
           Shared by {uses} nodes. A text changed in the concept changes all of them.

@@ -328,6 +328,23 @@ export interface Concept {
    * nothing yet. Property `fuzzy` (`valueBoolean`), to find the concepts to review.
    */
   fuzzy?: boolean
+  /**
+   * Other codes for the concept: the same, broader or narrower, in a project dictionary or an
+   * external terminology. Properties `synonym` / `broader` / `narrower` with a `valueCoding`, in
+   * file order (feature/20261205-concept-aliases.md).
+   */
+  aliases?: ConceptAlias[]
+}
+
+/** How an alias's code relates to the concept (property code). */
+export type AliasRelation = 'synonym' | 'broader' | 'narrower'
+
+/** One alias of a concept: `relation` says how `system|code` relates to it. */
+export interface ConceptAlias {
+  relation: AliasRelation
+  system: string
+  code: string
+  display?: string
 }
 
 /** Where a retrieval reads. `custom` holds its own expressions. */

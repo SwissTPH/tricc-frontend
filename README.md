@@ -128,6 +128,13 @@ Concepts are referenced by code and displayed by name. Typing `"` opens a picker
 concept dictionary; the reference is inserted coded and rendered as an inline chip showing the
 concept's display, with a summary card on hover and a link to its full page.
 
+A concept's code can be changed later: **Change code…** in the concept window lists every place
+that uses it, and renames it everywhere or splits some places off to a new code, in one undo step.
+A concept can also carry **aliases**, other codes that mean the same, are broader or narrower (an
+old code, another guideline's code, SNOMED CT, LOINC, ICD-11), kept as CodeSystem properties. See
+[concept-code-change-and-aliases](./feature/20261205-concept-code-change-and-aliases.md) and
+[concept-aliases](./feature/20261205-concept-aliases.md).
+
 Lookups such as dosing tables are **decision tables** (DMN): inputs, outputs and rows of simple
 FEEL tests (`>= 20`, `[3..6)`, `-`), edited in a grid with a test panel and called from any
 expression as `DMN('diazepam', "weight", "age")`. A table's hit policy says whether the first
