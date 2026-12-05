@@ -122,6 +122,31 @@ picked and **Split** otherwise. Hidden for parameter concepts and read-only proj
 
 ---
 
+## Implementation notes
+
+Choices made while building, where the spec did not match the code (2026-12-05):
+
+- The reference type is `ConceptReference` (`core/src/terminology/references.ts`): the model
+  already exports a `ConceptRef` (a `{ system, code }` binding).
+- `presentCql` lives in `@tricc/editor`, which core cannot import. Core reads quoted names with
+  `cqlNames`, written to the same rules (`'…'` strings skipped, so a name inside a string never
+  matches). `CqlFieldRef` is an `ExpressionSite` without its text, so every field
+  `projectExpressions` lists is covered (node fields, block-call arguments, answer relevance, edge
+  conditions, activity and intervention applicability).
+- A bare code (CQL name, table column `concept`) is taken to mean the concept only when it is in
+  the default, calculate or retrieval dictionary: names do not read other dictionaries.
+- One more reference kind, `value`: a node's `notAvailable.concept`, and a call argument
+  (`args.<name>`) bound to the concept on a node or an intervention. Leaving them out would leave
+  dangling bindings after a rename.
+- `mutations.ts` is now the folder `core/src/document/mutations/`: the plan is
+  `planConceptCodeChange` (pure, in `references.ts`), applied by `changeConceptCode` in
+  `mutations/terminology.ts`. A split copy goes right after the original in the dictionary order.
+- A retrieval code (`#…`) defined in a logic library: a rename rewrites the `define` in place, a
+  split adds a copy. Retrievals that read the concept get their `@retrieval.reads` rewritten.
+- Not rewritten (outside the spec's list): function bodies in the logic library, decision table
+  cells, page parameter defaults, and discussions anchored to the concept (they live in a
+  separate document, outside undo).
+
 ## Open questions
 
 None.
