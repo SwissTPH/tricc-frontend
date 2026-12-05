@@ -6,7 +6,7 @@ import {
   projectDictionaries,
   retrieveCodeSystem,
 } from './dictionaries.js'
-import { LOGIC_LIBRARY, projectLibraries, type LibraryEntry } from './logic-library.js'
+import { LOGIC_LIBRARY, projectLibraries, type LibraryEntry } from './logic-library/index.js'
 import {
   conceptResource,
   contextUsesPeriod,

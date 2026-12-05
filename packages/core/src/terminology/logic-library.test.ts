@@ -21,7 +21,7 @@ import {
   removeEntry,
   replaceEntry,
   withoutDictionaryFunction,
-} from './logic-library.js'
+} from './logic-library/index.js'
 import { functionUsage } from './usage.js'
 import { triccTestData } from '../__fixtures__/tricc-test-data.js'
 

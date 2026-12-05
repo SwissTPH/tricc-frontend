@@ -98,7 +98,7 @@ Phase A — API and cycles (core, small), done 2026-12-04:
 - [x] Break cycles 1–5; add the cycle check (`scripts/check-cycles.mjs`, in CI).
 - [x] `slugify` in `model/labels.ts`; five callers.
 
-Phase B — core splits: `document/mutations/`, `terminology/logic-library/`.
+Phase B — core splits: `document/mutations/`, `terminology/logic-library/` (done 2026-12-04).
 
 Phase C — editor splits: `ActivityEditor`, `TablesView`, `ActivityNavigator`, `ConceptDialog`, `Canvas`.
 
@@ -138,3 +138,9 @@ None.
   `OpenProject` into `open-project.ts`; `LocalDiscussions` takes `{ identity }`.
   `COMMENT_COLORS` is now exported by name from the core entry (`format/schema/discussion.ts`
   has no barrel). Public names otherwise unchanged.
+- 2026-12-04: Phase B. `document/mutations/` holds one file of functions per area, each taking
+  the `Y.Doc`; `Mutations` in `index.ts` delegates, so every `tx.method()` call is unchanged. To
+  keep the folder free of cycles, the concept writes are in `concepts.ts` and the low-level
+  `updateNodeOnly` / `updateEdge` in `context.ts` (re-exported by `terminology.ts` and
+  `graph.ts`). `terminology/logic-library/` splits into `types`, `text`, `dictionary-function`,
+  `functions`, `save`; the exported names are the same.

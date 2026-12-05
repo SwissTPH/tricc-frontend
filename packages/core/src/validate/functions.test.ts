@@ -8,7 +8,7 @@ import {
   functionCycles,
   recursionPath,
   type ProjectFunction,
-} from '../terminology/logic-library.js'
+} from '../terminology/logic-library/index.js'
 import { validateTables } from './tables.js'
 
 /** The sample project with a retrieval `#age_years`, a library, and an expression on a node. */

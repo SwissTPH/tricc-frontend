@@ -7,7 +7,7 @@ import {
   projectLibraries,
   recursionPath,
   type ProjectFunction,
-} from '../terminology/logic-library.js'
+} from '../terminology/logic-library/index.js'
 import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
 import { projectExpressions } from '../terminology/retrieval.js'
 import {
