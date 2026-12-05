@@ -15,7 +15,7 @@ import {
 import { projectRetrievals } from '../terminology/retrieval-library.js'
 import { FUNCTIONS, cqlUses, type CqlUse } from './cql.js'
 import { cqlSites, siteLocation } from './validate.js'
-import lock from './lang.lock.json' with { type: 'json' }
+import { LANG_VERSION } from './version.js'
 
 /** The outputs the editor writes into `tricc.yaml` `output_strategies`. */
 export const BUILT_OUTPUTS = ['XLSFormCHTStrategy']
@@ -83,7 +83,7 @@ const siteKey = (site: ExpressionSite) =>
 
 /** `output.unsupported`, `output.limit`, `output.no-statement` and the statements' own issues. */
 export function checkCapabilities(project: Project): Issue[] {
-  const { active, issues } = projectStatements(project, lock.version)
+  const { active, issues } = projectStatements(project, LANG_VERSION)
   if (active.length === 0) return issues
   const covered = new Set(active.map((s) => s.strategy))
   for (const output of BUILT_OUTPUTS)

@@ -1,13 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { fromHtml, docFromJson, fromMarkdown } from './parse.js'
 import { toMarkdown, toPlain } from './render.js'
 import type { PmDoc } from './schema.js'
+import { triccTestData } from '../__fixtures__/tricc-test-data.js'
 
 /**
- * The fixtures shared with `tricc_oo` (`tests/text/fixtures/*.json`, copied here by its
- * `scripts/sync-text-fixtures.sh`): the same input gives the same document, plain text and
- * Markdown on both sides. Python is the source of truth; regenerate there, copy here.
+ * The fixtures shared with `tricc_oo` (`tests/text/fixtures/*.json`, read from
+ * `@tricc/test-data`): the same input gives the same document, plain text and Markdown on both
+ * sides. Python is the source of truth; regenerate there, publish, bump the version here.
  */
 interface Fixture {
   name: string
@@ -18,16 +21,15 @@ interface Fixture {
   xhtml?: string
 }
 
-/** `fixtures/` is tricc_oo's (wiped by its sync script); `fixtures-frontend/` holds ours. */
-function load(folder: string): Fixture[] {
-  const dir = new URL(`./${folder}/`, import.meta.url)
+/** tricc_oo's fixtures come from `@tricc/test-data`; `fixtures-frontend/` holds ours. */
+function load(dir: string): Fixture[] {
   return readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
     .sort()
-    .map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as Fixture)
+    .map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Fixture)
 }
-const shared = load('fixtures')
-const own = load('fixtures-frontend')
+const shared = load(triccTestData('text/fixtures'))
+const own = load(fileURLToPath(new URL('./fixtures-frontend/', import.meta.url)))
 
 function read(input: Fixture['input']): PmDoc {
   if (input.html !== undefined) return fromHtml(input.html)

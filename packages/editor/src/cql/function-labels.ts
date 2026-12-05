@@ -212,6 +212,12 @@ export const FUNCTION_LABELS: Record<string, FunctionLabel> = {
     params: code,
     reads: 'history',
   },
+  Retrieve: {
+    label: 'retrieval',
+    help: "A project retrieval by name, or a concept's latest value in a window (e.g. 'P3M'), or one of its fields (e.g. 'date', 'count').",
+    params: ['code', 'window', 'field'],
+    reads: 'history',
+  },
   GetPractitionerValue: {
     label: 'practitioner value',
     help: 'A value about the health worker.',

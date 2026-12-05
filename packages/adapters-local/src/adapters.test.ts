@@ -124,6 +124,28 @@ describe('FileSystemPersistence', () => {
     expect(await port.externallyChanged(ref)).toEqual(['activities/a.activity.yaml'])
   })
 
+  it('stats only the files an autosave changed (#96)', async () => {
+    const many: ProjectFiles = { ...files }
+    for (let i = 0; i < 50; i++) many[`activities/p${i}.activity.yaml`] = `id: p${i}\n`
+    await port.write(ref, { files: many, changed: Object.keys(many), removed: [] })
+
+    const calls = root.getFileCalls
+    const next = { ...many, 'activities/p7.activity.yaml': 'id: p7\n# edited\n' }
+    await port.write(ref, { files: next, changed: ['activities/p7.activity.yaml'], removed: [] })
+    expect(root.getFileCalls - calls).toBeLessThanOrEqual(2)
+
+    // A file the autosave did not touch is still watched, and the saved one is not reported.
+    root.externalWrite('activities/p3.activity.yaml', 'id: p3\n# changed by git pull\n')
+    expect(await port.externallyChanged(ref)).toEqual(['activities/p3.activity.yaml'])
+  })
+
+  it('stops watching a file the tool removed (#96)', async () => {
+    await port.write(ref, { files, changed: Object.keys(files), removed: [] })
+    const { 'activities/a.activity.yaml': _gone, ...rest } = files
+    await port.write(ref, { files: rest, changed: [], removed: ['activities/a.activity.yaml'] })
+    expect(await port.externallyChanged(ref)).toEqual([])
+  })
+
   it('reports a file deleted outside the tool', async () => {
     await port.write(ref, { files, changed: Object.keys(files), removed: [] })
     await (await root.getDirectoryHandle('activities')).removeEntry('a.activity.yaml')

@@ -51,8 +51,7 @@ bytes, and so `sha256`, do not change on save. Both are plain values in the Yjs 
 file under `capabilities/` no entry lists is still kept.
 
 **1.2 Statements in core** (`packages/core/src/capabilities/`): `validateStatement` (the
-rules of `statement.schema.json`, copied from tricc by `scripts/sync-lang.mjs` with its
-sha256 in `lang.lock.json`), `resolveStatement` (`extends`, `add` / `remove`, semver ranges),
+rules of `statement.schema.json`, imported from `@tricc/lang` since fix #95), `resolveStatement` (`extends`, `add` / `remove`, semver ranges),
 `diffStatements`, `sha256Hex` (synchronous, so validation stays synchronous),
 `loadStatement(project, entry)` (`E_CAPABILITY_FILE`, `E_CAPABILITY_EXTENDS`).
 

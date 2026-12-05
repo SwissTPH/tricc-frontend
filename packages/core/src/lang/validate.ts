@@ -9,7 +9,7 @@ import {
   projectExpressions,
   type ExpressionSite,
 } from '../terminology/retrieval.js'
-import { isExpressionArg, parseCql } from './cql.js'
+import { cqlErrors, isExpressionArg } from './cql.js'
 
 /** The CQL text of every expression field of a node (the shared list in `terminology/`). */
 export { nodeExpressions }
@@ -46,7 +46,7 @@ export function siteLocation(site: ExpressionSite): Issue['location'] {
 export function validateExpressions(project: Project): Issue[] {
   const issues: Issue[] = []
   for (const site of cqlSites(project)) {
-    const { errors } = parseCql(site.text)
+    const errors = cqlErrors(site.text)
     const first = errors[0]
     if (!first) continue
     const where = site.text.includes('\n')

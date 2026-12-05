@@ -1,5 +1,5 @@
 import type { CodeSystem, Concept, Project, SelectOption, TriccNode } from '../model/types.js'
-import { designationText } from '../text/designation.js'
+import { sharedDesignationText } from '../text/designation.js'
 import { imageRefs } from '../text/render.js'
 import { isCalculated } from '../format/schema/node-types.js'
 import { calculateCodeSystem } from './dictionaries.js'
@@ -126,7 +126,7 @@ export function imageUsage(project: Project): Map<string, ConceptKey[]> {
     for (const code of cs.conceptOrder) {
       const concept = cs.concepts[code]
       if (!concept) continue
-      const ids = new Set(concept.designations.flatMap((d) => imageRefs(designationText(d))))
+      const ids = new Set(concept.designations.flatMap((d) => imageRefs(sharedDesignationText(d))))
       for (const id of ids) usage.set(id, [...(usage.get(id) ?? []), { system: cs.url, code }])
     }
   }
