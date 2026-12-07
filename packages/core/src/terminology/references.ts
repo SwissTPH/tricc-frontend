@@ -17,6 +17,7 @@ import {
   type ExpressionSite,
 } from './retrieval.js'
 import { projectRetrievalCodes, projectRetrievals } from './retrieval-library.js'
+import { quotedNames } from '../lang/cql.js'
 
 /**
  * Every place that uses a concept, and changing its code: rename everywhere, or split some
@@ -70,39 +71,11 @@ export interface CqlName {
 }
 
 /**
- * The quoted names of a CQL text, read with the rules of the editor's readable view
- * (`presentCql`): `'…'` strings (with `''`) are skipped, so a name inside a string never
- * matches; an unclosed quote ends the scan.
+ * The quoted names of a CQL text, from the tokens of the TRICC CQL lexer: names inside strings
+ * and comments are not names, and a text that does not parse still has its names found.
  */
 export function cqlNames(text: string): CqlName[] {
-  const out: CqlName[] = []
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === '"') {
-      const end = text.indexOf('"', i + 1)
-      if (end < 0) break
-      out.push({ name: text.slice(i + 1, end), from: i, to: end + 1 })
-      i = end + 1
-      continue
-    }
-    if (c === "'") {
-      let j = i + 1
-      while (j < text.length) {
-        if (text[j] === "'" && text[j + 1] === "'") {
-          j += 2
-          continue
-        }
-        if (text[j] === "'") break
-        j += 1
-      }
-      if (j >= text.length) break
-      i = j + 1
-      continue
-    }
-    i += 1
-  }
-  return out
+  return quotedNames(text).map((t) => ({ name: t.text.slice(1, -1), from: t.from, to: t.to }))
 }
 
 const sameKey = (a: ConceptKey | undefined, b: ConceptKey) =>
