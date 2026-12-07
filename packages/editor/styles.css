@@ -1553,6 +1553,13 @@ ol.tricc-segment-rows > li::before {
   /* The sidebar runs the full height of the texts beside it. */
   align-items: stretch;
 }
+/* The languages of the texts, as tabs above the flavours and their fields
+   (feature/20261207-concept-language-tabs.md). */
+.tricc-concept__tabs > .tricc-flavour-pane > .tricc-concept-langs {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-x: auto;
+}
 .tricc-flavour-list {
   display: flex;
   flex-direction: column;
