@@ -135,27 +135,6 @@ export function parseCql(text: string): ParsedCql {
   }
 }
 
-/** A token of a CQL text, `from..to` in the text. */
-export interface CqlTokenAt {
-  text: string
-  from: number
-  to: number
-}
-
-/**
- * The `"quoted"` identifiers of a CQL text, from the lexer alone: strings and comments are their
- * own tokens, so a name in them never counts, and a text that does not parse is still read.
- */
-export function quotedNames(text: string): CqlTokenAt[] {
-  // normaliseCql keeps the length, so the token places are places in `text`.
-  const lexer = new tricc_cqlLexer(new CharStream(normaliseCql(text)))
-  lexer.removeErrorListeners()
-  return lexer
-    .getAllTokens()
-    .filter((t) => t.type === tricc_cqlLexer.QUOTEDIDENTIFIER)
-    .map((t) => ({ text: t.text, from: t.start, to: t.stop + 1 }))
-}
-
 /** What validation keeps of a parse: the errors, and what the expression uses. */
 interface CqlSummary {
   errors: CqlError[]

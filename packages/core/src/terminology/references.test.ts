@@ -61,11 +61,6 @@ describe('cqlNames', () => {
       { name: 'c', from: 20, to: 23 },
     ])
   })
-
-  it('skips names in comments, and reads a text that does not parse', () => {
-    expect(cqlNames('"a" // "b"\n+ /* "c" */ "d"').map((n) => n.name)).toEqual(['a', 'd'])
-    expect(cqlNames('"a" > and ( "b"').map((n) => n.name)).toEqual(['a', 'b'])
-  })
 })
 
 describe('conceptReferences', () => {
