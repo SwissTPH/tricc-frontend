@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { linkInNames, linkOutTarget, migrateLinkReferences } from './links.js'
 import type { Activity, Project } from './types.js'
-import { createTaskSources } from './create-task.js'
+import { createTaskPairs, createTaskSources } from './create-task.js'
+import { sampleProject } from '../format/__fixtures__.js'
+import { createBlock } from '../format/serialize/index.js'
 
 function activity(nodes: Activity['nodes']): Activity {
   return { id: 'a', nodes, nodeOrder: Object.keys(nodes), edges: {}, edgeOrder: [] } as Activity
@@ -55,5 +57,33 @@ describe('create task sources', () => {
       { activityId: 'a', nodeId: 't1' },
       { activityId: 'b', nodeId: 't' },
     ])
+  })
+
+  it('follows a block parameter target to the pair each call path builds', () => {
+    const p = sampleProject()
+    const block = createBlock({ id: 'order', title: 'Order test' })
+    block.params = [{ name: 'after_test', type: 'string' } as never]
+    block.nodes['go'] = {
+      id: 'go',
+      type: 'create_task',
+      intervention: '{{after_test}}',
+      relevance: { expression: "'{{after_test}}' != 'skip'" },
+    }
+    block.nodeOrder.push('go')
+    p.activities['order'] = block
+    const host = p.activities['triage-danger-signs']!
+    host.nodes['use'] = { id: 'use', type: 'block', link: 'order' }
+    host.nodeOrder.push('use')
+    p.interventions = [
+      { id: 'a', activities: [{ ref: 'triage-danger-signs' }], args: { after_test: 'after-a' } },
+      { id: 'b', activities: [{ ref: 'triage-danger-signs' }], args: { after_test: 'skip' } },
+      { id: 'after-a', activities: [] },
+    ]
+    // b's path: the relevance compares two literals to false, so it does not reach the node.
+    expect(createTaskPairs(p, 'order', block.nodes['go']!)).toEqual([
+      { source: 'a', target: 'after-a' },
+    ])
+    expect(createTaskSources(p, 'after-a')).toEqual([{ activityId: 'order', nodeId: 'go' }])
+    expect(createTaskSources(p, 'skip')).toEqual([])
   })
 })

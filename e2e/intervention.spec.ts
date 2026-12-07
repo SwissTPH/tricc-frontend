@@ -389,3 +389,46 @@ test('activities are ordered on the intervention', async ({ page }) => {
     'intervention-intervention-activity-triage-process-2',
   )
 })
+
+// fix/20261207-follow-up-start-lost.md
+test('edits a task start in the intervention settings and it survives a reload', async ({
+  page,
+}) => {
+  await projectWithProcessActivity(page, 'Task start guideline')
+  await page.getByTestId('add-intervention').click()
+  await openSegmentPicker(page)
+  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
+  await closeEditor(page)
+
+  await page.getByTestId('add-intervention').click()
+  await openSegmentPicker(page, 'intervention-2')
+  await pickActivity(page, 'add-activity-to-intervention-2', 'triage-process')
+
+  await expect(page.getByTestId('iv-on-demand-intervention-2')).toBeChecked()
+  await page.getByTestId('iv-ts-add-intervention-2').click()
+  await expect(page.getByTestId('iv-on-demand-intervention-2')).not.toBeChecked()
+  await expect(page.getByTestId('iv-cql-intervention-2')).toHaveCount(0)
+  await page.getByTestId('iv-ts-parent-intervention-2-0').selectOption('intervention')
+  await page.getByTestId('iv-ts-due-intervention-2-0').fill('3 d')
+  await page.getByTestId('iv-ts-window-before-intervention-2-0').fill('1 d')
+  await page.getByTestId('iv-ts-condition-intervention-2-0').fill('AgeInMonths() < 60')
+  await closeEditor(page, 'intervention-2')
+
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', {
+    timeout: 10_000,
+  })
+  await page.reload()
+
+  await page.getByTestId('configure-intervention-intervention-2').click()
+  await expect(page.getByTestId('iv-on-demand-intervention-2')).not.toBeChecked()
+  await expect(page.getByTestId('iv-ts-parent-intervention-2-0')).toHaveValue('intervention')
+  await expect(page.getByTestId('iv-ts-due-intervention-2-0')).toHaveValue('3 d')
+  await expect(page.getByTestId('iv-ts-window-before-intervention-2-0')).toHaveValue('1 d')
+  // A CQL field with a value opens as its readable view.
+  await page.getByTestId('iv-ts-condition-intervention-2-0-edit').click()
+  await expect(page.getByTestId('iv-ts-condition-intervention-2-0')).toHaveValue(
+    'AgeInMonths() < 60',
+  )
+  // The description is left alone: the start is not turned into text.
+  await expect(page.getByTestId('intervention-intervention-2')).not.toContainText('Follow-up of')
+})
