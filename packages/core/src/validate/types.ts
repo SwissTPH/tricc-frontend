@@ -24,6 +24,8 @@ export interface IssueLocation {
   /** A CQL library (key of `project.libraries`), and a function in it. */
   library?: string
   functionCode?: string
+  /** A language of the project, for a concept text (feature/20261207-concept-language-tabs.md). */
+  language?: string
 }
 
 export interface Issue {

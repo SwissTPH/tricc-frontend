@@ -410,18 +410,12 @@ describe('questionnaire text per intervention', () => {
     ],
   }
 
-  it('prefers the text scoped to the intervention, and never leaks it elsewhere', () => {
-    expect(conceptText(weight, 'q-display', 'en', 'en', { interventionId: 'community' })).toBe(
-      'Weigh the child',
-    )
-    expect(conceptText(weight, 'q-display', 'en', 'en', { interventionId: 'facility' })).toBe(
-      'Weigh the child on the scale',
-    )
+  it('never reads a text for one intervention (feature/20261207-concept-language-tabs.md)', () => {
     expect(conceptText(weight, 'q-display', 'en', 'en')).toBe('Weigh the child on the scale')
     expect(designationInterventions(weight.designations[1]!)).toEqual(['community'])
   })
 
-  it('flags a scope naming no intervention, and two texts for the same use, language and scope', () => {
+  it('flags a text for one intervention, and two texts for the same use, language and scope', () => {
     const project = createProject({ id: 'p', title: 'P' })
     project.codeSystems['http://x'] = {
       id: 'x',
@@ -438,7 +432,7 @@ describe('questionnaire text per intervention', () => {
       conceptOrder: ['weight'],
     }
     const rules = validateProject(project).map((i) => i.rule)
-    expect(rules).toContain('concept.unknown-intervention')
+    expect(rules).toContain('concept.intervention-text')
     expect(rules).toContain('concept.duplicate-designation')
   })
 
@@ -610,14 +604,11 @@ describe('flavours: other questionnaire texts of a concept', () => {
       { language: 'en', use: hint, value: 'Axillary', extension: flavourScopeExtension('second') },
     ],
   }
-  const text = (scope: { interventionId?: string; flavour?: string }, lang = 'en') =>
+  const text = (scope: { flavour?: string }, lang = 'en') =>
     conceptText(temp, 'q-display', lang, 'en', scope)
 
-  it('picks the most specific text: flavour and intervention, flavour, intervention, default', () => {
-    expect(text({ flavour: 'second', interventionId: 'community' })).toBe('Again, community')
-    expect(text({ flavour: 'second', interventionId: 'facility' })).toBe('Measure it again')
+  it('picks the flavour text, then the default, and ignores texts for one intervention', () => {
     expect(text({ flavour: 'second' })).toBe('Measure it again')
-    expect(text({ interventionId: 'community' })).toBe('Community wording')
     expect(text({})).toBe('Measure the temperature')
     expect(text({ flavour: 'second' }, 'fr')).toBe('La mesurer encore')
   })

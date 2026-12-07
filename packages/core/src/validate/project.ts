@@ -10,6 +10,7 @@ import { validateTables } from './tables.js'
 import type { CellParser } from '../decision-table/cell.js'
 import { validateFunctions } from './functions.js'
 import { validateAliases } from './aliases.js'
+import { validateTranslations } from './translations.js'
 import { issue, type Issue } from './types.js'
 import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
 import {
@@ -60,6 +61,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateInterventions(project))
   issues.push(...validateTerminology(project))
   issues.push(...validateFlavours(project))
+  issues.push(...validateTranslations(project))
   issues.push(...validateParams(project, options.lang))
   issues.push(...validateRetrievals(project))
   issues.push(...validateTables(project, options.lang?.parseTableCell))
@@ -506,22 +508,9 @@ function validateTerminology(project: Project): Issue[] {
           }
         }
       }
-      const interventionIds = new Set(project.interventions.map((iv) => iv.id))
       const seen = new Set<string>()
       for (const d of c.designations) {
         const scope = designationInterventions(d)
-        for (const id of scope) {
-          if (!interventionIds.has(id)) {
-            issues.push(
-              issue(
-                'concept.unknown-intervention',
-                'warning',
-                `A text of "${code}" is meant for the intervention "${id}", which this project does not have. Pick an existing intervention, or make the text apply to all.`,
-                { conceptCode: code, codeSystem: cs.id, field: 'designation' },
-              ),
-            )
-          }
-        }
         const flavour = designationFlavour(d)
         if (flavour !== undefined && !FLAVOUR_CODE.test(flavour)) {
           issues.push(

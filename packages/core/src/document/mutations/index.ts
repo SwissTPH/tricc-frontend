@@ -381,4 +381,9 @@ export class Mutations {
   setProjectOwner(owner: ProjectOwner | undefined): void {
     projectOps.setProjectOwner(this.doc, owner)
   }
+
+  /** The project languages: the default first, without duplicates. */
+  setProjectLanguages(available: readonly string[]): void {
+    projectOps.setProjectLanguages(this.doc, available)
+  }
 }
