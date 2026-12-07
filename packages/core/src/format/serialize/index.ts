@@ -56,12 +56,14 @@ export interface ReadResult {
    * Why the files differ from what the next save writes, when they do: `drawio`,
    * `activity-paths`, `concept-texts`, `params`, `image-names`, `inline-instance`, or
    * `format-version` (an activity file declared an older format version and was migrated), or
-   * `flow-nodes` (a `continue_with`, or a link-out paired by name: `warnings` names each).
+   * `flow-nodes` (a `continue_with`, or a link-out paired by name: `warnings` names each), or
+   * `task-start` (an intervention start `on: follow_up`, now `on: task`).
    */
   migratedFrom?: string
   /**
    * Files read although they declare a newer minor format version than this build, and flow
-   * nodes migrated on read (`node.deprecated-continue-with`, `link.reference-from-name`).
+   * nodes migrated on read (`node.deprecated-continue-with`, `link.reference-from-name`), and
+   * intervention starts renamed on read (`start.deprecated-follow-up`).
    */
   warnings?: string[]
 }
@@ -334,6 +336,11 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   // A goto's `instance: -1` becomes Show as: Inline, with a discussion on the node.
   const inlined = migrateInlineInstances(loaded)
   const result: ReadResult = { project: loaded }
+  for (const id of meta.renamedTaskStarts) {
+    formatWarnings.push(
+      `start.deprecated-follow-up: intervention "${id}": its start "on: follow_up" is now "on: task" (a task start); the next save writes the new name.`,
+    )
+  }
   if (formatWarnings.length > 0) result.warnings = formatWarnings
   // Opening a diagram is unsaved until activity YAML is written, so the next
   // save points tricc.yaml at those files and the edit is not lost.
@@ -359,6 +366,8 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   else if (formatMigrated) result.migratedFrom = 'format-version'
   // A continue_with or a link-out paired by name: the next save writes create_task and reference.
   else if (flowMigrated) result.migratedFrom = 'flow-nodes'
+  // An intervention start on: follow_up: the next save writes on: task.
+  else if (meta.renamedTaskStarts.length > 0) result.migratedFrom = 'task-start'
   return result
 }
 

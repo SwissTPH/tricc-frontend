@@ -1,6 +1,7 @@
 import type {
   Activity,
   CapabilityEntry,
+  TaskStart,
   Intervention,
   Project,
   ProjectImage,
@@ -32,9 +33,12 @@ import { fileText, type ProjectFiles } from './files.js'
  * `tricc_oo` ignores, so an empty intervention is not lost on save and is not sent to
  * the backend as an empty glob.
  *
- * `start.due` on an intervention stays a UCUM duration. A follow-up authored in the
- * editor is a `create_task` node whose delay is an ISO-8601 period, saved on the
- * activity file, not on this trigger.
+ * `start` is the `on: demand` start (its condition is the intervention applicability) and
+ * the `on: task` starts (`Intervention.taskStarts`, the static trigger), with `due` and
+ * `window` as UCUM durations, written back as read (fix/20261207-follow-up-start-lost.md). An
+ * `on: follow_up` start, the earlier name, is read as `on: task` and saved as such.
+ * A `create_task` node is the dynamic trigger: its delay is an ISO-8601 period, saved on the
+ * activity file (feature/20261204-flow-nodes-contract.md §1).
  */
 
 const YAML_EXT = /\.(yaml|yml)$/i
@@ -112,7 +116,9 @@ function encodeIntervention(
   const files: string[] = []
   const seen = new Set<string>()
   for (const ref of iv.activities) {
-    if (!project.activities[ref.ref]) continue
+    const activity = project.activities[ref.ref]
+    // A building block is listed under `blocks` and reached by calls, never by an intervention.
+    if (!activity || isBlock(activity)) continue
     const path = activityPath(ref.ref)
     if (seen.has(path)) continue
     seen.add(path)
@@ -132,9 +138,7 @@ function encodeIntervention(
   if (intent.map) item['intents'] = intent.map
   if (files.length > 0) item['activity'] = files
 
-  const start: Record<string, unknown> = { on: 'demand' }
-  if (iv.applicability?.expression) start['condition'] = iv.applicability.expression
-  item['start'] = start
+  item['start'] = encodeStarts(iv)
   if (iv.trigger && iv.trigger.mode !== 'on-demand') item['trigger'] = { ...iv.trigger }
   if (iv.args && Object.keys(iv.args).length > 0) item['args'] = structuredClone(iv.args)
   if (iv.requires?.length) item['requires'] = [...iv.requires]
@@ -142,9 +146,39 @@ function encodeIntervention(
 
   const draft: Record<string, unknown> = { ...item, activities: iv.activities.map((r) => r.ref) }
   delete draft['activity']
-  delete draft['start']
-  if (iv.applicability?.expression) draft['condition'] = iv.applicability.expression
+  // A draft keeps its demand condition as `condition`, and `start` only when it has task starts.
+  if (!iv.taskStarts?.length) {
+    delete draft['start']
+    if (iv.applicability?.expression) draft['condition'] = iv.applicability.expression
+  }
   return { files, item, draft }
+}
+
+/**
+ * `start`: one mapping, or a list when there are several. Key order as tricc_oo documents it:
+ * `on`, `intervention`, `condition`, `due`, `window`. With no start at all, `on: demand`.
+ */
+function encodeStarts(iv: Intervention): unknown {
+  const starts: Record<string, unknown>[] = []
+  const taskStarts = iv.taskStarts ?? []
+  if (iv.onDemand !== false || taskStarts.length === 0) {
+    const demand: Record<string, unknown> = { on: 'demand' }
+    if (iv.applicability?.expression) demand['condition'] = iv.applicability.expression
+    starts.push(demand)
+  }
+  for (const f of taskStarts) {
+    const start: Record<string, unknown> = { on: 'task', intervention: f.intervention }
+    if (f.condition) start['condition'] = f.condition
+    if (f.due !== undefined) start['due'] = f.due
+    if (f.window && (f.window.before !== undefined || f.window.after !== undefined)) {
+      const window: Record<string, unknown> = {}
+      if (f.window.before !== undefined) window['before'] = f.window.before
+      if (f.window.after !== undefined) window['after'] = f.window.after
+      start['window'] = window
+    }
+    starts.push(start)
+  }
+  return starts.length === 1 ? starts[0] : starts
 }
 
 export interface TriccYamlRead {
@@ -166,6 +200,11 @@ export interface TriccYamlRead {
   labels?: string[]
   capabilities?: CapabilityEntry[]
   owner?: ProjectOwner
+  /**
+   * Interventions whose `start` says `on: follow_up`, the name of `on: task` before 2026-12-07
+   * (fix/20261207-follow-up-start-lost.md): read as task starts, saved as `on: task`.
+   */
+  renamedTaskStarts: string[]
   /** Activities expanded from `.drawio` pages. The source file is left as it was. */
   drawioActivities: Record<string, Activity>
   /** Pictures drawn on those pages, referenced by their nodes' `media.image`. */
@@ -245,6 +284,9 @@ export function readTriccYamlMeta(
     languages,
     interventions,
     contexts: readContexts(doc['contexts']),
+    renamedTaskStarts: [...asList(list), ...asList(doc['draft_interventions'])]
+      .filter((entry) => hasFollowUpStart(entry))
+      .map((entry) => String((entry as Record<string, unknown>)['id']).trim()),
     drawioActivities,
     drawioImages,
     expandedDrawio,
@@ -469,7 +511,7 @@ function finishIntervention(
   )
   if (name) iv.name = name.trim()
   const intent = readText(rec['intent'], rec['intents'], lang)
-  const start = firstStart(rec['start'])
+  const starts = readStarts(rec['start'])
   const trigger = readTrigger(rec['trigger'])
   iv.trigger = trigger ?? { mode: 'on-demand' }
   const args = readArgs(rec['args'])
@@ -480,22 +522,13 @@ function finishIntervention(
   if (requires.length > 0) iv.requires = requires
   const labels = readLabels(rec['labels'])
   if (labels) iv.labels = labels
-  if (intent || start?.condition) {
+  if (intent || starts?.condition) {
     iv.applicability = {}
     if (intent) iv.applicability.intent = intent
-    if (start?.condition) iv.applicability.expression = start.condition
+    if (starts?.condition) iv.applicability.expression = starts.condition
   }
-  if (!trigger && start?.on === 'follow_up') {
-    const note = [
-      description ? resolve(description, lang, lang) : '',
-      `Follow-up of ${start.intervention ?? 'another intervention'}` +
-        (start.due ? `, due ${start.due}` : '') +
-        '. Schedule this follow-up with a Create task node (an ISO-8601 delay such as P3D). start.due on the intervention stays a UCUM duration and is kept in this sentence.',
-    ]
-      .filter(Boolean)
-      .join(' ')
-    iv.description = { [lang]: note }
-  }
+  if (starts && !starts.onDemand) iv.onDemand = false
+  if (starts?.taskStarts.length) iv.taskStarts = starts.taskStarts
   return iv
 }
 
@@ -525,25 +558,70 @@ function readTrigger(value: unknown): Intervention['trigger'] | undefined {
   return trigger
 }
 
-interface StartView {
-  on: string
-  condition?: string
-  intervention?: string
-  due?: string
+/** An intervention entry with a start written `on: follow_up` (now `on: task`). */
+function hasFollowUpStart(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object') return false
+  const start = (entry as Record<string, unknown>)['start']
+  return (Array.isArray(start) ? start : [start]).some(
+    (s) => !!s && typeof s === 'object' && (s as Record<string, unknown>)['on'] === 'follow_up',
+  )
 }
 
-function firstStart(start: unknown): StartView | undefined {
-  const items = Array.isArray(start) ? start : start ? [start] : []
-  const first = items[0]
-  if (!first || typeof first !== 'object') return undefined
-  const rec = first as Record<string, unknown>
-  const on = typeof rec['on'] === 'string' ? rec['on'] : 'demand'
-  const view: StartView = { on }
-  if (typeof rec['condition'] === 'string' && rec['condition'].trim())
-    view.condition = rec['condition'].trim()
-  if (typeof rec['intervention'] === 'string') view.intervention = rec['intervention']
-  if (rec['due'] !== undefined && rec['due'] !== null) view.due = String(rec['due'])
-  return view
+interface StartsRead {
+  /** An `on: demand` start is present (or `start` is absent: tricc_oo's default). */
+  onDemand: boolean
+  /** The first `on: demand` start's condition. */
+  condition?: string
+  taskStarts: TaskStart[]
+}
+
+/**
+ * `start`, a mapping or a list (tricc_oo `TriccInterventionStart`). Undefined when it is
+ * absent, which tricc_oo reads as `on: demand`. Entries with another `on` are dropped.
+ */
+function readStarts(value: unknown): StartsRead | undefined {
+  if (value === undefined || value === null) return undefined
+  const items = Array.isArray(value) ? value : [value]
+  const out: StartsRead = { onDemand: false, taskStarts: [] }
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const on = typeof rec['on'] === 'string' ? rec['on'] : 'demand'
+    const condition =
+      typeof rec['condition'] === 'string' && rec['condition'].trim()
+        ? rec['condition'].trim()
+        : undefined
+    if (on === 'demand') {
+      if (!out.onDemand && condition) out.condition = condition
+      out.onDemand = true
+    } else if (on === 'task' || on === 'follow_up') {
+      const parent = typeof rec['intervention'] === 'string' ? rec['intervention'].trim() : ''
+      const start: TaskStart = { intervention: parent }
+      if (condition) start.condition = condition
+      const due = readDuration(rec['due'])
+      if (due !== undefined) start.due = due
+      const w = rec['window']
+      if (w && typeof w === 'object' && !Array.isArray(w)) {
+        const before = readDuration((w as Record<string, unknown>)['before'])
+        const after = readDuration((w as Record<string, unknown>)['after'])
+        if (before !== undefined || after !== undefined) {
+          start.window = {}
+          if (before !== undefined) start.window.before = before
+          if (after !== undefined) start.window.after = after
+        }
+      }
+      out.taskStarts.push(start)
+    }
+  }
+  if (!out.onDemand && out.taskStarts.length === 0) out.onDemand = true
+  return out
+}
+
+/** A UCUM duration as written. A bare number is seconds in tricc_oo, so it gets `s`. */
+function readDuration(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value === 'number') return `${value} s`
+  return String(value).trim()
 }
 
 function activityGroups(activity: unknown): string[][] {

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import {
+  createTaskPairs,
   createTaskSources,
   IMPLEMENTED_TRIGGER_MODES,
   interventionParams,
@@ -20,6 +21,7 @@ import { Input } from '../components/ui/input.js'
 import { LabelsField } from '../components/LabelsField.js'
 import { Icon } from '../theme/Icon.js'
 import { ArgumentForm } from '../blocks/ArgumentForm.js'
+import { TaskStarts } from './TaskStarts.js'
 import {
   EMPTY_SEGMENT,
   NewSegmentFields,
@@ -204,8 +206,6 @@ export function InterventionDialog({
             ))}
           </select>
 
-          <CreatedBy project={project} interventionId={intervention.id} onReveal={onReveal} />
-
           <label htmlFor={`iv-intent-${intervention.id}`}>Applies when — in words</label>
           <Input
             size="sm"
@@ -222,22 +222,35 @@ export function InterventionDialog({
             }
           />
 
-          <CqlExpressionField
-            id={`iv-cql-${intervention.id}`}
-            testId={`iv-cql-${intervention.id}`}
-            label="Applies when — CQL"
-            rows={2}
-            value={intervention.applicability?.expression ?? ''}
+          {intervention.onDemand !== false && (
+            // The on-demand start's condition; a task start has its own, below.
+            <CqlExpressionField
+              id={`iv-cql-${intervention.id}`}
+              testId={`iv-cql-${intervention.id}`}
+              label="Applies when — CQL"
+              rows={2}
+              value={intervention.applicability?.expression ?? ''}
+              readOnly={readOnly}
+              onReveal={onReveal}
+              onChange={(expression) =>
+                update({
+                  applicability: mergeExpression(intervention.applicability, {
+                    expression: expression || undefined,
+                  }),
+                })
+              }
+            />
+          )}
+
+          <TaskStarts
+            intervention={intervention}
+            project={project}
             readOnly={readOnly}
             onReveal={onReveal}
-            onChange={(expression) =>
-              update({
-                applicability: mergeExpression(intervention.applicability, {
-                  expression: expression || undefined,
-                }),
-              })
-            }
-          />
+            onChange={update}
+          >
+            <CreatedBy project={project} intervention={intervention} onReveal={onReveal} />
+          </TaskStarts>
 
           <fieldset className="tricc-iv-segments" data-testid={`iv-segments-${intervention.id}`}>
             <legend>Segments</legend>
@@ -395,21 +408,26 @@ export function InterventionDialog({
 
 /** The segments (process activities) an intervention lists, in order. */
 /**
- * The Create task nodes that create a task for this intervention (its dynamic triggers), beside
- * its own start (feature/20261204-flow-nodes-contract.md §1).
+ * The Create task nodes that create a task for this intervention (its dynamic triggers), shown
+ * under its static task starts (feature/20261204-flow-nodes-contract.md §1). Per node, the
+ * interventions whose flow reaches it; one that is also the parent of a task start of this
+ * intervention is marked, since both triggers are built (`create_task.also-static`).
  */
 function CreatedBy({
   project,
-  interventionId,
+  intervention,
   onReveal,
 }: {
   project: Project
-  interventionId: string
+  intervention: Intervention
   onReveal: ((activityId: string, nodeId: string) => void) | undefined
 }) {
   const lang = project.languages.default
+  const interventionId = intervention.id
   const sites = createTaskSources(project, interventionId)
   if (sites.length === 0) return null
+  const ivTitle = (id: string) =>
+    resolve(project.interventions.find((iv) => iv.id === id)?.title, lang, lang) ?? id
   return (
     <div className="tricc-iv-created-by" data-testid={`iv-created-by-${interventionId}`}>
       <span>Also created as a task by</span>
@@ -419,6 +437,9 @@ function CreatedBy({
           const title = resolve(activity.title, lang, lang) ?? activityId
           const node = activity.nodes[nodeId]!
           const text = `${title}${node.delay ? `, after ${node.delay}` : ''}`
+          const sources = createTaskPairs(project, activityId, node)
+            .filter((p) => p.target === interventionId)
+            .map((p) => p.source)
           return (
             <li key={`${activityId}/${nodeId}`}>
               {onReveal ? (
@@ -434,6 +455,27 @@ function CreatedBy({
               ) : (
                 text
               )}
+              {sources.map((source) => {
+                const start = intervention.taskStarts?.find((f) => f.intervention === source)
+                return (
+                  <span
+                    key={source}
+                    className="tricc-iv-created-by__source"
+                    data-testid={`iv-created-by-${interventionId}-${nodeId}-${source}`}
+                    data-also-static={start ? 'true' : undefined}
+                  >
+                    {' '}
+                    in {ivTitle(source)}
+                    {start && (
+                      <strong>
+                        {' '}
+                        — also a task start on it
+                        {start.due ? ` (due ${start.due})` : ''}: both are built
+                      </strong>
+                    )}
+                  </span>
+                )
+              })}
             </li>
           )
         })}

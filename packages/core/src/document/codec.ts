@@ -316,6 +316,8 @@ export function interventionToY(i: Intervention): Y.Map<unknown> {
   if (i.description) m.set('description', localizedToY(i.description))
   if (i.applicability) m.set('applicability', expressionToY(i.applicability))
   setPlain(m, 'trigger', i.trigger)
+  if (i.onDemand === false) m.set('onDemand', false)
+  setPlain(m, 'taskStarts', i.taskStarts?.length ? i.taskStarts : undefined)
   setPlain(m, 'args', i.args && Object.keys(i.args).length ? i.args : undefined)
   setPlain(m, 'requires', i.requires?.length ? i.requires : undefined)
   setPlain(m, 'labels', i.labels?.length ? i.labels : undefined)
@@ -349,6 +351,9 @@ export function interventionFromY(m: Y.Map<unknown>): Intervention {
   if (app) i.applicability = app
   const trigger = m.get('trigger') as Intervention['trigger']
   if (trigger) i.trigger = structuredClone(trigger)
+  if (m.get('onDemand') === false) i.onDemand = false
+  const taskStarts = m.get('taskStarts') as Intervention['taskStarts']
+  if (taskStarts?.length) i.taskStarts = structuredClone(taskStarts)
   const args = m.get('args') as Intervention['args']
   if (args && Object.keys(args).length) i.args = structuredClone(args)
   const requires = m.get('requires') as Intervention['requires']

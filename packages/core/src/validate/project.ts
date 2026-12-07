@@ -1,6 +1,8 @@
 import type { Project } from '../model/types.js'
 import { activityKind, calledActivities } from '../model/activity-kind.js'
 import { linkOutTarget } from '../model/links.js'
+import { createTaskPairs } from '../model/create-task.js'
+import { ucumSeconds } from '../model/task-start.js'
 import { IMPLEMENTED_TRIGGER_MODES } from '../format/schema/project.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { validateActivity, MACHINE_NAME } from './activity.js'
@@ -205,6 +207,22 @@ function validateCrossActivity(project: Project): Issue[] {
             ),
           )
         }
+        // Static and dynamic trigger for the same pair: tricc_oo builds both
+        // (feature/20261204-flow-nodes-contract.md §1).
+        for (const { source, target } of createTaskPairs(project, activityId, node)) {
+          const taskStart = project.interventions
+            .find((iv) => iv.id === target)
+            ?.taskStarts?.some((f) => f.intervention === source)
+          if (!taskStart) continue
+          issues.push(
+            issue(
+              'create_task.also-static',
+              'warning',
+              `"${target}" also has a task start on "${source}". Both are built, so a task for "${target}" is created by this node and by that start. Keep one unless both are meant.`,
+              { activityId, nodeId: node.id, field: 'intervention' },
+            ),
+          )
+        }
       }
       if (node.type === 'wait' && isActivityReference(node.reference)) {
         const target = (node.reference as { activity: string }).activity
@@ -297,6 +315,63 @@ function validateLinks(project: Project): Issue[] {
 /** ISO-8601 duration with at least one component. Not the UCUM spelling `3 d`. */
 const ISO_PERIOD = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
+/**
+ * tricc_oo `TriccInterventionStart` rules for `on: task` (project_config.py, `on: follow_up` there),
+ * fix/20261207-follow-up-start-lost.md §2.5.
+ */
+function validateTaskStarts(project: Project, iv: Project['interventions'][number]): Issue[] {
+  const issues: Issue[] = []
+  const loc = { interventionId: iv.id, field: 'taskStarts' }
+  const ids = new Set(project.interventions.map((other) => other.id))
+  const duration = (value: string | undefined, label: string) => {
+    if (value === undefined || ucumSeconds(value) !== undefined) return
+    issues.push(
+      issue(
+        'intervention.task-start-duration',
+        'error',
+        `${label} "${value}" is not a UCUM time quantity such as "3 d" (units s, min, h, d, wk, mo).`,
+        loc,
+      ),
+    )
+  }
+  for (const f of iv.taskStarts ?? []) {
+    if (!f.intervention) {
+      issues.push(
+        issue(
+          'intervention.task-start-parent',
+          'error',
+          'A task start names no parent intervention.',
+          loc,
+        ),
+      )
+    } else if (f.intervention === iv.id || !ids.has(f.intervention)) {
+      issues.push(
+        issue(
+          'intervention.task-start-parent',
+          'error',
+          f.intervention === iv.id
+            ? 'An intervention cannot start as a task after itself.'
+            : `The task start names "${f.intervention}", which is not an intervention in this project.`,
+          loc,
+        ),
+      )
+    }
+    if (f.due === undefined || f.due === '') {
+      issues.push(
+        issue(
+          'intervention.task-start-due',
+          'error',
+          'A task start needs a due delay after its parent, such as "0 d".',
+          loc,
+        ),
+      )
+    } else duration(f.due, 'Due')
+    duration(f.window?.before, 'Window before')
+    duration(f.window?.after, 'Window after')
+  }
+  return issues
+}
+
 function isActivityReference(ref: unknown): boolean {
   return typeof ref === 'object' && ref !== null && 'activity' in ref
 }
@@ -345,7 +420,10 @@ function validateInterventions(project: Project): Issue[] {
       )
     }
 
-    if (isOpenHandoff(iv.applicability)) {
+    issues.push(...validateTaskStarts(project, iv))
+
+    // A task-only intervention has no demand condition: its intent describes when the task comes.
+    if (iv.onDemand !== false && isOpenHandoff(iv.applicability)) {
       issues.push(
         issue(
           'expression.open-handoff',
