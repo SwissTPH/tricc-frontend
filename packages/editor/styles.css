@@ -1621,6 +1621,43 @@ ol.tricc-segment-rows > li::before {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Translations: each flavour with its own translations under it. */
+.tricc-translation-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tricc-translation-group + .tricc-translation-group {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tricc-border);
+}
+.tricc-translation-group__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 8px 4px;
+}
+.tricc-translation-group__name {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--tricc-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tricc-translation-group__count {
+  flex: none;
+  font-size: 11px;
+  color: var(--tricc-text-muted);
+}
+.tricc-translation-group .tricc-flavour-list__new {
+  margin: 2px 0 0;
+}
 .tricc-concept-dialog .tricc-flavour-detail {
   min-width: 0;
   padding: 0;

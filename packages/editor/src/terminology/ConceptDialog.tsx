@@ -186,14 +186,20 @@ export function ConceptDialog({
   const cardRef = useRef<HTMLDivElement>(null)
   const addImages = useAddImages()
   const [pictureOver, setPictureOver] = useState(false)
-  // The language cards of the Translations tab, the one picked, and the flavour its fields show.
-  const [langCards, setLangCards] = useState<string[]>(() =>
-    unique(
-      draft.designations.map((d) => d.language).filter((l) => l !== project.languages.default),
-    ),
+  // The Translations tab: each flavour's translations (languages other than the default, kept
+  // while the dialog is open, even emptied), keyed by `flavourKey`, and the one picked.
+  const [trCards, setTrCards] = useState<Record<string, string[]>>(() => {
+    const cards: Record<string, string[]> = {}
+    for (const d of draft.designations) {
+      if (d.language === project.languages.default) continue
+      const k = flavourKey(designationFlavour(d))
+      if (!(cards[k] ??= []).includes(d.language)) cards[k].push(d.language)
+    }
+    return cards
+  })
+  const [trPicked, setTrPicked] = useState<{ flavour?: string; lang: string } | undefined>(
+    undefined,
   )
-  const [pickedLang, setPickedLang] = useState<string | undefined>(undefined)
-  const [trFlavourPicked, setTrFlavour] = useState<string | undefined>(undefined)
   // Change code… (feature/20261205-concept-code-change-and-aliases.md §3) open on top.
   const [changingCode, setChangingCode] = useState(false)
   const readOnly = !canWrite
@@ -321,12 +327,18 @@ export function ConceptDialog({
     renamed.current.delete(flavour)
     renamed.current.set(to, was)
     setDraft(renameFlavour(draft, flavour, to))
+    // Its translations follow it.
+    const { [flavourKey(flavour)]: cards, ...rest } = trCards
+    setTrCards(cards ? { ...rest, [flavourKey(to)]: cards } : rest)
+    if (trPicked?.flavour === flavour) setTrPicked({ ...trPicked, flavour: to })
     setFlavour(to)
   }
   const removeSelected = () => {
     if (flavour === undefined) return
     renamed.current.delete(flavour)
     setDraft(removeFlavour(draft, flavour))
+    const { [flavourKey(flavour)]: _gone, ...rest } = trCards
+    setTrCards(rest)
     setFlavour(undefined)
   }
   // Questions showing a flavour; for the default one, those of the concept that pick none.
@@ -339,18 +351,28 @@ export function ConceptDialog({
           ).length
         : flavourUses(project, key, existing, originOf(f)).length
   const flavourCount = flavourCountOf(flavour)
-  // Translations: one card per language other than the default, kept while the dialog is open
-  // (even emptied), and the texts of the language picked, for the flavour picked.
-  const languages = unique([
-    ...langCards,
-    ...draft.designations.map((d) => d.language).filter((l) => l !== lang),
-  ])
-  const trLang =
-    pickedLang !== undefined && languages.includes(pickedLang) ? pickedLang : languages[0]
-  const trFlavour =
-    trFlavourPicked !== undefined && flavours.includes(trFlavourPicked)
-      ? trFlavourPicked
-      : undefined
+  // Translations: each flavour (undefined: the default texts) has its own, one per language
+  // other than the default. The fields show the texts of the translation picked.
+  const ofFlavour = (d: Designation, f: string | undefined) => designationFlavour(d) === f
+  const translationsOf = (f: string | undefined) =>
+    unique([
+      ...(trCards[flavourKey(f)] ?? []),
+      ...draft.designations
+        .filter((d) => d.language !== lang && ofFlavour(d, f))
+        .map((d) => d.language),
+    ])
+  const trGroups: (string | undefined)[] = [undefined, ...flavours]
+  const trFirst = trGroups
+    .map((f) => ({ flavour: f, lang: translationsOf(f)[0] }))
+    .find((t): t is { flavour: string | undefined; lang: string } => t.lang !== undefined)
+  const trCurrent =
+    trPicked &&
+    trGroups.includes(trPicked.flavour) &&
+    translationsOf(trPicked.flavour).includes(trPicked.lang)
+      ? trPicked
+      : trFirst
+  const trLang = trCurrent?.lang
+  const trFlavour = trCurrent?.flavour
   const trIndex = (use: DesignationUse, l: string, f: string | undefined) =>
     draft.designations.findIndex(
       (d) =>
@@ -387,44 +409,65 @@ export function ConceptDialog({
       : use === 'help'
         ? 'Optional: more detail the health worker can open'
         : '')
-  // Texts of the language the fields do not show (for one intervention, or of another use).
+  // Texts of the translation the fields do not show (for one intervention, or of another use).
   const trKept =
     trLang === undefined
       ? 0
       : draft.designations.filter(
           (d) =>
             d.language === trLang &&
+            ofFlavour(d, trFlavour) &&
             (designationInterventions(d).length > 0 || designationUse(d) === undefined),
         ).length
-  const previewOf = (l: string) => {
-    const i = trIndex('q-display', l, undefined)
-    const d = i >= 0 ? i : trIndex('display', l, undefined)
-    return d >= 0 ? toPlainText(draft.designations[d]!) : ''
+  const previewOf = (f: string | undefined, l: string) => {
+    const uses: DesignationUse[] =
+      f === undefined ? ['q-display', 'display'] : ['q-display', 'hint', 'help']
+    for (const use of uses) {
+      const i = trIndex(use, l, f)
+      if (i >= 0 && draft.designations[i]!.value.trim()) return toPlainText(draft.designations[i]!)
+    }
+    return ''
   }
-  const addLanguage = () => {
-    // The next project language without texts yet; otherwise the author types one.
-    const next = project.languages.available.find((l) => l !== lang && !languages.includes(l)) ?? ''
-    if (!languages.includes(next)) setLangCards([...langCards, next])
-    setPickedLang(next)
+  const setCards = (f: string | undefined, list: string[]) =>
+    setTrCards({ ...trCards, [flavourKey(f)]: list })
+  const addTranslation = (f: string | undefined) => {
+    const taken = translationsOf(f)
+    // The next project language this flavour has no texts in yet; otherwise the author types one.
+    const next = project.languages.available.find((l) => l !== lang && !taken.includes(l)) ?? ''
+    if (!taken.includes(next)) setCards(f, [...taken, next])
+    setTrPicked({ flavour: f, lang: next })
   }
   const renameLanguage = (to: string) => {
     if (trLang === undefined || to === trLang) return
-    // The default language, or one already translated, would merge two sets of texts.
-    if (to === lang || languages.includes(to)) return
-    setLangCards(languages.map((l) => (l === trLang ? to : l)))
+    // The default language, or one this flavour is already translated into, would merge two
+    // sets of texts.
+    const taken = translationsOf(trFlavour)
+    if (to === lang || taken.includes(to)) return
+    setCards(
+      trFlavour,
+      taken.map((l) => (l === trLang ? to : l)),
+    )
     setDraft({
       ...draft,
       designations: draft.designations.map((d) =>
-        d.language === trLang ? { ...d, language: to } : d,
+        d.language === trLang && ofFlavour(d, trFlavour) ? { ...d, language: to } : d,
       ),
     })
-    setPickedLang(to)
+    setTrPicked({ flavour: trFlavour, lang: to })
   }
   const removeLanguage = () => {
     if (trLang === undefined) return
-    setLangCards(languages.filter((l) => l !== trLang))
-    setDraft({ ...draft, designations: draft.designations.filter((d) => d.language !== trLang) })
-    setPickedLang(undefined)
+    setCards(
+      trFlavour,
+      translationsOf(trFlavour).filter((l) => l !== trLang),
+    )
+    setDraft({
+      ...draft,
+      designations: draft.designations.filter(
+        (d) => !(d.language === trLang && ofFlavour(d, trFlavour)),
+      ),
+    })
+    setTrPicked(undefined)
   }
   const updateAt = (index: number, d: Designation) =>
     setDraft({ ...draft, designations: draft.designations.map((x, i) => (i === index ? d : x)) })
@@ -870,41 +913,72 @@ export function ConceptDialog({
                 <div
                   role="tablist"
                   aria-orientation="vertical"
-                  aria-label="Languages"
+                  aria-label="Translations"
                   className="tricc-flavour-list"
                   data-testid="concept-languages"
                   data-value={trLang ?? ''}
+                  data-flavour={trFlavour ?? ''}
                 >
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      className="tricc-flavour-list__new"
-                      data-testid="concept-language-add"
-                      title="The texts of this concept in another language"
-                      onClick={addLanguage}
-                    >
-                      + Add language
-                    </button>
-                  )}
-                  {languages.map((l, n) => {
-                    const text = previewOf(l)
-                    const name = languageName(l, lang)
+                  {trGroups.map((f) => {
+                    const langs = translationsOf(f)
+                    const id = f === undefined ? '' : `-${f}`
                     return (
-                      <button
-                        key={n}
-                        type="button"
-                        role="tab"
-                        aria-selected={trLang === l}
-                        className="tricc-flavour-list__tab"
-                        data-testid={`concept-language-tab-${l || n}`}
-                        title={text}
-                        onClick={() => setPickedLang(l)}
+                      <div
+                        key={flavourKey(f)}
+                        role="group"
+                        aria-label={f === undefined ? 'Default texts' : `Flavour ${f}`}
+                        className="tricc-translation-group"
+                        data-testid={`concept-translations${f === undefined ? '-default' : id}`}
                       >
-                        <span className="tricc-flavour-list__name">
-                          {l ? (name ? `${name} (${l})` : l) : '(no language)'}
-                        </span>
-                        <span className="tricc-flavour-list__text">{text || '—'}</span>
-                      </button>
+                        <div className="tricc-translation-group__head">
+                          <span className="tricc-translation-group__name">
+                            {f === undefined ? 'Default texts' : f || '(no name)'}
+                          </span>
+                          <span className="tricc-translation-group__count">
+                            {langs.length === 0
+                              ? 'Not translated'
+                              : langs.length === 1
+                                ? '1 translation'
+                                : `${langs.length} translations`}
+                          </span>
+                        </div>
+                        {langs.map((l, n) => {
+                          const text = previewOf(f, l)
+                          const name = languageName(l, lang)
+                          return (
+                            <button
+                              key={n}
+                              type="button"
+                              role="tab"
+                              aria-selected={trFlavour === f && trLang === l}
+                              className="tricc-flavour-list__tab"
+                              data-testid={`concept-language-tab${id}-${l || n}`}
+                              title={text}
+                              onClick={() => setTrPicked({ flavour: f, lang: l })}
+                            >
+                              <span className="tricc-flavour-list__name">
+                                {l ? (name ? `${name} (${l})` : l) : '(no language)'}
+                              </span>
+                              <span className="tricc-flavour-list__text">{text || '—'}</span>
+                            </button>
+                          )
+                        })}
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            className="tricc-flavour-list__new"
+                            data-testid={`concept-language-add${id}`}
+                            title={
+                              f === undefined
+                                ? 'The default texts of this concept in another language'
+                                : `The texts of the flavour ${f} in another language`
+                            }
+                            onClick={() => addTranslation(f)}
+                          >
+                            + Add translation
+                          </button>
+                        )}
+                      </div>
                     )
                   })}
                 </div>
@@ -913,18 +987,29 @@ export function ConceptDialog({
                     <>
                       <h4 className="tricc-concept__section">Translations</h4>
                       <p className="tricc-concept__hint" data-testid="concept-languages-empty">
-                        Texts in other languages. A question shows them instead of the default texts
-                        in that language.
-                        {!readOnly && ' Add a language to translate this concept.'}
+                        Texts in other languages, for the default texts and for each flavour. A
+                        question shows them instead of its texts in the default language.
+                        {!readOnly && ' Add a translation to translate this concept.'}
                       </p>
                     </>
                   ) : (
                     <>
                       <h4 className="tricc-concept__section">
-                        Texts in {languageName(trLang, lang) ?? (trLang || 'a new language')}
+                        {trFlavour === undefined ? (
+                          'Default texts'
+                        ) : (
+                          <>
+                            Flavour <q>{trFlavour}</q>
+                          </>
+                        )}{' '}
+                        in {languageName(trLang, lang) ?? (trLang || 'a new language')}
                       </h4>
                       <p className="tricc-concept__hint">
-                        An empty field shows the default text, in {lang}.
+                        {trFlavour === undefined
+                          ? 'Shown by the questions of this concept that pick no flavour.'
+                          : `Shown by the questions that pick the flavour ${trFlavour}.`}{' '}
+                        An empty field shows the {trFlavour === undefined ? 'default' : 'flavour’s'}{' '}
+                        text, in {lang}.
                       </p>
                       <datalist id="concept-languages-list">
                         {project.languages.available
@@ -951,30 +1036,17 @@ export function ConceptDialog({
                             type="button"
                             className="text-destructive"
                             data-testid="concept-language-remove"
-                            title="Removes every text of this concept in this language"
+                            title={
+                              trFlavour === undefined
+                                ? 'Removes the default texts of this concept in this language'
+                                : `Removes the texts of the flavour ${trFlavour} in this language`
+                            }
                             onClick={removeLanguage}
                           >
-                            Remove language
+                            Remove translation
                           </Button>
                         )}
                       </div>
-                      {flavours.length > 0 && (
-                        <>
-                          <label>Flavour</label>
-                          <SimpleSelect
-                            testId="concept-language-flavour"
-                            ariaLabel="Flavour"
-                            value={trFlavour ?? ''}
-                            onValueChange={(v) => setTrFlavour(v || undefined)}
-                            options={[
-                              { value: '', label: 'Default texts' },
-                              ...flavours
-                                .filter(Boolean)
-                                .map((f) => ({ value: f, label: `Flavour ${f}` })),
-                            ]}
-                          />
-                        </>
-                      )}
                       {trFlavour === undefined && (
                         <>
                           <label htmlFor="concept-language-display">Display</label>
@@ -1003,8 +1075,8 @@ export function ConceptDialog({
                       {trKept > 0 && (
                         <p className="tricc-concept__hint" data-testid="concept-language-kept">
                           {trKept === 1
-                            ? 'One other text in this language (for a single intervention) is kept as it is.'
-                            : `${trKept} other texts in this language (for a single intervention) are kept as they are.`}
+                            ? 'One other text of this translation (for a single intervention) is kept as it is.'
+                            : `${trKept} other texts of this translation (for a single intervention) are kept as they are.`}
                         </p>
                       )}
                     </>
@@ -1145,6 +1217,11 @@ export function ConceptDialog({
     </div>,
     document.body,
   )
+}
+
+/** A flavour as a key of the Translations tab's cards: `''` is the default texts. */
+function flavourKey(f: string | undefined): string {
+  return f === undefined ? '' : `#${f}`
 }
 
 function withCurrent(list: readonly string[], current: string | undefined): string[] {
