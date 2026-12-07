@@ -415,7 +415,7 @@ describe('questionnaire text per intervention', () => {
     expect(designationInterventions(weight.designations[1]!)).toEqual(['community'])
   })
 
-  it('flags a text for one intervention, and two texts for the same use, language and scope', () => {
+  it('flags two texts for the same use, language and scope', () => {
     const project = createProject({ id: 'p', title: 'P' })
     project.codeSystems['http://x'] = {
       id: 'x',
@@ -432,7 +432,6 @@ describe('questionnaire text per intervention', () => {
       conceptOrder: ['weight'],
     }
     const rules = validateProject(project).map((i) => i.rule)
-    expect(rules).toContain('concept.intervention-text')
     expect(rules).toContain('concept.duplicate-designation')
   })
 
@@ -651,7 +650,7 @@ describe('flavours: other questionnaire texts of a concept', () => {
     expect(cleared.designations).toEqual(base.designations)
   })
 
-  it('round-trips the flavour scope through the CodeSystem file', () => {
+  it('round-trips the flavour scope through the CodeSystem file, dropping texts for one intervention', () => {
     const file: CodeSystem = {
       id: 'x',
       url: 'http://x',
@@ -661,7 +660,9 @@ describe('flavours: other questionnaire texts of a concept', () => {
       conceptOrder: ['temp'],
     }
     const back = decodeCodeSystem(encodeCodeSystem(file))
-    expect(back.concepts['temp']?.designations).toEqual(temp.designations)
+    expect(back.concepts['temp']?.designations).toEqual(
+      temp.designations.filter((d) => designationInterventions(d).length === 0),
+    )
   })
 
   function project(

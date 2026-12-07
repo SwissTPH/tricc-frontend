@@ -55,7 +55,6 @@ import { carryFlavourRenames, flavourUses, uniqueFlavour } from './flavours.js'
 import { ChangeCodeDialog } from './ChangeCodeDialog.js'
 import { AliasesField, cleanAliases } from './AliasesField.js'
 
-
 function unique<T>(items: T[]): T[] {
   return [...new Set(items)]
 }
@@ -224,8 +223,6 @@ export function ConceptDialog({
   ])
   const textLang = langPicked !== undefined && textLangs.includes(langPicked) ? langPicked : lang
   const translating = textLang !== lang
-  // Texts for one intervention, no longer read: the author removes them.
-  const ivTexts = draft.designations.filter((d) => designationInterventions(d).length > 0).length
   // The text of one use in the language shown for a flavour (undefined: the default flavour).
   const textIndex = (use: DesignationUse, f: string | undefined, l = textLang) =>
     draft.designations.findIndex(
@@ -865,38 +862,6 @@ export function ConceptDialog({
                     disabled={readOnly}
                     onChange={(t) => setText('help', t)}
                   />
-                  {ivTexts > 0 && (
-                    <div
-                      className="tricc-concept__flavour"
-                      data-testid="concept-intervention-texts"
-                    >
-                      <p className="tricc-concept__hint">
-                        {ivTexts === 1
-                          ? 'One text for a single intervention is no longer used.'
-                          : `${ivTexts} texts for a single intervention are no longer used.`}{' '}
-                        Use a flavour for another wording.
-                      </p>
-                      {!readOnly && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          type="button"
-                          className="text-destructive"
-                          data-testid="concept-intervention-texts-remove"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              designations: draft.designations.filter(
-                                (d) => designationInterventions(d).length === 0,
-                              ),
-                            })
-                          }
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                  )}
                 </div>
               </TabsContent>
             )}

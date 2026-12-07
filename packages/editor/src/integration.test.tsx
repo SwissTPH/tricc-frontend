@@ -1671,45 +1671,6 @@ describe('texts live in the dictionary', () => {
   })
 })
 
-describe('texts for one intervention (dropped by concept-language-tabs)', () => {
-  it('are kept until the author removes them', async () => {
-    const user = userEvent.setup()
-    const project = seed()
-    const url = 'https://tricc.org/CodeSystem/test'
-    const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
-    const community = {
-      language: 'en',
-      use: q,
-      value: 'Weigh the child (community)',
-      extension: [
-        {
-          url: 'https://tricc.org/StructureDefinition/designation-intervention',
-          valueCode: 'community',
-        },
-      ],
-    }
-    project.codeSystems[url] = {
-      id: 'test',
-      url,
-      status: 'draft',
-      content: 'complete',
-      concepts: {
-        weight: { system: url, code: 'weight', display: 'Weight (kg)', designations: [community] },
-      },
-      conceptOrder: ['weight'],
-    }
-    const h = await harness(project)
-    renderWith(h, <DictionaryView open={{ system: url, code: 'weight' }} onOpen={() => {}} />)
-    expect(screen.getByTestId('concept-intervention-texts')).toBeInTheDocument()
-    await user.click(screen.getByTestId('concept-intervention-texts-remove'))
-    expect(screen.queryByTestId('concept-intervention-texts')).not.toBeInTheDocument()
-    await user.click(screen.getByTestId('concept-dialog-save'))
-    expect(h.open.document.snapshot().codeSystems[url]!.concepts['weight']!.designations).toEqual(
-      [],
-    )
-  })
-})
-
 describe('flavours: other questionnaire texts of a concept', () => {
   const url = 'https://tricc.org/CodeSystem/test'
   const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }

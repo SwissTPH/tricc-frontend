@@ -4,6 +4,7 @@ import { flavourScopeExtension, scopeExtension } from '../terminology/designatio
 import type { Concept, Designation, Project } from '../model/types.js'
 import { validateTranslations } from './translations.js'
 import { validateProject } from './project.js'
+import { decodeCodeSystem } from '../format/codec.js'
 
 const use = (code: string) => ({
   system:
@@ -96,13 +97,30 @@ describe('concept translations (feature/20261207-concept-language-tabs.md §2)',
     expect(i?.fix?.kind).toBe('project.add-language')
   })
 
-  it('flags texts for one intervention, which are no longer read', () => {
+  it('drops texts for one intervention when a dictionary is read, and never flags them', () => {
+    const cs = decodeCodeSystem({
+      resourceType: 'CodeSystem',
+      id: 'x',
+      url: 'http://x',
+      status: 'draft',
+      content: 'complete',
+      concept: [
+        {
+          code: 'fever',
+          display: 'Fever',
+          designation: [
+            q('en', 'Fever?'),
+            q('en', 'Fever? (community)', { extension: scopeExtension(['community']) }),
+          ],
+        },
+      ],
+    })
+    expect(cs.concepts['fever']!.designations).toEqual([q('en', 'Fever?')])
     const p = projectWith(
       { designations: [q('en', 'Fever?', { extension: scopeExtension(['community']) })] },
       ['en'],
     )
     const found = validateProject(p).map((i) => i.rule)
-    expect(found).toContain('concept.intervention-text')
     expect(found).not.toContain('concept.unknown-intervention')
   })
 })

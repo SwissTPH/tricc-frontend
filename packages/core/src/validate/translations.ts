@@ -63,8 +63,7 @@ function list(labels: string[]): string {
 /**
  * Translations of concept texts (feature/20261207-concept-language-tabs.md §2): a text of the
  * default language left empty in a project language, a translation copied from the original,
- * texts in a language the project does not list, and texts for one intervention, no longer
- * read.
+ * and texts in a language the project does not list.
  */
 export function validateTranslations(project: Project): Issue[] {
   const issues: Issue[] = []
@@ -76,18 +75,6 @@ export function validateTranslations(project: Project): Issue[] {
       const c = cs.concepts[code]
       if (!c) continue
       const at = { conceptCode: code, codeSystem: cs.id, field: 'designation' }
-
-      const ivTexts = c.designations.filter((d) => designationInterventions(d).length > 0)
-      if (ivTexts.length > 0) {
-        issues.push(
-          issue(
-            'concept.intervention-text',
-            'warning',
-            `"${code}" has ${ivTexts.length === 1 ? 'a text' : `${ivTexts.length} texts`} for one intervention. Texts for one intervention are no longer used: open the concept and remove ${ivTexts.length === 1 ? 'it' : 'them'}, or move the wording to a flavour.`,
-            at,
-          ),
-        )
-      }
 
       const unlisted = [
         ...new Set(
