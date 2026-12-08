@@ -37,6 +37,7 @@ export function InterventionTable({
   onOpenActivity,
   onReveal,
   onAdd,
+  reveal,
 }: {
   project: Project
   readOnly: boolean
@@ -47,12 +48,29 @@ export function InterventionTable({
   onOpenActivity?: (activityId: string) => void
   onReveal?: (activityId: string, nodeId: string) => void
   onAdd?: () => void
+  /**
+   * An intervention about to be revealed (picked in the project search). If the filter hides
+   * its row, the filter is cleared; `seq` changes on every pick.
+   */
+  reveal?: { id: string; seq: number }
 }) {
   const lang = project.languages.default
   const [query, setQuery] = useState('')
   const [labels, setLabels] = useState<string[]>([])
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState<string | undefined>(undefined)
+
+  // A new pick clears a filter that hides its row, during render so the row exists before the
+  // overview scrolls to it. Filtering again afterwards is the author's choice.
+  const [revealedSeq, setRevealedSeq] = useState(reveal?.seq)
+  if (reveal && reveal.seq !== revealedSeq) {
+    setRevealedSeq(reveal.seq)
+    const iv = project.interventions.find((i) => i.id === reveal.id)
+    if (iv && !matches(query, labels, lang)(iv)) {
+      setQuery('')
+      setLabels([])
+    }
+  }
 
   const allLabels = useMemo(
     () => collectLabels(project.interventions.map((iv) => iv.labels)),
