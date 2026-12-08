@@ -47,6 +47,8 @@ export function ProjectOverview({
   onShowView,
   deleteNote,
   initialSettingsOpen = false,
+  focusIntervention,
+  onFocusHandled,
 }: {
   /** Open the question named by an expression. */
   onOpen?: (activityId: string, nodeId: string) => void
@@ -66,6 +68,10 @@ export function ProjectOverview({
   deleteNote?: string
   /** Show the project settings as the overview opens (the gear on the project list). */
   initialSettingsOpen?: boolean
+  /** An intervention picked in the project search: selected and revealed. `seq` changes per pick. */
+  focusIntervention?: { id: string; seq: number }
+  /** The pick `seq` has been revealed: the host may forget it. */
+  onFocusHandled?: (seq: number) => void
 } = {}) {
   const project = useProjectSnapshot()
   const canWrite = useCanWrite()
@@ -91,6 +97,24 @@ export function ProjectOverview({
     setSelected(id)
     revealIntervention(id)
   }, [])
+  // A search pick selects its intervention once per pick (`seq`).
+  const [focusedSeq, setFocusedSeq] = useState<number | undefined>(undefined)
+  if (focusIntervention && focusIntervention.seq !== focusedSeq) {
+    setFocusedSeq(focusIntervention.seq)
+    setSelected(focusIntervention.id)
+  }
+  // Then it is scrolled to once the table has drawn the row (the table clears a filter that
+  // hid it), and the pick is handed back so a later visit to the overview starts afresh.
+  const focusId = focusIntervention?.id
+  const focusSeq = focusIntervention?.seq
+  useEffect(() => {
+    if (focusId === undefined || focusSeq === undefined) return
+    const frame = requestAnimationFrame(() => {
+      revealIntervention(focusId)
+      onFocusHandled?.(focusSeq)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusId, focusSeq, onFocusHandled])
   const links = useMemo<IssueLinks>(
     () => ({
       node: onOpen,
@@ -211,6 +235,7 @@ export function ProjectOverview({
           readOnly={!canWrite}
           usage={usage}
           selected={selected}
+          {...(focusIntervention ? { reveal: focusIntervention } : {})}
           onSelectIntervention={(id) => {
             setSelected(id)
           }}

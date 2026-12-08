@@ -28,9 +28,14 @@ Typing a word and pressing **Enter** opens a window with what matches, by source
   expression is listed after the other node hits, showing the field and the expression; a
   decision link whose condition matches is listed under **Links**; an activity whose
   applicability matches is listed with the activities.
+- **Interventions** (since 2026-12-08, RFC `search-interventions`): listed first, by code (name
+  or id), title or label; one found only through its **Applies when** condition (the CQL or the
+  plain-language text beside it) is listed after, showing the condition. Choosing one opens the
+  project overview with the intervention selected and scrolled into view; a table filter that
+  would hide it is cleared.
 
 Choosing a hit opens it: the concept in its dictionary, the activity, or the node or link
-selected on its canvas. Escape, Close and the backdrop close the window. Matching ignores case.
+selected on its canvas, or the intervention on the overview. Escape, Close and the backdrop close the window. Matching ignores case.
 
 ### 2. Several data dictionaries
 
@@ -68,7 +73,7 @@ or a diagnosis, default otherwise) and offers every dictionary.
   default dictionary keep working). A concept linked from the node's own dictionary is written as
   the name only; from any other, as an explicit `concept` reference.
 - `searchProject(project, query)` returns concepts (via `ConceptIndex`), processes,
-  activities and nodes. `ProjectSearchDialog` (editor) renders it.
+  activities, nodes, links and interventions. `ProjectSearchDialog` (editor) renders it.
 
 ### `tricc_oo` (to follow)
 

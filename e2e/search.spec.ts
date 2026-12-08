@@ -341,3 +341,58 @@ test('a repeated question shows a flavour of its concept text, and keeps it afte
   await expect(page.getByTestId('concept-dialog')).toBeVisible()
   await expect(page.getByTestId('concept-display')).toHaveValue('Temperature')
 })
+
+/** A project with one intervention whose applicability reads `age_in_days`, and one activity. */
+async function projectWithIntervention(page: Page, name: string): Promise<void> {
+  await page.getByTestId('new-project').click()
+  await page.getByTestId('new-project-name').fill(name)
+  await page.getByTestId('create-project').click()
+  await page.getByTestId('add-intervention').click()
+  await page.getByTestId('configure-intervention-intervention').click()
+  await page.getByTestId('iv-title-intervention').fill('Young infant')
+  await page.getByTestId('iv-cql-intervention').fill('"age_in_days" < 60')
+  await page.getByTestId('intervention-settings-intervention-save').click()
+  await expect(page.getByTestId('intervention-settings-intervention')).toHaveCount(0)
+  await page.getByTestId('add-activity').click()
+  await page.getByTestId('new-activity-name').fill('Triage')
+  await page.getByTestId('create-activity').click()
+  await expect(page.getByTestId('activity-canvas')).toBeVisible()
+}
+
+test('the project search finds an intervention by its applicability and shows it on the overview', async ({
+  page,
+}) => {
+  await projectWithIntervention(page, 'Intervention search')
+
+  await page.keyboard.press('Control+f')
+  await page.getByTestId('project-search-input').fill('age_in_days')
+  const results = page.getByTestId('project-search-results')
+  const group = results.getByTestId('project-search-interventions')
+  await expect(group).toContainText('Interventions (1)')
+  await expect(group).toContainText('applicability: "age_in_days" < 60')
+  await results.getByTestId('search-hit-intervention-intervention').click()
+  await expect(results).toHaveCount(0)
+  await expect(page.getByTestId('activity-canvas')).toHaveCount(0)
+  await expect(page.getByTestId('intervention-intervention')).toHaveClass(/Mui-selected/)
+
+  // Found by its title too.
+  await page.keyboard.press('Control+f')
+  await page.getByTestId('project-search-input').fill('young')
+  await expect(results.getByTestId('search-hit-intervention-intervention')).toContainText(
+    'Young infant',
+  )
+})
+
+test('picking an intervention clears a table filter that hides it', async ({ page }) => {
+  await projectWithIntervention(page, 'Filtered search')
+  await page.getByTestId('nav-overview').click()
+  await page.getByTestId('intervention-filter').fill('nothing like this')
+  await expect(page.getByTestId('intervention-intervention')).toHaveCount(0)
+
+  await page.keyboard.press('Control+f')
+  await page.getByTestId('project-search-input').fill('young')
+  await page.getByTestId('search-hit-intervention-intervention').click()
+  await expect(page.getByTestId('intervention-intervention')).toBeVisible()
+  await expect(page.getByTestId('intervention-intervention')).toHaveClass(/Mui-selected/)
+  await expect(page.getByTestId('intervention-filter')).toHaveValue('')
+})
