@@ -19,6 +19,7 @@ import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js
 import { CqlExpressionField } from '../cql/CqlExpressionField.js'
 import { tableCallText, tableNamePrefix } from '../cql/TableAssist.js'
 import { AliasSettings, parseAlias } from './AliasSettings.js'
+import { clearCql, cqlText, selectCql, typeCql } from '../cql/testing.js'
 
 /** Table calls in expression fields and aliases (decision-table-editor phase 3). */
 
@@ -118,21 +119,18 @@ describe('table calls in an expression field', () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWith(h, <Field />)
-    await user.type(screen.getByTestId('f'), "DMN('dia")
+    typeCql(screen.getByTestId('f'), "DMN('dia")
     expect(screen.getByTestId('f-tables')).toHaveTextContent('diazepam')
     expect(screen.queryByTestId('f-table-dexamethasone')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('f-table-diazepam'))
-    expect(screen.getByTestId('f')).toHaveValue("DMN('diazepam'")
+    expect(cqlText(screen.getByTestId('f'))).toBe("DMN('diazepam'")
   })
 
   it('shows the signature with the current argument', async () => {
     const h = await harness()
     renderWith(h, <Field initial={`DMN('diazepam', 12, )`} />)
     fireEvent.click(screen.getByTestId('f-edit'))
-    const field = screen.getByTestId('f') as HTMLTextAreaElement
-    field.focus()
-    field.setSelectionRange(20, 20)
-    fireEvent.select(field)
+    selectCql(screen.getByTestId('f'), 20)
     const signature = screen.getByTestId('f-signature')
     expect(signature).toHaveTextContent(`DMN('diazepam', weight, age) → dose (first matching row)`)
     expect(signature.querySelector('strong')).toHaveTextContent('age')
@@ -143,28 +141,28 @@ describe('table calls in an expression field', () => {
     const h = await harness()
     renderWith(h, <Field initial={`DMN('dose_ml', 37 'Cel')`} />)
     fireEvent.click(screen.getByTestId('f-edit'))
-    const field = screen.getByTestId('f') as HTMLTextAreaElement
-    field.focus()
-    field.setSelectionRange(16, 16)
-    fireEvent.select(field)
+    selectCql(screen.getByTestId('f'), 16)
     expect(screen.getByTestId('f-result-type')).toHaveTextContent('Quantity (mL)')
-    const lint = screen.getByTestId('f-lint')
-    expect(lint.querySelector('[data-rule="E_DMN_UNIT"]')).toHaveTextContent('measure different')
-    // The large window lists the same unit problem.
+    // In the editor, on the line of the call; every message of the line is in its hover text.
+    const problem = screen.getByTestId('f-problem')
+    expect(problem.dataset.rule).toContain('E_DMN_UNIT')
+    expect(problem).toHaveAttribute('title', expect.stringContaining('measure different'))
+    // The large window shows the same unit problem in its editor.
     fireEvent.click(screen.getByTestId('f-open-dialog'))
     const window = screen.getByTestId('f-window')
-    expect(
-      within(window).getByTestId('f-dialog-lint').querySelector('[data-rule="E_DMN_UNIT"]'),
-    ).toHaveTextContent('measure different')
+    expect(within(window).getByTestId('f-dialog-problem')).toHaveAttribute(
+      'title',
+      expect.stringContaining('measure different'),
+    )
   })
 
   it('gives each table its result type and unit in completion and the insert menu', async () => {
     const user = userEvent.setup()
     const h = await harness()
     renderWith(h, <Field />)
-    await user.type(screen.getByTestId('f'), "DMN('dose")
+    typeCql(screen.getByTestId('f'), "DMN('dose")
     expect(screen.getByTestId('f-table-dose_ml')).toHaveTextContent('→ Quantity (mL)')
-    await user.clear(screen.getByTestId('f'))
+    clearCql(screen.getByTestId('f'))
     await user.click(screen.getByTestId('f-insert'))
     expect(screen.getByTestId('f-insert-table-dose_ml-type')).toHaveTextContent('→ Quantity (mL)')
     expect(screen.getByTestId('f-insert-table-dexamethasone-type')).toHaveTextContent(
@@ -179,7 +177,7 @@ describe('table calls in an expression field', () => {
     await user.click(screen.getByTestId('f-edit'))
     await user.click(screen.getByTestId('f-insert'))
     await user.click(screen.getByTestId('f-insert-table-diazepam'))
-    expect(screen.getByTestId('f')).toHaveValue(`1 + DMN('diazepam', "weight", "age_in_months")`)
+    expect(cqlText(screen.getByTestId('f'))).toBe(`1 + DMN('diazepam', "weight", "age_in_months")`)
   })
 
   it('shows unknown tables, argument counts and result types in place', async () => {

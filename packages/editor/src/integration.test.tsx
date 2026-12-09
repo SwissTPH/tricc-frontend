@@ -32,6 +32,7 @@ import { LibraryView, type LibraryKind } from './project/LibraryView.js'
 import { DictionaryView } from './terminology/DictionaryView.js'
 import { ActivitySettings, goToCallers } from './activity/ActivitySettings.js'
 import { nextTrail } from './project/Breadcrumbs.js'
+import { cqlText, typeCql } from './cql/testing.js'
 
 /**
  * Integration: store, editor and serializer together, driven through the real runtime
@@ -345,7 +346,7 @@ describe('validation surfaces in the UI', () => {
     ).toHaveTextContent('(column 10)')
     await user.clear(field)
     await user.type(field, '"weight" not in "list"')
-    expect(screen.queryByTestId('field-calculate-lint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-calculate-problem')).not.toBeInTheDocument()
   })
 
   it('shows a calculation as CQL and names a broken quote without rewriting it', async () => {
@@ -356,13 +357,14 @@ describe('validation surfaces in the UI', () => {
     await user.click(screen.getByTestId('add-calculate'))
     const field = screen.getByTestId('field-calculate')
     await user.type(field, '"age')
-    expect(screen.getByTestId('field-calculate-lint')).toHaveTextContent(/closing quote/)
+    // Shown in the editor, at the end of the line, as in an IDE.
+    expect(screen.getByTestId('field-calculate-problem')).toHaveTextContent(/closing quote/)
 
     await user.clear(field)
     const expression = '"age_in_days" < 60 and "CHE.B6.DE07" > 9'
     await user.type(field, expression)
 
-    expect(screen.queryByTestId('field-calculate-lint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-calculate-problem')).not.toBeInTheDocument()
     const display = screen.getByTestId('field-calculate-display')
     expect(display.querySelector('.tricc-cql__name')).toHaveTextContent('age_in_days')
     expect(display).toHaveTextContent('CHE.B6.DE07')
@@ -386,12 +388,12 @@ describe('validation surfaces in the UI', () => {
 
     await user.click(screen.getByTestId('tab-nodes'))
     await user.click(screen.getByTestId('add-calculate'))
-    await user.type(screen.getByTestId('field-calculate'), '"CHE.B6.DE07" > 9')
+    typeCql(screen.getByTestId('field-calculate'), '"CHE.B6.DE07" > 9')
 
     const term = screen.getByTestId('field-calculate-term-0')
     expect(term).toHaveTextContent('Weight (kilograms)')
     expect(term).toHaveAttribute('title', 'Weight (kilograms) — CHE.B6.DE07')
-    expect(screen.getByTestId('field-calculate')).toHaveValue('"CHE.B6.DE07" > 9')
+    expect(cqlText(screen.getByTestId('field-calculate'))).toBe('"CHE.B6.DE07" > 9')
 
     await user.click(screen.getByTestId('field-calculate-about-0'))
     expect(screen.getByTestId('field-calculate-card-0')).toHaveTextContent('Question in Triage')
@@ -1289,7 +1291,7 @@ describe('activity settings and delete', () => {
     expect(screen.getByTestId('act-name')).toHaveAttribute('placeholder', 'triage')
     await user.type(screen.getByTestId('act-name'), 'triage_page')
     await user.type(screen.getByTestId('act-intent'), 'Children under five')
-    fireEvent.change(screen.getByTestId('act-cql'), { target: { value: 'AgeInMonths() < 60' } })
+    typeCql(screen.getByTestId('act-cql'), 'AgeInMonths() < 60')
     await user.click(screen.getByTestId('activity-settings-save'))
     expect(screen.queryByTestId('activity-settings')).not.toBeInTheDocument()
 

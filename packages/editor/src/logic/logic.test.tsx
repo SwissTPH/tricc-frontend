@@ -21,6 +21,7 @@ import {
 import { TriccRuntimeProvider } from '../runtime/context.js'
 import { ProjectWorkspace } from '../project/ProjectWorkspace.js'
 import { retrievalReads } from '../terminology/DictionaryView.js'
+import { clearCql, cqlText, selectCql, typeCql } from '../cql/testing.js'
 
 /** The Logic tab and the function page (feature/20261201-calculate-functions.md §3, phase 2). */
 
@@ -244,7 +245,7 @@ describe('the function page', () => {
     await user.click(screen.getByTestId('function-body-insert'))
     expect(screen.getByTestId('function-body-insert-parameter-age')).toBeInTheDocument()
     await user.click(screen.getByTestId('function-body-insert-parameter-age'))
-    await user.type(screen.getByTestId('function-body'), ' >= Twice(9)')
+    typeCql(screen.getByTestId('function-body'), ' >= Twice(9)')
     await user.click(screen.getByTestId('function-save'))
 
     const project = snapshot(h)
@@ -314,8 +315,8 @@ describe('the function page', () => {
 
     await user.click(screen.getByTestId('function-body-edit'))
     const body = screen.getByTestId('function-body')
-    await user.clear(body)
-    await user.type(body, 'x + x')
+    clearCql(body)
+    typeCql(body, 'x + x')
     await user.click(screen.getByTestId('function-save'))
 
     const project = snapshot(h)
@@ -334,11 +335,17 @@ describe('the function page', () => {
     await user.click(screen.getByTestId('function-add'))
     await user.type(screen.getByTestId('function-code'), 'Twice')
     expect(screen.getByTestId('function-save')).toBeDisabled()
-    expect(screen.getByTestId('function-body-lint')).toHaveTextContent('already a function Twice')
+    expect(screen.getByTestId('function-body-problem')).toHaveAttribute(
+      'title',
+      expect.stringContaining('already a function Twice'),
+    )
     await user.clear(screen.getByTestId('function-code'))
     await user.type(screen.getByTestId('function-code'), 'Loop')
-    await user.type(screen.getByTestId('function-body'), 'Loop(1)')
-    expect(screen.getByTestId('function-body-lint')).toHaveTextContent('calls itself (Loop > Loop)')
+    typeCql(screen.getByTestId('function-body'), 'Loop(1)')
+    expect(screen.getByTestId('function-body-problem')).toHaveAttribute(
+      'title',
+      expect.stringContaining('calls itself (Loop > Loop)'),
+    )
   })
 })
 
@@ -482,10 +489,7 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     renderWorkspace(h)
     await openCalculate(user)
     fireEvent.click(screen.getByTestId('field-calculate-edit'))
-    const source = screen.getByTestId('field-calculate') as HTMLTextAreaElement
-    source.focus()
-    source.setSelectionRange(10, 10)
-    fireEvent.select(source)
+    selectCql(screen.getByTestId('field-calculate'), 10)
     expect(screen.getByTestId('field-calculate-signature')).toHaveTextContent("DMN('t'")
     await user.click(screen.getByTestId('field-calculate-open-table'))
     expect(screen.getByTestId('table-editor')).toBeInTheDocument()
@@ -522,10 +526,10 @@ define function IsAdult(age Integer, declared Boolean) returns Boolean:
     await user.click(screen.getByTestId('function-body-edit'))
     await user.click(screen.getByTestId('function-body-insert'))
     await user.click(screen.getByTestId('function-body-insert-project-function-Twice'))
-    expect((screen.getByTestId('function-body') as HTMLTextAreaElement).value).toContain('Twice(x)')
+    expect(cqlText(screen.getByTestId('function-body'))).toContain('Twice(x)')
     const body = screen.getByTestId('function-body')
-    await user.clear(body)
-    await user.type(body, 'Twi')
+    clearCql(body)
+    typeCql(body, 'Twi')
     expect(screen.getByTestId('function-body-complete-fn-Twice')).toBeInTheDocument()
   })
 

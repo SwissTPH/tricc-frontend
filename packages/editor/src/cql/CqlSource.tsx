@@ -5,8 +5,18 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
+  type CSSProperties,
 } from 'react'
+import { Compartment, EditorState, Prec } from '@codemirror/state'
+import {
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view'
+import { bracketMatching } from '@codemirror/language'
+import { insertNewline, standardKeymap } from '@codemirror/commands'
 import type { Project } from '@tricc/core'
 import { presentCql } from './present.js'
 import {
@@ -18,6 +28,26 @@ import {
 } from './complete.js'
 import { TableAssist, tableNamePrefix } from './TableAssist.js'
 import type { CqlMark } from './lint.js'
+import {
+  cqlDecorations,
+  cqlSize,
+  cqlTheme,
+  external,
+  problemFit,
+  problemGutter,
+  problemTooltip,
+  setRanges,
+  useDarkScheme,
+  type CqlDiagnostic,
+} from './codemirror.js'
+
+/** A validation problem of the expression (`Issue` of `@tricc/core`, the fields used here). */
+export interface CqlIssue {
+  rule: string
+  severity: string
+  message: string
+  location?: { range?: [number, number] }
+}
 
 export interface CqlSourceHandle {
   /** Insert at the cursor (or over the selection); `select` is relative to `text`. */
@@ -26,17 +56,6 @@ export interface CqlSourceHandle {
   /** Put the cursor or a selection, and focus. */
   select: (start: number, end?: number) => void
 }
-
-const NAVIGATION = new Set([
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Home',
-  'End',
-  'PageUp',
-  'PageDown',
-])
 
 /** The complete reference `"…"` ending just before `at` (Backspace) or starting at `at` (Delete). */
 export function referenceAround(
@@ -56,9 +75,9 @@ export function referenceAround(
 }
 
 /**
- * The CQL side (feature/20261128-cql-editor-and-readable-view.md §1.5): a textarea over a
- * highlighted copy of the text, with error marks, completion at the cursor and signature help.
- * The textarea holds the stored text unchanged.
+ * The CQL side (feature/20261128-cql-editor-and-readable-view.md §1.5): a CodeMirror editor with
+ * token colours, error marks, completion at the cursor and signature help. The editor holds the
+ * stored text unchanged; its look follows the app's light or dark scheme.
  */
 export const CqlSource = forwardRef<
   CqlSourceHandle,
@@ -72,6 +91,8 @@ export const CqlSource = forwardRef<
     project: Project
     complete: Omit<CompletionContext, 'testId' | 'project'>
     marks: CqlMark[]
+    /** Problems found by validation (tables, functions), at their call when it is known. */
+    issues?: CqlIssue[]
     highlight?: [number, number] | null
     /** The cursor moved: the range of the token it is in, for the readable side. */
     onPoint?: (range: [number, number] | null) => void
@@ -92,6 +113,7 @@ export const CqlSource = forwardRef<
     project,
     complete,
     marks,
+    issues,
     highlight,
     onPoint,
     onChange,
@@ -101,11 +123,18 @@ export const CqlSource = forwardRef<
   },
   ref,
 ) {
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const layerRef = useRef<HTMLPreElement>(null)
-  const caretRef = useRef<HTMLSpanElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<EditorView | null>(null)
+  const [compartments] = useState(() => ({
+    editable: new Compartment(),
+    attributes: new Compartment(),
+    scheme: new Compartment(),
+    gutter: new Compartment(),
+    size: new Compartment(),
+  }))
+  const dark = useDarkScheme()
   const [cursor, setCursor] = useState<number | null>(null)
-  const last = useRef<{ start: number; end: number }>({ start: value.length, end: value.length })
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [caret, setCaret] = useState<{ top: number; left: number } | null>(null)
@@ -114,34 +143,46 @@ export const CqlSource = forwardRef<
   const [typing, setTyping] = useState(false)
   const [scope, setScope] = useState<NameScope>('main')
 
-  const place = (start: number, end = start) => {
-    requestAnimationFrame(() => {
-      inputRef.current?.focus()
-      inputRef.current?.setSelectionRange(start, end)
-      setCursor(start === end ? start : null)
-      last.current = { start, end }
-    })
-  }
-
+  /** Replace `[from, to)` by `text` as one change of the author's, then put the cursor. */
   const replace = (from: number, to: number, text: string, select?: [number, number]) => {
-    onChange(value.slice(0, from) + text + value.slice(to))
-    if (select) place(from + select[0], from + select[1])
-    else place(from + text.length)
+    const view = viewRef.current
+    if (!view) return
+    view.dispatch({
+      changes: { from, to, insert: text },
+      selection: select
+        ? { anchor: from + select[0], head: from + select[1] }
+        : { anchor: from + text.length },
+      userEvent: 'input.complete',
+      scrollIntoView: true,
+    })
+    view.focus()
   }
 
   useImperativeHandle(ref, () => ({
     insert: (text, select, spaced = true) => {
-      const { start, end } = last.current
-      const from = Math.min(start, value.length)
-      const to = Math.min(end, value.length)
-      const sep = spaced && from > 0 && !/\s/.test(value[from - 1]!) ? ' ' : ''
+      const view = viewRef.current
+      if (!view) return
+      const { from, to } = view.state.selection.main
+      const doc = view.state.doc.toString()
+      const sep = spaced && from > 0 && !/\s/.test(doc[from - 1]!) ? ' ' : ''
       const shifted = select
         ? ([select[0] + sep.length, select[1] + sep.length] as [number, number])
         : undefined
       replace(from, to, sep + text, shifted)
     },
-    focus: () => inputRef.current?.focus(),
-    select: (start, end = start) => place(start, end),
+    focus: () => viewRef.current?.focus(),
+    // After an undo the new text arrives with the next render: place the cursor after it.
+    select: (start, end = start) =>
+      requestAnimationFrame(() => {
+        const view = viewRef.current
+        if (!view) return
+        const n = view.state.doc.length
+        view.dispatch({
+          selection: { anchor: Math.min(start, n), head: Math.min(end, n) },
+          scrollIntoView: true,
+        })
+        view.focus()
+      }),
   }))
 
   const ctx = useMemo<CompletionContext>(
@@ -155,31 +196,6 @@ export const CqlSource = forwardRef<
   const typingTable = typing && cursor !== null && !!tableNamePrefix(value, cursor, project)
   const call = cursor !== null ? functionCallAt(value, cursor, complete.functions) : undefined
 
-  const track = (el: HTMLTextAreaElement) => {
-    last.current = { start: el.selectionStart, end: el.selectionEnd }
-    const at = el.selectionStart === el.selectionEnd ? el.selectionStart : null
-    setCursor(at)
-    setActive(0)
-    if (onPoint) onPoint(at === null ? [el.selectionStart, el.selectionEnd] : tokenAt(value, at))
-  }
-
-  useLayoutEffect(() => {
-    const mark = caretRef.current
-    const next =
-      key !== null && key !== dismissed && mark
-        ? { top: mark.offsetTop, left: mark.offsetLeft }
-        : null
-    setCaret((prev) => (prev?.top === next?.top && prev?.left === next?.left ? prev : next))
-  }, [key, dismissed, cursor, value])
-
-  // Grow with the wrapped text (not in the large window, where it fills the height).
-  useLayoutEffect(() => {
-    const el = inputRef.current
-    if (!el || fill) return
-    el.style.height = 'auto'
-    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`
-  }, [value, fill])
-
   const accept = (index: number) => {
     const item = shown?.items[index]
     if (!shown || !item || item.disabled || cursor === null) return
@@ -187,99 +203,273 @@ export const CqlSource = forwardRef<
     setTyping(false)
   }
 
-  const lines = Math.max(rows, value.split('\n').length)
-  const at = marks.find((m) => m.at)?.at
+  // The editor's handlers are made once: they read what they need from here.
+  const live = useRef({ shown, active, key, typing, singleLine, accept, onChange, onPoint })
+  live.current = { shown, active, key, typing, singleLine, accept, onChange, onPoint }
+  const history = useRef({ onUndo, onRedo })
+  history.current = { onUndo, onRedo }
+
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+
+    /** The cursor (or selection) moved: completion, signature help and the readable side follow. */
+    const track = (view: EditorView) => {
+      const sel = view.state.selection.main
+      const at = sel.empty ? sel.head : null
+      setCursor(at)
+      setActive(0)
+      live.current.onPoint?.(
+        at === null ? [sel.from, sel.to] : tokenAt(view.state.doc.toString(), at),
+      )
+    }
+    const shownKeys = (run: () => void) => () => {
+      if (!live.current.shown) return false
+      run()
+      return true
+    }
+    const removeReference = (side: 'before' | 'after') => (view: EditorView) => {
+      const sel = view.state.selection.main
+      if (live.current.typing || !sel.empty) return false
+      const range = referenceAround(view.state.doc.toString(), sel.head, side)
+      if (!range) return false
+      view.dispatch({
+        changes: { from: range[0], to: range[1] },
+        userEvent: side === 'before' ? 'delete.backward' : 'delete.forward',
+      })
+      return true
+    }
+    const redo = () => {
+      history.current.onRedo?.()
+      return true
+    }
+
+    const view = new EditorView({
+      parent: host,
+      state: EditorState.create({
+        doc: value,
+        // Insert adds at the end until the author puts the cursor somewhere.
+        selection: { anchor: value.length },
+        extensions: [
+          Prec.highest(
+            keymap.of([
+              {
+                key: 'Mod-z',
+                preventDefault: true,
+                run: () => {
+                  history.current.onUndo?.()
+                  return true
+                },
+              },
+              { key: 'Mod-Shift-z', preventDefault: true, run: redo },
+              // Shift makes the key `Z`, which some keyboards report without a key code.
+              { key: 'Mod-Z', preventDefault: true, run: redo },
+              { key: 'Mod-y', preventDefault: true, run: redo },
+              {
+                key: 'ArrowDown',
+                run: shownKeys(() => {
+                  const n = live.current.shown!.items.length
+                  if (n) setActive((i) => (i + 1) % n)
+                }),
+              },
+              {
+                key: 'ArrowUp',
+                run: shownKeys(() => {
+                  const n = live.current.shown!.items.length
+                  if (n) setActive((i) => (i + n - 1) % n)
+                }),
+              },
+              { key: 'Tab', run: shownKeys(() => live.current.accept(live.current.active)) },
+              {
+                key: 'Enter',
+                run: (v) => {
+                  if (live.current.shown) live.current.accept(live.current.active)
+                  else if (!live.current.singleLine) insertNewline(v)
+                  return true
+                },
+              },
+              {
+                key: 'Escape',
+                stopPropagation: true,
+                run: shownKeys(() => setDismissed(live.current.key)),
+              },
+              { key: 'Backspace', run: removeReference('before') },
+              { key: 'Delete', run: removeReference('after') },
+            ]),
+          ),
+          keymap.of(standardKeymap),
+          EditorView.lineWrapping,
+          bracketMatching(),
+          highlightActiveLine(),
+          compartments.gutter.of([]),
+          compartments.size.of([]),
+          EditorState.tabSize.of(2),
+          cqlDecorations,
+          problemTooltip,
+          problemFit,
+          cqlTheme,
+          compartments.editable.of([]),
+          compartments.attributes.of([]),
+          compartments.scheme.of([]),
+          EditorView.domEventHandlers({
+            mousedown: () => {
+              setTyping(false)
+              return false
+            },
+          }),
+          EditorView.updateListener.of((u) => {
+            const own = !u.transactions.some((tr) => tr.annotation(external))
+            if (u.docChanged && own) {
+              live.current.onChange(u.state.doc.toString())
+              const typed = u.transactions.some(
+                (tr) =>
+                  (tr.isUserEvent('input') || tr.isUserEvent('delete')) &&
+                  !tr.isUserEvent('input.complete'),
+              )
+              if (typed) setTyping(true)
+            }
+            if (u.selectionSet || u.docChanged) {
+              if (u.transactions.some((tr) => tr.isUserEvent('select'))) setTyping(false)
+              track(u.view)
+            }
+            if (u.focusChanged) {
+              if (u.view.hasFocus) track(u.view)
+              else {
+                setCursor(null)
+                setTyping(false)
+              }
+            }
+          }),
+        ],
+      }),
+    })
+    viewRef.current = view
+    return () => {
+      view.destroy()
+      viewRef.current = null
+    }
+    // The editor is made once; the effects below keep it in step with the props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // The text changed outside the editor (undo, revert, another field): only the part that differs.
+  useLayoutEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    const doc = view.state.doc.toString()
+    if (doc === value) return
+    let p = 0
+    while (p < doc.length && p < value.length && doc[p] === value[p]) p++
+    let q = 0
+    while (
+      q < doc.length - p &&
+      q < value.length - p &&
+      doc[doc.length - 1 - q] === value[value.length - 1 - q]
+    )
+      q++
+    view.dispatch({
+      changes: { from: p, to: doc.length - q, insert: value.slice(p, value.length - q) },
+      annotations: external.of(true),
+    })
+  }, [value])
+
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.editable.reconfigure([
+        EditorView.editable.of(!readOnly),
+        EditorState.readOnly.of(readOnly),
+      ]),
+    })
+  }, [readOnly, compartments])
+
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.size.reconfigure(cqlSize(rows, !!fill)),
+    })
+  }, [rows, fill, compartments])
+
+  // Line numbers in the large window, where an expression runs over many lines.
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.gutter.reconfigure(
+        fill ? [problemGutter, lineNumbers(), highlightActiveLineGutter()] : [],
+      ),
+    })
+  }, [fill, compartments])
+
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.scheme.reconfigure(EditorView.darkTheme.of(dark)),
+    })
+  }, [dark, compartments])
+
+  const expanded = !!shown
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.attributes.reconfigure(
+        EditorView.contentAttributes.of({
+          id,
+          'data-testid': testId,
+          'aria-labelledby': `${id}-label`,
+          'aria-readonly': String(readOnly),
+          'aria-autocomplete': 'list',
+          'aria-expanded': String(expanded),
+          spellcheck: 'false',
+          autocapitalize: 'off',
+          autocorrect: 'off',
+          autocomplete: 'off',
+        }),
+      ),
+    })
+  }, [id, testId, readOnly, expanded, compartments])
+
+  const diagnostics = useMemo<CqlDiagnostic[]>(
+    () => [
+      ...marks.map((m) => ({ message: m.message, severity: m.severity, at: m.at })),
+      ...(issues ?? []).map((i) => ({
+        message: i.message,
+        severity: i.severity,
+        at: i.location?.range,
+        rule: i.rule,
+      })),
+    ],
+    [marks, issues],
+  )
+  // Compared by content: a new array of the same problems changes nothing.
+  const diagnosticsKey = JSON.stringify(diagnostics)
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: setRanges.of({ diagnostics, highlight, testId }),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagnosticsKey, highlight?.[0], highlight?.[1], testId])
+
+  // The suggestions open under the cursor.
+  useLayoutEffect(() => {
+    const view = viewRef.current
+    const box = boxRef.current
+    let next: { top: number; left: number } | null = null
+    if (view && box && key !== null && key !== dismissed && cursor !== null) {
+      try {
+        const at = view.coordsAtPos(Math.min(cursor, view.state.doc.length))
+        const rect = box.getBoundingClientRect()
+        if (at) next = { top: at.bottom - rect.top + 2, left: at.left - rect.left }
+      } catch {
+        // No layout (a test without one): the list stays under the field.
+      }
+    }
+    setCaret((prev) => (prev?.top === next?.top && prev?.left === next?.left ? prev : next))
+  }, [key, dismissed, cursor, value])
+
   return (
     <div
       className={fill ? 'tricc-cql-src tricc-cql-src--fill' : 'tricc-cql-src'}
+      style={fill ? FILL : undefined}
       data-readonly={readOnly || undefined}
       data-own-undo
     >
-      <div className="tricc-cql-src__box">
-        <pre ref={layerRef} className="tricc-cql-src__layer" aria-hidden="true">
-          {highlightLayer(value, { error: at, highlight, caret: shown ? cursor : null, caretRef })}
-          {'\n'}
-        </pre>
-        <textarea
-          id={id}
-          ref={inputRef}
-          rows={lines}
-          className="tricc-cql-src__input tricc-cql__input"
-          data-testid={testId}
-          value={value}
-          readOnly={readOnly}
-          disabled={readOnly}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          aria-autocomplete="list"
-          aria-expanded={!!shown}
-          onChange={(e) => {
-            onChange(e.target.value)
-            setTyping(true)
-            track(e.target)
-          }}
-          onSelect={(e) => track(e.currentTarget)}
-          onClick={(e) => {
-            setTyping(false)
-            track(e.currentTarget)
-          }}
-          onBlur={() => {
-            setCursor(null)
-            setTyping(false)
-          }}
-          onScroll={(e) => {
-            if (layerRef.current) layerRef.current.scrollTop = e.currentTarget.scrollTop
-          }}
-          onKeyDown={(e) => {
-            const mod = (e.ctrlKey || e.metaKey) && !e.altKey
-            const k = e.key.toLowerCase()
-            if (mod && (k === 'z' || k === 'y')) {
-              e.preventDefault()
-              if (k === 'y' || e.shiftKey) onRedo?.()
-              else onUndo?.()
-              return
-            }
-            if (shown) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                const n = shown.items.length
-                if (n) setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
-                return
-              }
-              if (e.key === 'Enter' || e.key === 'Tab') {
-                e.preventDefault()
-                accept(active)
-                return
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                setDismissed(key)
-                return
-              }
-            }
-            if (NAVIGATION.has(e.key)) setTyping(false)
-            const el = e.currentTarget
-            if (
-              !typing &&
-              (e.key === 'Backspace' || e.key === 'Delete') &&
-              el.selectionStart === el.selectionEnd
-            ) {
-              const ref = referenceAround(
-                value,
-                el.selectionStart,
-                e.key === 'Backspace' ? 'before' : 'after',
-              )
-              if (ref) {
-                e.preventDefault()
-                replace(ref[0], ref[1], '')
-                return
-              }
-            }
-            if (singleLine && e.key === 'Enter') e.preventDefault()
-          }}
-        />
+      <div ref={boxRef} className="tricc-cql-src__box" style={fill ? FILL : undefined}>
+        <div ref={hostRef} className="tricc-cql-src__host" style={fill ? FILL : undefined} />
         {shown && (
           <ul
             className="tricc-cql-src__complete"
@@ -289,10 +479,10 @@ export const CqlSource = forwardRef<
             style={
               caret
                 ? {
-                    top: caret.top + 20,
+                    top: caret.top,
                     left: Math.max(
                       0,
-                      Math.min(caret.left - 8, (inputRef.current?.offsetWidth ?? 0) - 256),
+                      Math.min(caret.left - 8, (boxRef.current?.offsetWidth ?? 0) - 256),
                     ),
                   }
                 : undefined
@@ -372,6 +562,14 @@ export const CqlSource = forwardRef<
   )
 })
 
+/** In the large window the field, its frame and the editor's host take the whole height. */
+const FILL: CSSProperties = {
+  flex: '1 1 auto',
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: 0,
+}
+
 /** The token range the cursor is in. */
 function tokenAt(text: string, at: number): [number, number] | null {
   let offset = 0
@@ -381,51 +579,4 @@ function tokenAt(text: string, at: number): [number, number] | null {
     offset = end
   }
   return null
-}
-
-/** The highlighted copy behind the textarea: token colours, the error mark, the linked range. */
-function highlightLayer(
-  text: string,
-  opts: {
-    error?: [number, number]
-    highlight?: [number, number] | null
-    caret: number | null
-    caretRef: React.RefObject<HTMLSpanElement>
-  },
-): ReactNode[] {
-  const out: ReactNode[] = []
-  let offset = 0
-  let key = 0
-  const cuts = new Set<number>()
-  for (const r of [opts.error, opts.highlight ?? undefined]) if (r) r.forEach((n) => cuts.add(n))
-  if (opts.caret !== null) cuts.add(opts.caret)
-  for (const t of presentCql(text).tokens) {
-    // Split a token at the mark boundaries so each piece gets its own classes.
-    const points = [
-      offset,
-      ...[...cuts].filter((n) => n > offset && n < offset + t.text.length).sort((a, b) => a - b),
-      offset + t.text.length,
-    ]
-    for (let p = 0; p < points.length - 1; p++) {
-      const from = points[p]!
-      const to = points[p + 1]!
-      if (from === opts.caret) out.push(<span key={`c${key++}`} ref={opts.caretRef} />)
-      const piece = text.slice(from, to)
-      // Colour only: anything changing widths would move the text off the caret.
-      const cls = [`tricc-cql-src__tok--${t.kind}`]
-      if (opts.error && from < opts.error[1] && opts.error[0] < to)
-        cls.push('tricc-cql-src__tok--error')
-      if (opts.highlight && from < opts.highlight[1] && opts.highlight[0] < to)
-        cls.push('is-linked')
-      out.push(
-        <span key={key++} className={cls.join(' ')}>
-          {piece}
-        </span>,
-      )
-    }
-    offset += t.text.length
-  }
-  if (opts.caret !== null && opts.caret >= offset)
-    out.push(<span key={`c${key}`} ref={opts.caretRef} />)
-  return out
 }

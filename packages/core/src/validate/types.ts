@@ -26,6 +26,8 @@ export interface IssueLocation {
   functionCode?: string
   /** A language of the project, for a concept text (feature/20261207-concept-language-tabs.md). */
   language?: string
+  /** In an expression: the offsets `[from, to)` of the text the issue is about (a call). */
+  range?: [number, number]
 }
 
 export interface Issue {

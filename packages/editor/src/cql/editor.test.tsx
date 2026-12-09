@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useState } from 'react'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createProject, createTriccRuntime, type Project } from '@tricc/core'
 import {
@@ -15,6 +15,7 @@ import { CQL_DUAL_MIN, changedEnd, paneLayout } from './CqlEditor.js'
 import { completionAt, functionCallAt } from './complete.js'
 import { offsetRange, syntaxMessage } from './lint.js'
 import { referenceAround } from './CqlSource.js'
+import { clearCql, cqlText, selectCql, typeCql } from './testing.js'
 
 /** feature/20261128-cql-editor-and-readable-view.md §3 */
 
@@ -90,15 +91,15 @@ describe('readable view', () => {
     expect(within(window).getByTestId('f-dialog-editor')).toHaveAttribute('data-folded', 'source')
     expect(within(window).queryByTestId('f-dialog-edit')).not.toBeInTheDocument()
     await user.click(within(window).getByTestId('f-dialog-unfold-source'))
-    expect(within(window).getByTestId('f-dialog')).toHaveValue(LONG)
-    expect(within(window).getByTestId('f-dialog')).toBeDisabled()
+    expect(cqlText(within(window).getByTestId('f-dialog'))).toBe(LONG)
+    expect(within(window).getByTestId('f-dialog')).toHaveAttribute('contenteditable', 'false')
   })
 
   it('opens the editor from Edit and returns to the readable view with Done', async () => {
     const user = userEvent.setup()
     await renderField({ initial: '"weight" > 3' })
     await user.click(screen.getByTestId('f-edit'))
-    expect(screen.getByTestId('f')).toHaveValue('"weight" > 3')
+    expect(cqlText(screen.getByTestId('f'))).toBe('"weight" > 3')
     await user.click(screen.getByTestId('f-done'))
     expect(screen.queryByTestId('f')).not.toBeInTheDocument()
     expect(screen.getByTestId('f-display')).toHaveTextContent('weight')
@@ -128,10 +129,7 @@ describe('editor', () => {
     const user = userEvent.setup()
     const field = await renderField({ initial: '1 + 2' })
     await user.click(screen.getByTestId('f-edit'))
-    const input = screen.getByTestId('f') as HTMLTextAreaElement
-    input.focus()
-    input.setSelectionRange(1, 1)
-    input.dispatchEvent(new Event('select', { bubbles: true }))
+    selectCql(screen.getByTestId('f'), 1)
     await user.click(screen.getByTestId('f-insert'))
     await user.click(screen.getByTestId('f-insert-function-Round'))
     expect(field.value()).toBe('1 Round(value, precision) + 2')
@@ -140,7 +138,7 @@ describe('editor', () => {
   it('completes a quoted name and a function as you type', async () => {
     const user = userEvent.setup()
     const field = await renderField()
-    await user.type(screen.getByTestId('f'), 'AgeInM')
+    typeCql(screen.getByTestId('f'), 'AgeInM')
     expect(screen.getByTestId('f-complete')).toHaveTextContent('age in months')
     await user.keyboard('{Enter}')
     expect(field.value()).toBe('AgeInMonths()')
@@ -160,7 +158,7 @@ describe('history and cancel', () => {
   it('undoes a burst of typing in one step, and an insertion in another', async () => {
     const user = userEvent.setup()
     const field = await renderField()
-    await user.type(screen.getByTestId('f'), '1 + ')
+    typeCql(screen.getByTestId('f'), '1 + ')
     await user.click(screen.getByTestId('f-insert'))
     await user.click(screen.getByTestId('f-insert-function-Today'))
     expect(field.value()).toBe('1 + Today()')
@@ -177,12 +175,11 @@ describe('history and cancel', () => {
     const user = userEvent.setup()
     const field = await renderField({ initial: '1' })
     await user.click(screen.getByTestId('f-edit'))
-    await user.click(screen.getByTestId('f'))
-    await user.keyboard('{End} + 2')
+    typeCql(screen.getByTestId('f'), ' + 2')
     expect(field.value()).toBe('1 + 2')
     await user.keyboard('{Control>}z{/Control}')
     expect(field.value()).toBe('1')
-    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+    await user.keyboard('{Control>}{Shift>}Z{/Shift}{/Control}')
     expect(field.value()).toBe('1 + 2')
   })
 
@@ -190,8 +187,8 @@ describe('history and cancel', () => {
     const user = userEvent.setup()
     const field = await renderField({ initial: '"weight" > 3' })
     await user.click(screen.getByTestId('f-edit'))
-    await user.clear(screen.getByTestId('f'))
-    await user.type(screen.getByTestId('f'), 'oops')
+    clearCql(screen.getByTestId('f'))
+    typeCql(screen.getByTestId('f'), 'oops')
     await user.click(screen.getByTestId('f-cancel'))
     expect(field.value()).toBe('"weight" > 3')
     expect(screen.queryByTestId('f')).not.toBeInTheDocument()
@@ -203,15 +200,18 @@ describe('references', () => {
     const user = userEvent.setup()
     const field = await renderField()
     const input = screen.getByTestId('f')
-    await user.type(input, '1 + "zz')
+    typeCql(input, '1 + "zz')
     expect(screen.getByTestId('f-complete')).toHaveTextContent(
       'Nothing matches in Inputs and calculated',
     )
-    await user.click(input)
+    // A click ends the search.
+    fireEvent.mouseDown(input)
     expect(screen.queryByTestId('f-complete')).not.toBeInTheDocument()
-    await user.keyboard('{End}"')
+    typeCql(input, '"')
     expect(field.value()).toBe('1 + "zz"')
-    await user.keyboard('{ArrowLeft}{ArrowRight}{Backspace}')
+    // Moving the cursor ends typing: Backspace then takes the whole reference.
+    selectCql(input, 8)
+    await user.keyboard('{Backspace}')
     expect(field.value()).toBe('1 + ')
   })
 })
