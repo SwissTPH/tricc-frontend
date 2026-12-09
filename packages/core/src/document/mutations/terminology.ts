@@ -8,7 +8,7 @@ import { setActivityApplicability } from './activity.js'
 import { updateIntervention } from './interventions.js'
 import { setDecisionTable } from './tables.js'
 import { setLibraryEntry } from './libraries.js'
-import { insertConceptAfter, renameConcept, upsertConcept } from './concepts.js'
+import { insertConceptAfter, removeConcept, renameConcept, upsertConcept } from './concepts.js'
 import {
   planConceptCodeChange,
   type ConceptCodeChange,
@@ -33,7 +33,7 @@ export function moveToRetrieval(doc: Y.Doc, activityId: string, nodeId: string):
 }
 
 /**
- * Change a concept's code (feature/20261205-concept-code-change-and-aliases.md §2): every
+ * Change a concept's code (feature/20261209-concept-code-change-and-aliases.md §2): every
  * reference picked renames the concept, some of them split it off to a copy with the new code.
  * The picked references are rewritten; nothing else is. Called in one transaction, so one undo
  * step reverts it all.
@@ -43,7 +43,11 @@ export function changeConceptCode(doc: Y.Doc, change: ConceptCodeChangeInput): C
   const plan = planConceptCodeChange(before, change)
   const retrievals = new Map(projectRetrievals(before).map((r) => [r.code, r]))
 
-  if (plan.mode === 'rename') renameConcept(doc, plan.system, plan.from, plan.concept)
+  if (plan.merge) {
+    // Into an existing concept: it keeps its place; a rename leaves nothing on the old code.
+    upsertConcept(doc, plan.system, plan.concept)
+    if (plan.mode === 'rename') removeConcept(doc, plan.system, plan.from)
+  } else if (plan.mode === 'rename') renameConcept(doc, plan.system, plan.from, plan.concept)
   else insertConceptAfter(doc, plan.system, plan.from, plan.concept)
 
   for (const { activityId, node } of plan.nodes) updateNodeOnly(doc, activityId, node)

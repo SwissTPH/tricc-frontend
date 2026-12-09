@@ -87,10 +87,5 @@
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
-  },
-  "src/terminology/ConceptDialog.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
   }
 }

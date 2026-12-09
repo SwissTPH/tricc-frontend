@@ -3664,6 +3664,29 @@ ul.tricc-aliases {
   font-size: 12px;
   color: var(--tricc-text-muted);
 }
+/* A new code the dictionary already has: how to merge, under the code field. */
+.tricc-change-code__merge {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--tricc-warning);
+  border-radius: 6px;
+}
+.tricc-change-code__merge > p {
+  margin: 0;
+}
+.tricc-change-code__merge-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 899.98px) {
+  .tricc-change-code__merge {
+    grid-column: 1;
+  }
+}
 .tricc-change-code__keep {
   display: flex;
   align-items: center;
