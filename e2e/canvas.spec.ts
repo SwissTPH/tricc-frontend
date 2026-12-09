@@ -347,7 +347,7 @@ test('a select shows each answer, and a link from an answer follows it', async (
   await expect(label).toHaveAttribute('title', 'Fever and a rash today')
   await expect(page.getByTestId('field-branch-condition-display')).toHaveText("Answer('rash')")
   await page.getByTestId('field-branch-condition-edit').click()
-  await expect(page.getByTestId('field-branch-condition')).toHaveValue("Answer('rash')")
+  await expect(page.getByTestId('field-branch-condition')).toHaveText("Answer('rash')")
   await expect(page.getByTestId('edge-answer')).toHaveText('Follows Fever and a rash today.')
   await page.getByTestId('tab-connection').click()
   await expect(page.getByTestId('edge-list')).toContainText('(Fever and a rash tod…)')

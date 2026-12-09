@@ -1073,11 +1073,6 @@ ol.tricc-segment-rows > li::before {
   font-size: 12px;
 }
 
-.tricc-cql__input {
-  min-height: 2.6em;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
 .tricc-cql__read {
   margin: 4px 0 0;
   font-size: 12px;
@@ -1553,6 +1548,13 @@ ol.tricc-segment-rows > li::before {
   /* The sidebar runs the full height of the texts beside it. */
   align-items: stretch;
 }
+/* The languages of the texts, as tabs above the flavours and their fields
+   (feature/20261207-concept-language-tabs.md). */
+.tricc-concept__tabs > .tricc-flavour-pane > .tricc-concept-langs {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-x: auto;
+}
 .tricc-flavour-list {
   display: flex;
   flex-direction: column;
@@ -1620,43 +1622,6 @@ ol.tricc-segment-rows > li::before {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* Translations: each flavour with its own translations under it. */
-.tricc-translation-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.tricc-translation-group + .tricc-translation-group {
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--tricc-border);
-}
-.tricc-translation-group__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 8px 4px;
-}
-.tricc-translation-group__name {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--tricc-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tricc-translation-group__count {
-  flex: none;
-  font-size: 11px;
-  color: var(--tricc-text-muted);
-}
-.tricc-translation-group .tricc-flavour-list__new {
-  margin: 2px 0 0;
 }
 .tricc-concept-dialog .tricc-flavour-detail {
   min-width: 0;
@@ -3138,7 +3103,7 @@ ol.tricc-segment-rows > li::before {
   padding: 0 6px;
 }
 .tricc-cql__read .is-linked,
-.tricc-cql-src__layer .is-linked {
+.tricc-cql-src .is-linked {
   outline: 2px solid var(--tricc-primary);
   outline-offset: 0;
   border-radius: 3px;
@@ -3252,15 +3217,10 @@ ol.tricc-segment-rows > li::before {
   color: var(--tricc-text-muted);
 }
 
-/* The CQL side: a transparent textarea over its highlighted copy. */
+/* The CQL side: a CodeMirror editor, coloured from the same tokens as the rest of the app. Its
+   sizing is part of its theme (cql/codemirror.ts, `cqlSize`). */
 .tricc-cql-src {
   min-width: 0;
-}
-.tricc-cql-src--fill,
-.tricc-cql-src--fill .tricc-cql-src__box {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
 }
 .tricc-cql-src__box {
   position: relative;
@@ -3271,53 +3231,6 @@ ol.tricc-segment-rows > li::before {
 .tricc-cql-src__box:focus-within {
   outline: 2px solid var(--tricc-primary);
   outline-offset: -1px;
-}
-.tricc-cql-src__layer,
-.tricc-cql-src__input {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 6px 8px;
-  border: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  letter-spacing: normal;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-break: normal;
-  tab-size: 2;
-}
-.tricc-cql-src--fill .tricc-cql-src__layer,
-.tricc-cql-src--fill .tricc-cql-src__input {
-  font-size: 13px;
-}
-.tricc-cql-src__layer {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  color: var(--tricc-text);
-}
-.tricc-cql-src__input.tricc-cql-src__input {
-  position: relative;
-  display: block;
-  width: 100%;
-  min-height: 2.6em;
-  overflow: hidden;
-  resize: none;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--tricc-text);
-  outline: none;
-  border-radius: 4px;
-}
-.tricc-cql-src--fill .tricc-cql-src__input.tricc-cql-src__input {
-  flex: 1 1 auto;
-  overflow: auto;
-}
-.tricc-cql-src__input::selection {
-  background: color-mix(in srgb, var(--tricc-primary) 30%, transparent);
-  color: transparent;
 }
 .tricc-cql-src[data-readonly] .tricc-cql-src__box {
   background: var(--tricc-subtle);
@@ -3347,6 +3260,11 @@ ol.tricc-segment-rows > li::before {
   text-decoration: underline wavy var(--tricc-error);
   text-decoration-skip-ink: none;
 }
+.tricc-cql-src__tok--warning {
+  text-decoration: underline wavy var(--tricc-warning);
+  text-decoration-skip-ink: none;
+}
+
 .tricc-cql-src__complete {
   position: absolute;
   z-index: 20;

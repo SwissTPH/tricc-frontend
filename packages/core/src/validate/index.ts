@@ -6,6 +6,7 @@ export {
   type LangValidation,
   type ValidateOptions,
 } from './project.js'
+export { validateTranslations } from './translations.js'
 export { validateRetrievals } from './retrievals.js'
 export { validateTables, expressionTableIssues, conceptExists } from './tables.js'
 export {

@@ -32,6 +32,7 @@ import { LibraryView, type LibraryKind } from './project/LibraryView.js'
 import { DictionaryView } from './terminology/DictionaryView.js'
 import { ActivitySettings, goToCallers } from './activity/ActivitySettings.js'
 import { nextTrail } from './project/Breadcrumbs.js'
+import { cqlText, typeCql } from './cql/testing.js'
 
 /**
  * Integration: store, editor and serializer together, driven through the real runtime
@@ -345,7 +346,7 @@ describe('validation surfaces in the UI', () => {
     ).toHaveTextContent('(column 10)')
     await user.clear(field)
     await user.type(field, '"weight" not in "list"')
-    expect(screen.queryByTestId('field-calculate-lint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-calculate-problem')).not.toBeInTheDocument()
   })
 
   it('shows a calculation as CQL and names a broken quote without rewriting it', async () => {
@@ -356,13 +357,14 @@ describe('validation surfaces in the UI', () => {
     await user.click(screen.getByTestId('add-calculate'))
     const field = screen.getByTestId('field-calculate')
     await user.type(field, '"age')
-    expect(screen.getByTestId('field-calculate-lint')).toHaveTextContent(/closing quote/)
+    // Shown in the editor, at the end of the line, as in an IDE.
+    expect(screen.getByTestId('field-calculate-problem')).toHaveTextContent(/closing quote/)
 
     await user.clear(field)
     const expression = '"age_in_days" < 60 and "CHE.B6.DE07" > 9'
     await user.type(field, expression)
 
-    expect(screen.queryByTestId('field-calculate-lint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-calculate-problem')).not.toBeInTheDocument()
     const display = screen.getByTestId('field-calculate-display')
     expect(display.querySelector('.tricc-cql__name')).toHaveTextContent('age_in_days')
     expect(display).toHaveTextContent('CHE.B6.DE07')
@@ -386,12 +388,12 @@ describe('validation surfaces in the UI', () => {
 
     await user.click(screen.getByTestId('tab-nodes'))
     await user.click(screen.getByTestId('add-calculate'))
-    await user.type(screen.getByTestId('field-calculate'), '"CHE.B6.DE07" > 9')
+    typeCql(screen.getByTestId('field-calculate'), '"CHE.B6.DE07" > 9')
 
     const term = screen.getByTestId('field-calculate-term-0')
     expect(term).toHaveTextContent('Weight (kilograms)')
     expect(term).toHaveAttribute('title', 'Weight (kilograms) — CHE.B6.DE07')
-    expect(screen.getByTestId('field-calculate')).toHaveValue('"CHE.B6.DE07" > 9')
+    expect(cqlText(screen.getByTestId('field-calculate'))).toBe('"CHE.B6.DE07" > 9')
 
     await user.click(screen.getByTestId('field-calculate-about-0'))
     expect(screen.getByTestId('field-calculate-card-0')).toHaveTextContent('Question in Triage')
@@ -1289,7 +1291,7 @@ describe('activity settings and delete', () => {
     expect(screen.getByTestId('act-name')).toHaveAttribute('placeholder', 'triage')
     await user.type(screen.getByTestId('act-name'), 'triage_page')
     await user.type(screen.getByTestId('act-intent'), 'Children under five')
-    fireEvent.change(screen.getByTestId('act-cql'), { target: { value: 'AgeInMonths() < 60' } })
+    typeCql(screen.getByTestId('act-cql'), 'AgeInMonths() < 60')
     await user.click(screen.getByTestId('activity-settings-save'))
     expect(screen.queryByTestId('activity-settings')).not.toBeInTheDocument()
 
@@ -1546,28 +1548,40 @@ describe('data dictionary', () => {
     ])
   })
 
-  it('adds a language card in a one-language project, and saves it once it has a language', async () => {
+  it('translates in a project language tab, the default text as placeholder (concept-language-tabs)', async () => {
     const user = userEvent.setup()
-    const h = await harness(withWeight())
+    const project = withWeight()
+    project.languages = { default: 'en', available: ['en', 'fr'] }
+    const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
+    project.codeSystems[URL]!.concepts['weight']!.designations = [
+      { language: 'en', use: q, value: 'Weigh the child' },
+    ]
+    const h = await harness(project)
     renderWith(h, <DictionaryView open={{ system: URL, code: 'weight' }} onOpen={() => {}} />)
-    await user.click(screen.getByTestId('concept-tab-translations'))
-    expect(screen.getByTestId('concept-languages-empty')).toBeInTheDocument()
-    await user.click(screen.getByTestId('concept-language-add'))
-    await user.type(screen.getByTestId('concept-language-q-display'), 'Pesez l’enfant')
-    expect(screen.getByTestId('concept-dialog-save')).toBeDisabled()
-    await user.type(screen.getByTestId('concept-language-code'), 'fr')
-    expect(screen.getByTestId('concept-language-tab-fr')).toHaveTextContent('Pesez l’enfant')
+    expect(screen.getByTestId('concept-text-langs')).toHaveAttribute('data-value', 'en')
+    expect(screen.getByTestId('concept-flavour-add')).toBeInTheDocument()
+    await user.click(screen.getByTestId('concept-text-lang-fr'))
+    expect(screen.getByTestId('concept-text-langs')).toHaveAttribute('data-value', 'fr')
+    expect(screen.queryByTestId('concept-flavour-add')).not.toBeInTheDocument()
+    expect(screen.getByTestId('concept-text-display')).toHaveAttribute('placeholder', 'Weight (kg)')
+    await user.type(screen.getByTestId('concept-q-display'), 'Pesez l’enfant')
+    await user.type(screen.getByTestId('concept-text-display'), 'Poids (kg)')
+    expect(screen.getByTestId('concept-flavour-tab-default')).toHaveTextContent('Pesez l’enfant')
     await user.click(screen.getByTestId('concept-dialog-save'))
-    expect(h.open.document.snapshot().codeSystems[URL]!.concepts['weight']!.designations).toEqual([
+    const saved = h.open.document.snapshot().codeSystems[URL]!.concepts['weight']!
+    expect(saved.display).toBe('Weight (kg)')
+    expect(saved.designations).toEqual([
+      { language: 'en', use: q, value: 'Weigh the child' },
+      { language: 'fr', use: q, value: 'Pesez l’enfant' },
       {
         language: 'fr',
-        use: { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' },
-        value: 'Pesez l’enfant',
+        use: { system: 'http://terminology.hl7.org/CodeSystem/designation-usage', code: 'display' },
+        value: 'Poids (kg)',
       },
     ])
   })
 
-  it('removes a language with all its texts', async () => {
+  it('a language only the concept has: Remove texts drops it, Add to project lists it', async () => {
     const user = userEvent.setup()
     const project = withWeight()
     const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
@@ -1577,15 +1591,19 @@ describe('data dictionary', () => {
     ]
     const h = await harness(project)
     renderWith(h, <DictionaryView open={{ system: URL, code: 'weight' }} onOpen={() => {}} />)
-    await user.click(screen.getByTestId('concept-tab-translations'))
-    await user.click(screen.getByTestId('concept-language-tab-fr'))
-    expect(screen.getByTestId('concept-language-code')).toHaveValue('fr')
-    await user.click(screen.getByTestId('concept-language-remove'))
-    expect(screen.queryByTestId('concept-language-tab-fr')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('concept-text-lang-fr'))
+    expect(screen.getByTestId('concept-text-lang-fr')).toHaveTextContent('not in project')
+    await user.click(screen.getByTestId('concept-text-lang-remove'))
+    expect(screen.queryByTestId('concept-text-lang-fr')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('concept-text-lang-sw'))
+    await user.click(screen.getByTestId('concept-text-lang-add'))
+    expect(screen.getByTestId('concept-text-lang-sw')).not.toHaveTextContent('not in project')
     await user.click(screen.getByTestId('concept-dialog-save'))
-    expect(h.open.document.snapshot().codeSystems[URL]!.concepts['weight']!.designations).toEqual([
+    const snap = h.open.document.snapshot()
+    expect(snap.codeSystems[URL]!.concepts['weight']!.designations).toEqual([
       { language: 'sw', use: q, value: 'Pima mtoto' },
     ])
+    expect(snap.languages.available).toContain('sw')
   })
 
   it('shows a node concept in short and edits it in the same dialog', async () => {
@@ -1655,46 +1673,6 @@ describe('texts live in the dictionary', () => {
   })
 })
 
-describe('questionnaire text per intervention', () => {
-  it('keeps an intervention text as it is when its language is translated', async () => {
-    const user = userEvent.setup()
-    const project = seed()
-    const url = 'https://tricc.org/CodeSystem/test'
-    const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
-    const community = {
-      language: 'fr',
-      use: q,
-      value: 'Pesez l’enfant (communauté)',
-      extension: [
-        {
-          url: 'https://tricc.org/StructureDefinition/designation-intervention',
-          valueCode: 'community',
-        },
-      ],
-    }
-    project.codeSystems[url] = {
-      id: 'test',
-      url,
-      status: 'draft',
-      content: 'complete',
-      concepts: {
-        weight: { system: url, code: 'weight', display: 'Weight (kg)', designations: [community] },
-      },
-      conceptOrder: ['weight'],
-    }
-    const h = await harness(project)
-    renderWith(h, <DictionaryView open={{ system: url, code: 'weight' }} onOpen={() => {}} />)
-    await user.click(screen.getByTestId('concept-tab-translations'))
-    expect(screen.getByTestId('concept-language-kept')).toBeInTheDocument()
-    await user.type(screen.getByTestId('concept-language-q-display'), 'Pesez l’enfant')
-    await user.click(screen.getByTestId('concept-dialog-save'))
-    expect(h.open.document.snapshot().codeSystems[url]!.concepts['weight']!.designations).toEqual([
-      community,
-      { language: 'fr', use: q, value: 'Pesez l’enfant' },
-    ])
-  })
-})
-
 describe('flavours: other questionnaire texts of a concept', () => {
   const url = 'https://tricc.org/CodeSystem/test'
   const q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
@@ -1755,29 +1733,29 @@ describe('flavours: other questionnaire texts of a concept', () => {
     )
   })
 
-  it('in the dictionary, each flavour has its own translations, one or many', async () => {
+  it('each flavour has its own text in every language tab (develop #9a63bf5, as language tabs)', async () => {
     const user = userEvent.setup()
     const frDefault = { language: 'fr', use: q, value: 'Mesurer la température' }
     const frAgain = { ...again, language: 'fr', value: 'La mesurer encore' }
-    const h = await harness(repeated([base, again, frDefault, frAgain]))
+    const project = repeated([base, again, frDefault, frAgain])
+    project.languages = { default: 'en', available: ['en', 'fr', 'sw'] }
+    const h = await harness(project)
     renderWith(h, <DictionaryView open={{ system: url, code: 'temp' }} onOpen={() => {}} />)
-    await user.click(screen.getByTestId('concept-tab-translations'))
-    // The default texts and the flavour each list their own French translation.
-    expect(screen.getByTestId('concept-translations-default')).toHaveTextContent(
+    await user.click(screen.getByTestId('concept-tab-flavours'))
+    // In French, the default texts and the flavour each show their own translation.
+    await user.click(screen.getByTestId('concept-text-lang-fr'))
+    expect(screen.getByTestId('concept-flavour-tab-default')).toHaveTextContent(
       'Mesurer la température',
     )
-    expect(screen.getByTestId('concept-language-tab-again-fr')).toHaveTextContent(
-      'La mesurer encore',
-    )
-    // The flavour gets a second translation, in a language the default texts do not have.
-    await user.click(screen.getByTestId('concept-language-add-again'))
-    await user.type(screen.getByTestId('concept-language-code'), 'sw')
-    await user.type(screen.getByTestId('concept-language-q-display'), 'Pima tena')
-    expect(screen.getByTestId('concept-translations-again')).toHaveTextContent('2 translations')
-    expect(screen.getByTestId('concept-translations-default')).toHaveTextContent('1 translation')
-    // Removing the flavour's French leaves the default French.
-    await user.click(screen.getByTestId('concept-language-tab-again-fr'))
-    await user.click(screen.getByTestId('concept-language-remove'))
+    expect(screen.getByTestId('concept-flavour-tab-0')).toHaveTextContent('La mesurer encore')
+    // The flavour is translated into Swahili, where the default texts are not.
+    await user.click(screen.getByTestId('concept-text-lang-sw'))
+    await user.click(screen.getByTestId('concept-flavour-tab-0'))
+    await user.type(screen.getByTestId('concept-q-display'), 'Pima tena')
+    // Clearing the flavour's French leaves the default French.
+    await user.click(screen.getByTestId('concept-text-lang-fr'))
+    await user.click(screen.getByTestId('concept-flavour-tab-0'))
+    await user.clear(screen.getByTestId('concept-q-display'))
     await user.click(screen.getByTestId('concept-dialog-save'))
     const saved = h.open.document.snapshot().codeSystems[url]!.concepts['temp']!.designations
     expect(saved).toEqual([
@@ -1793,7 +1771,7 @@ describe('flavours: other questionnaire texts of a concept', () => {
     ])
   })
 
-  it('opened from a node, the concept shows no translations, and keeps them on Save', async () => {
+  it('opened from a node, the concept shows the same language tabs, and keeps other texts on Save', async () => {
     const user = userEvent.setup()
     const fr = { language: 'fr', use: q, value: 'Mesurer la température' }
     const community = {
@@ -1807,12 +1785,14 @@ describe('flavours: other questionnaire texts of a concept', () => {
         },
       ],
     }
-    const h = await harness(repeated([base, fr, community]))
+    const project = repeated([base, fr, community])
+    project.languages = { default: 'en', available: ['en', 'fr'] }
+    const h = await harness(project)
     renderWith(h, <ActivityEditor activityId="triage" />)
     selectNode('t1')
     await user.click(screen.getByTestId('concept-edit'))
-    expect(screen.queryByTestId('concept-language-add')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('concept-languages')).not.toBeInTheDocument()
+    expect(screen.getByTestId('concept-text-lang-fr')).toBeInTheDocument()
+    expect(screen.getByTestId('concept-text-langs')).toHaveAttribute('data-value', 'en')
     await user.type(screen.getByTestId('concept-hint'), 'Axillary')
     await user.click(screen.getByTestId('concept-dialog-save'))
     const saved = h.open.document.snapshot().codeSystems[url]!.concepts['temp']!.designations
@@ -1993,6 +1973,50 @@ describe('project settings and delete', () => {
     expect(h.open.document.snapshot().title).toEqual({ en: 'IMCI 2026' })
     expect(renamed).toEqual(['IMCI 2026'])
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('IMCI 2026')
+  })
+
+  it('adds a project language in the settings, the default kept first (concept-language-tabs)', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWith(h, <ProjectOverview />)
+    await user.click(screen.getByTestId('configure-project'))
+    await user.type(screen.getByTestId('project-languages'), 'fr,')
+    await user.click(screen.getByTestId('project-settings-save'))
+    expect(h.open.document.snapshot().languages).toEqual({ default: 'en', available: ['en', 'fr'] })
+  })
+
+  it('a concept text in a language the project lacks offers to add the language', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    const url = 'https://tricc.org/CodeSystem/test'
+    project.codeSystems[url] = {
+      id: 'test',
+      url,
+      status: 'draft',
+      content: 'complete',
+      concepts: {
+        weight: {
+          system: url,
+          code: 'weight',
+          display: 'Weight',
+          dataType: 'decimal',
+          designations: [
+            {
+              language: 'pt',
+              use: { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' },
+              value: 'Peso',
+            },
+          ],
+        },
+      },
+      conceptOrder: ['weight'],
+    }
+    const h = await harness(project)
+    renderWith(h, <ProjectOverview />)
+    await user.click(screen.getByTestId('tab-validation'))
+    const row = screen.getByTestId('issue-concept.language-not-in-project')
+    await user.click(within(row).getByTestId('issue-fix'))
+    expect(h.open.document.snapshot().languages.available).toEqual(['en', 'pt'])
   })
 
   it('deletes only after confirmation, and says what happens to the files', async () => {

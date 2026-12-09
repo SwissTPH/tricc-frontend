@@ -331,7 +331,6 @@ function RetrievalList({
       )}
       {target && (
         <ConceptDialog
-          translations
           target={target}
           onClose={() => onOpen(undefined)}
           onOpenNode={onOpenNode}
