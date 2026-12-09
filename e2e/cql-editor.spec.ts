@@ -72,3 +72,54 @@ test('a long expression is folded to three lines with Show all', async ({ page }
   )
   await expect(page.getByTestId('field-calculate-dialog-display')).toContainText('7 is 7')
 })
+
+test('typing over a selection of several lines leaves no stray line', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await calculation(page)
+  const field = page.getByTestId('field-calculate')
+  await field.click()
+  await page.keyboard.type('"weight" > 3 and\nTrue\nand false')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('1 = 1')
+  await expect(field.locator('.cm-line')).toHaveCount(1)
+  await expect(field).toHaveText('1 = 1')
+})
+
+test('a problem is shown after the code, on the same row and inside the field', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await calculation(page)
+  const field = page.getByTestId('field-calculate')
+  await field.click()
+  await page.keyboard.type("1 = 1 and\nAnswer('rash")
+  const problem = page.getByTestId('field-calculate-problem')
+  await expect(problem).toContainText('closing quote')
+  // No row of its own: still two lines, the message on the row where the code ends.
+  await expect(field.locator('.cm-line')).toHaveCount(2)
+  const text = await field.locator('.tricc-cql-src__tok--error').boundingBox()
+  const message = await problem.locator('.cm-tricc-problem-text').boundingBox()
+  const box = await page.locator('.tricc-cql-src__box').first().boundingBox()
+  expect(Math.abs(message!.y + message!.height / 2 - (text!.y + text!.height / 2))).toBeLessThan(4)
+  expect(message!.x).toBeGreaterThan(text!.x + text!.width)
+  expect(message!.x + message!.width).toBeLessThanOrEqual(box!.x + box!.width)
+})
+
+test('a click anywhere in the large window, below the text too, types into the CQL', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await calculation(page)
+  const field = page.getByTestId('field-calculate')
+  await field.click()
+  await page.keyboard.type('1 = 1 and\n2 = 2')
+  await page.getByTestId('field-calculate-open-dialog').click()
+  await page.getByTestId('field-calculate-dialog-done').focus()
+  const box = await page.locator('.tricc-cql-src--fill .tricc-cql-src__box').boundingBox()
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height - 30)
+  await expect(page.getByTestId('field-calculate-dialog')).toBeFocused()
+  await page.keyboard.type(' and 3 = 3')
+  await expect(page.getByTestId('field-calculate-dialog').locator('.cm-line').last()).toHaveText(
+    '2 = 2 and 3 = 3',
+  )
+})

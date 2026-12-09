@@ -55,11 +55,14 @@ test('a function is made on the Logic tab and called from a calculation', async 
   const field = page.getByTestId('field-calculate')
   await field.pressSequentially('Twi')
   await page.getByTestId('field-calculate-complete-fn-Twice').click()
-  await expect(field).toHaveValue('Twice(x)')
+  await expect(field).toHaveText('Twice(x)')
   await field.fill('Twice(1, 2)')
-  await expect(page.getByTestId('field-calculate-lint')).toContainText('takes up to 1 value')
+  await expect(page.getByTestId('field-calculate-problem')).toHaveAttribute(
+    'title',
+    /takes up to 1 value/,
+  )
   await field.fill('Twice(3)')
-  await expect(page.getByTestId('field-calculate-lint')).toHaveCount(0)
+  await expect(page.getByTestId('field-calculate-problem')).toHaveCount(0)
   await page.getByTestId('field-calculate-done').click()
 
   const call = page.getByTestId('field-calculate-display').locator('[data-function="Twice"]')

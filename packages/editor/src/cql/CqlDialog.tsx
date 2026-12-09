@@ -1,5 +1,4 @@
-import { useMemo, type ComponentProps } from 'react'
-import { expressionTableIssues } from '@tricc/core'
+import type { ComponentProps } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog.js'
 import { CqlEditor, EditorButton } from './CqlEditor.js'
 
@@ -23,11 +22,7 @@ export function CqlDialog({
   onClose: () => void
 }) {
   const dialogId = `${testId}-dialog`
-  // Table problems (unknown table, argument units, result types) as under the inline field.
-  const tableIssues = useMemo(
-    () => expressionTableIssues(editor.ctx.project, editor.value),
-    [editor.ctx.project, editor.value],
-  )
+  const issues = editor.issues ?? []
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -63,14 +58,15 @@ export function CqlDialog({
             </>
           }
         />
-        {(editor.marks.length > 0 || tableIssues.length > 0) && (
+        {/* Editing, the problems are in the CQL side; reading, they are listed here. */}
+        {mode === 'read' && (editor.marks.length > 0 || issues.length > 0) && (
           <ul className="tricc-cql__lint" data-testid={`${dialogId}-lint`}>
             {editor.marks.map((d) => (
               <li key={d.message} data-severity={d.severity}>
                 {d.message}
               </li>
             ))}
-            {tableIssues.map((i) => (
+            {issues.map((i) => (
               <li key={`${i.rule}-${i.message}`} data-severity={i.severity} data-rule={i.rule}>
                 {i.message}
               </li>

@@ -51,3 +51,14 @@ Object.assign(globalThis.Element.prototype, {
   releasePointerCapture: () => {},
   scrollIntoView: () => {},
 })
+
+/**
+ * CodeMirror (the CQL editor, cql/CqlSource.tsx) measures text through ranges, which jsdom
+ * does not lay out: empty rectangles stand in. Typing is driven through the editor in tests
+ * (cql/testing.ts); placement on screen is checked in Playwright.
+ */
+const noRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 })
+Object.assign(globalThis.Range.prototype, {
+  getClientRects: () => Object.assign([], { item: () => null }),
+  getBoundingClientRect: noRect,
+})

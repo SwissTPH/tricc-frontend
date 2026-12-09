@@ -1,6 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { createProject, createTriccRuntime, type Project } from '@tricc/core'
 import {
   MemoryCatalog,
@@ -11,6 +10,7 @@ import {
 import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js'
 import { ActivityEditor } from './ActivityEditor.js'
 import { loadLang } from '../cql/lang.js'
+import { typeCql } from '../cql/testing.js'
 
 /** A sequence-driven calculation lists the paths that make it true (fix/20261126-sequence-calculate.md). */
 
@@ -108,7 +108,6 @@ beforeEach(cleanup)
 
 describe('sequence-driven calculation', () => {
   it('lists the decision points of each path from the activity start, and keeps them once it has an expression', async () => {
-    const user = userEvent.setup()
     await open()
     fireEvent.click(screen.getByTestId('node-calc'))
 
@@ -118,7 +117,7 @@ describe('sequence-driven calculation', () => {
     expect(screen.getByTestId('sequence-paths')).toHaveTextContent('Sequence-driven')
 
     // With an expression, the paths stay, as for any node: they no longer give its value.
-    await user.type(screen.getByTestId('field-calculate'), 'true')
+    typeCql(screen.getByTestId('field-calculate'), 'true')
     expect(screen.getByTestId('sequence-paths')).not.toHaveTextContent('Sequence-driven')
     expect(screen.getAllByTestId('sequence-path')).toHaveLength(2)
   })

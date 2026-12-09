@@ -188,8 +188,9 @@ function callIssues(
     functions.map((f) => f.code),
   )) {
     const fn = findFunction(functions, call.name)!
+    const at: IssueLocation = { ...where, range: [call.start, call.end] }
     for (const p of bindFunctionCall(call, fn).problems)
-      out.push(issue(p.code, 'error', p.message, where))
+      out.push(issue(p.code, 'error', p.message, at))
   }
   // `Name(…, Tuple{…})` where Name is neither a function, a table function nor an alias.
   const known = new Set([
@@ -211,7 +212,7 @@ function callIssues(
         E_FUNCTION_UNKNOWN,
         'error',
         `${m[1]}(…, Tuple{…}): the project has no function ${m[1]}. Check the name, or add the function on the Logic tab.`,
-        where,
+        { ...where, range: [m.index!, close + 1] },
       ),
     )
   }

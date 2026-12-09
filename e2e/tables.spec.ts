@@ -113,11 +113,16 @@ test('a calculation calls a table, completed from its name', async ({ page }) =>
   const field = page.getByTestId('field-calculate')
   await field.pressSequentially("DMN('dia")
   await page.getByTestId('field-calculate-table-diazepam').click()
-  await expect(field).toHaveValue("DMN('diazepam'")
+  // The CQL so far; the editor also shows the unclosed bracket's message on the line.
+  await expect(field).toContainText("DMN('diazepam'")
+  await expect(page.getByTestId('field-calculate-problem')).toContainText('not closed')
   await field.pressSequentially(', 12, 3)')
-  await expect(page.getByTestId('field-calculate-lint')).toContainText('takes up to 1 value (')
+  await expect(page.getByTestId('field-calculate-problem')).toHaveAttribute(
+    'title',
+    /takes up to 1 value \(/,
+  )
   await field.fill("DMN('diazepam', 12)")
-  await expect(page.getByTestId('field-calculate-lint')).toHaveCount(0)
+  await expect(page.getByTestId('field-calculate-problem')).toHaveCount(0)
 
   await openTables(page)
   await page.getByTestId('table-row-diazepam').click()
@@ -141,7 +146,7 @@ test("a calculation's table call shows its inputs and opens the table", async ({
   await page.getByTestId('create-activity').click()
   await placeNode(page, 'calculate')
   await page.getByTestId('field-calculate').fill("DMN('diazepam', 12)")
-  await expect(page.getByTestId('field-calculate-lint')).toHaveCount(0)
+  await expect(page.getByTestId('field-calculate-problem')).toHaveCount(0)
   await page.getByTestId('field-calculate-done').click()
 
   const display = page.getByTestId('field-calculate-display')
