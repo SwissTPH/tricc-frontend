@@ -171,20 +171,9 @@ export function ConceptDialog({
   const cardRef = useRef<HTMLDivElement>(null)
   const addImages = useAddImages()
   const [pictureOver, setPictureOver] = useState(false)
-  // The Translations tab: each flavour's translations (languages other than the default, kept
-  // while the dialog is open, even emptied), keyed by `flavourKey`, and the one picked.
-  const [trCards, setTrCards] = useState<Record<string, string[]>>(() => {
-    const cards: Record<string, string[]> = {}
-    for (const d of draft.designations) {
-      if (d.language === project.languages.default) continue
-      const k = flavourKey(designationFlavour(d))
-      if (!(cards[k] ??= []).includes(d.language)) cards[k].push(d.language)
-    }
-    return cards
-  })
-  const [trPicked, setTrPicked] = useState<{ flavour?: string; lang: string } | undefined>(
-    undefined,
-  )
+  // The language whose texts the Texts tab shows (feature/20261207-concept-language-tabs.md);
+  // the default one until another is picked. Languages to add to the project on Save.
+  const [langPicked, setLangPicked] = useState<string | undefined>(undefined)
   const [addLangs, setAddLangs] = useState<string[]>([])
   // Change code… (feature/20261209-concept-code-change-and-aliases.md §3) open on top.
   const [changingCode, setChangingCode] = useState(false)
