@@ -22,9 +22,9 @@ import {
 export type PaletteMode = 'search' | 'commands'
 
 /**
- * The project search as a command palette: what the query finds, by source (segments,
- * activities, dictionary concepts, nodes, decision links). Nodes and links are also found by
- * the CQL they hold. The query stays editable here; picking a hit
+ * The project search as a command palette: what the query finds, by source (interventions,
+ * segments, activities, dictionary concepts, nodes, decision links). Interventions, nodes and
+ * links are also found by the CQL they hold. The query stays editable here; picking a hit
  * opens where it lives and closes the palette. Escape and the backdrop close it.
  *
  * In `commands` mode the registered actions come first, narrowed by the same query.
@@ -39,6 +39,7 @@ export function ProjectSearchCommand({
   onOpenActivity,
   onOpenNode,
   onOpenEdge,
+  onOpenIntervention,
 }: {
   open: boolean
   mode?: PaletteMode
@@ -49,6 +50,7 @@ export function ProjectSearchCommand({
   onOpenActivity: (activityId: string) => void
   onOpenNode?: (activityId: string, nodeId: string) => void
   onOpenEdge?: (activityId: string, edgeId: string) => void
+  onOpenIntervention?: (interventionId: string) => void
 }) {
   const project = useProjectSnapshot()
   // Typing stays responsive on big projects; the hits catch up a frame later.
@@ -94,8 +96,8 @@ export function ProjectSearchCommand({
       title={mode === 'commands' ? 'Commands and project search' : 'Search the project'}
       description={
         mode === 'commands'
-          ? 'Actions, then concepts, segments, activities, nodes and links. Pick one to run or open it.'
-          : 'Concepts, segments, activities, nodes and links. Pick one to open it.'
+          ? 'Actions, then interventions, concepts, segments, activities, nodes and links. Pick one to run or open it.'
+          : 'Interventions, concepts, segments, activities, nodes and links. Pick one to open it.'
       }
       className="sm:max-w-2xl"
       // Hits come from searchProject, so cmdk must not filter or re-sort them.
@@ -127,7 +129,7 @@ export function ProjectSearchCommand({
         <CommandEmpty data-testid={query.trim() ? 'project-search-none' : undefined}>
           {query.trim()
             ? 'Nothing in the project matches.'
-            : 'Type to search concepts, segments, activities, nodes and links.'}
+            : 'Type to search interventions, concepts, segments, activities, nodes and links.'}
         </CommandEmpty>
         {COMMAND_GROUPS.map((group) => {
           const inGroup = commands.filter((c) => c.group === group)
@@ -150,9 +152,25 @@ export function ProjectSearchCommand({
             </CommandGroup>
           )
         })}
-        {/* Segments and activities first: they are where people most often want to go. */}
+        {/* Interventions, segments and activities first: they are where people most often want
+            to go. Interventions are few, so they never push the other groups down. */}
         {result && (
           <>
+            <Hits source="interventions" title="Interventions" count={result.interventions.length}>
+              {result.interventions.map((hit) => (
+                <Hit
+                  key={hit.interventionId}
+                  value={`intervention|${hit.interventionId}`}
+                  testId={`search-hit-intervention-${hit.interventionId}`}
+                  disabled={!onOpenIntervention}
+                  onSelect={go(() => onOpenIntervention?.(hit.interventionId))}
+                  main={hit.field ? `${hit.field}: ${hit.text}` : hit.title}
+                  detail={
+                    hit.field ? `Intervention · ${hit.title}` : (hit.name ?? hit.interventionId)
+                  }
+                />
+              ))}
+            </Hits>
             <Hits source="processes" title="Segments" count={result.processes.length}>
               {result.processes.map((hit) => (
                 <Hit

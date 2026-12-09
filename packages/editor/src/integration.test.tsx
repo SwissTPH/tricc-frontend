@@ -1731,6 +1731,44 @@ describe('flavours: other questionnaire texts of a concept', () => {
     )
   })
 
+  it('each flavour has its own text in every language tab (develop #9a63bf5, as language tabs)', async () => {
+    const user = userEvent.setup()
+    const frDefault = { language: 'fr', use: q, value: 'Mesurer la température' }
+    const frAgain = { ...again, language: 'fr', value: 'La mesurer encore' }
+    const project = repeated([base, again, frDefault, frAgain])
+    project.languages = { default: 'en', available: ['en', 'fr', 'sw'] }
+    const h = await harness(project)
+    renderWith(h, <DictionaryView open={{ system: url, code: 'temp' }} onOpen={() => {}} />)
+    await user.click(screen.getByTestId('concept-tab-flavours'))
+    // In French, the default texts and the flavour each show their own translation.
+    await user.click(screen.getByTestId('concept-text-lang-fr'))
+    expect(screen.getByTestId('concept-flavour-tab-default')).toHaveTextContent(
+      'Mesurer la température',
+    )
+    expect(screen.getByTestId('concept-flavour-tab-0')).toHaveTextContent('La mesurer encore')
+    // The flavour is translated into Swahili, where the default texts are not.
+    await user.click(screen.getByTestId('concept-text-lang-sw'))
+    await user.click(screen.getByTestId('concept-flavour-tab-0'))
+    await user.type(screen.getByTestId('concept-q-display'), 'Pima tena')
+    // Clearing the flavour's French leaves the default French.
+    await user.click(screen.getByTestId('concept-text-lang-fr'))
+    await user.click(screen.getByTestId('concept-flavour-tab-0'))
+    await user.clear(screen.getByTestId('concept-q-display'))
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    const saved = h.open.document.snapshot().codeSystems[url]!.concepts['temp']!.designations
+    expect(saved).toEqual([
+      base,
+      again,
+      frDefault,
+      {
+        language: 'sw',
+        use: q,
+        value: 'Pima tena',
+        extension: [{ url: flavourUrl, valueCode: 'again' }],
+      },
+    ])
+  })
+
   it('opened from a node, the concept shows the same language tabs, and keeps other texts on Save', async () => {
     const user = userEvent.setup()
     const fr = { language: 'fr', use: q, value: 'Mesurer la température' }

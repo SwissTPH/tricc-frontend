@@ -76,6 +76,7 @@ export function ActivityNavigator({
   onOpenConcept,
   onOpenNode,
   onOpenEdge,
+  onOpenIntervention,
   blocksOpen,
   onOpenBlocks,
   libraryOpen,
@@ -105,6 +106,8 @@ export function ActivityNavigator({
   onOpenNode?: (activityId: string, nodeId: string) => void
   /** A decision link found by the project search (its condition matched). */
   onOpenEdge?: (activityId: string, edgeId: string) => void
+  /** An intervention found by the project search: shown selected on the overview. */
+  onOpenIntervention?: (interventionId: string) => void
   /** Whether the building blocks list fills the main area. */
   blocksOpen?: boolean
   /** Shows the Building blocks list in the main area, from its tab. */
@@ -708,6 +711,7 @@ export function ActivityNavigator({
         {...(onOpenConcept ? { onOpenConcept } : {})}
         {...(onOpenNode ? { onOpenNode } : {})}
         {...(onOpenEdge ? { onOpenEdge } : {})}
+        {...(onOpenIntervention ? { onOpenIntervention } : {})}
       />
       {preview && canWrite && (
         <ImportDialog
