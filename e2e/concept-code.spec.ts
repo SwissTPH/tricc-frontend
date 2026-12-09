@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 
 /**
- * Change code… (feature/20261205-concept-code-change-and-aliases.md): a code used by a question,
+ * Change code… (feature/20261209-concept-code-change-and-aliases.md): a code used by a question,
  * a condition and a table input is changed, one place keeps the old code (a split), then Undo
  * reverts the whole change.
  */

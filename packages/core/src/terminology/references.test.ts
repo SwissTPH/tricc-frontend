@@ -5,6 +5,7 @@ import { ProjectDocument } from '../document/doc.js'
 import type { Project, TriccNode } from '../model/types.js'
 import {
   conceptCodeProblem,
+  conceptCodeTaken,
   conceptReferences,
   cqlNames,
   planConceptCodeChange,
@@ -130,6 +131,105 @@ describe('conceptCodeProblem', () => {
     expect(conceptCodeProblem(p, WEIGHT, 'convulsions')).toMatch(/already has/)
     expect(conceptCodeProblem(p, WEIGHT, 'a b')).toMatch(/letters, digits/)
     expect(conceptCodeProblem(p, WEIGHT, 'weight')).toMatch(/same/)
+    // With merge, an existing code is allowed.
+    expect(conceptCodeProblem(p, WEIGHT, 'convulsions', true)).toBeUndefined()
+    expect(conceptCodeTaken(p, WEIGHT, 'convulsions')).toMatchObject({ code: 'convulsions' })
+    expect(conceptCodeTaken(p, WEIGHT, 'body_weight')).toBeUndefined()
+  })
+})
+
+describe('changeConceptCode into an existing concept (merge)', () => {
+  const FLAVOUR = 'https://tricc.org/StructureDefinition/designation-flavour'
+  const Q = { system: 'https://tricc.org/CodeSystem/designation-use', code: 'q-display' }
+  /** weight gets a flavour "again"; "mass" is an existing concept with its own texts. */
+  function withMass(): Project {
+    const p = project()
+    const cs = p.codeSystems[DEFAULT]!
+    cs.concepts['weight']!.designations = [
+      { language: 'en', use: Q, value: 'Weigh the child' },
+      {
+        language: 'en',
+        use: Q,
+        value: 'Weigh again',
+        extension: [{ url: FLAVOUR, valueCode: 'again' }],
+      },
+    ]
+    cs.concepts['mass'] = {
+      system: DEFAULT,
+      code: 'mass',
+      display: 'Mass',
+      designations: [{ language: 'en', use: Q, value: 'Body mass' }],
+    }
+    cs.conceptOrder.push('mass')
+    return p
+  }
+  const MASS_AT = (p: Project) => p.codeSystems[DEFAULT]!.conceptOrder.indexOf('mass')
+
+  it('refuses an existing code without a merge choice', () => {
+    const p = withMass()
+    const refs = conceptReferences(p, WEIGHT)
+    expect(() => planConceptCodeChange(p, { key: WEIGHT, to: 'mass', refs })).toThrow(/already has/)
+  })
+
+  it('migrate, every place: the uses move, mass keeps its details, weight is removed', () => {
+    const p = withMass()
+    const at = MASS_AT(p)
+    const doc = ProjectDocument.fromProject(p)
+    const refs = conceptReferences(p, WEIGHT)
+    doc.transact((tx) =>
+      tx.changeConceptCode({ key: WEIGHT, to: 'mass', refs, merge: 'migrate', keepSynonym: true }),
+    )
+    const after = doc.snapshot()
+    const cs = after.codeSystems[DEFAULT]!
+    expect(cs.concepts['weight']).toBeUndefined()
+    expect(cs.conceptOrder).not.toContain('weight')
+    expect(cs.conceptOrder.indexOf('mass')).toBe(at - 1)
+    const mass = cs.concepts['mass']!
+    expect(mass.display).toBe('Mass')
+    // Its own text stays; the flavour it lacked is copied, so the questions keep it.
+    expect(mass.designations.map((d) => d.value)).toEqual(['Body mass', 'Weigh again'])
+    expect(mass.aliases).toEqual([{ relation: 'synonym', system: DEFAULT, code: 'weight' }])
+    const a = after.activities[ACT]!
+    expect(a.nodes['n-weight']!.concept).toEqual({ system: DEFAULT, code: 'mass' })
+    expect(a.nodes['n-score']!.calculate!.expression).toBe('"convulsions" + "mass"')
+    expect(after.decisionTables!['dose']!.inputs[0]!.concept).toBe('mass')
+    expect(conceptReferences(after, WEIGHT)).toEqual([])
+  })
+
+  it('replace, some places: mass takes the details of weight, weight keeps the rest', () => {
+    const p = withMass()
+    const doc = ProjectDocument.fromProject(p)
+    const all = conceptReferences(p, WEIGHT)
+    const picked = all.filter((r) => r.kind === 'node')
+    doc.transact((tx) =>
+      tx.changeConceptCode({ key: WEIGHT, to: 'mass', refs: picked, merge: 'replace' }),
+    )
+    const after = doc.snapshot()
+    const cs = after.codeSystems[DEFAULT]!
+    expect(cs.concepts['weight']).toBeDefined()
+    expect(cs.concepts['mass']).toMatchObject({ code: 'mass', display: 'Weight', unit: 'kg' })
+    expect(cs.concepts['mass']!.designations.map((d) => d.value)).toEqual([
+      'Weigh the child',
+      'Weigh again',
+    ])
+    expect(after.activities[ACT]!.nodes['n-weight']!.concept!.code).toBe('mass')
+    expect(after.activities[ACT]!.nodes['n-prev']!.source).toBe('weight')
+  })
+
+  it('is one undo step', () => {
+    const p = withMass()
+    const doc = ProjectDocument.fromProject(p)
+    const before = doc.snapshot()
+    doc.transact((tx) =>
+      tx.changeConceptCode({
+        key: WEIGHT,
+        to: 'mass',
+        refs: conceptReferences(p, WEIGHT),
+        merge: 'replace',
+      }),
+    )
+    doc.undo.undo()
+    expect(doc.snapshot()).toEqual(before)
   })
 })
 

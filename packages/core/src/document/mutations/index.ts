@@ -220,7 +220,7 @@ export class Mutations {
 
   /**
    * Change a concept's code: rename it everywhere (every reference picked) or split the picked
-   * references off to a copy (feature/20261205-concept-code-change-and-aliases.md §2).
+   * references off to a copy (feature/20261209-concept-code-change-and-aliases.md §2).
    */
   changeConceptCode(change: ConceptCodeChangeInput): ConceptCodeChange {
     return terminologyOps.changeConceptCode(this.doc, change)

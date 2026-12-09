@@ -175,7 +175,7 @@ export function ConceptDialog({
   // the default one until another is picked. Languages to add to the project on Save.
   const [langPicked, setLangPicked] = useState<string | undefined>(undefined)
   const [addLangs, setAddLangs] = useState<string[]>([])
-  // Change code… (feature/20261205-concept-code-change-and-aliases.md §3) open on top.
+  // Change code… (feature/20261209-concept-code-change-and-aliases.md §3) open on top.
   const [changingCode, setChangingCode] = useState(false)
   const readOnly = !canWrite
   // A parameter's concept is its declaration: edited in its page's settings, except its texts.
@@ -477,7 +477,7 @@ export function ConceptDialog({
                 size="sm"
                 type="button"
                 data-testid="concept-change-code"
-                title="Rename this concept everywhere, or split some of its uses off to a new code. Unsaved edits here are discarded."
+                title="Rename this concept everywhere, split some of its uses off to a new code, or merge them into an existing concept. Unsaved edits here are discarded."
                 onClick={() => setChangingCode(true)}
               >
                 Change code…
