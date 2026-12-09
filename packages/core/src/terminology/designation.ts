@@ -106,19 +106,17 @@ export function removeFlavour(concept: Concept, code: string): Concept {
   }
 }
 
-/** Where a text is read: the intervention, and the flavour the node picked. */
+/**
+ * Where a text is read: the flavour the node picked. Texts for one intervention are no longer
+ * read (feature/20261207-concept-language-tabs.md): they stay on disk, ignored.
+ */
 export interface TextScope {
-  interventionId?: string
   flavour?: string
 }
 
-/** The designation is scoped to exactly this intervention and flavour (each absent = none). */
+/** The designation is for no intervention and exactly this flavour (absent = none). */
 function hasScope(d: Designation, scope: TextScope): boolean {
-  const ivs = designationInterventions(d)
-  const sameIv = scope.interventionId
-    ? ivs.length === 1 && ivs[0] === scope.interventionId
-    : ivs.length === 0
-  return sameIv && designationFlavour(d) === scope.flavour
+  return designationInterventions(d).length === 0 && designationFlavour(d) === scope.flavour
 }
 
 /** The known use of a designation, `display` when it has none, undefined when it is another use. */
@@ -151,8 +149,8 @@ export function conceptText(
 /**
  * Like `conceptText`, as a display text: a document when the text has bold, lists or pictures.
  *
- * The most specific text wins: the flavour in the intervention, the flavour, the intervention,
- * then the default. The display is the dictionary name: it has no flavour.
+ * The flavour's text wins over the default one; a text for one intervention is never read.
+ * The display is the dictionary name: it has no flavour.
  */
 export function conceptRichText(
   concept: Concept | undefined,
@@ -162,22 +160,13 @@ export function conceptRichText(
   scope: TextScope = {},
 ): DisplayText | undefined {
   if (!concept) return undefined
-  const { interventionId } = scope
   const flavour = use === 'display' ? undefined : scope.flavour
   const find = (u: DesignationUse) => {
     const matching = concept.designations.filter(
       (d) => d.language === lang && designationUse(d) === u && d.value !== '',
     )
-    const forFlavour = (d: Designation) =>
-      flavour !== undefined && designationFlavour(d) === flavour
-    const forIv = (d: Designation) =>
-      interventionId !== undefined && designationInterventions(d).includes(interventionId)
-    const noIv = (d: Designation) => designationInterventions(d).length === 0
-    const noFlavour = (d: Designation) => designationFlavour(d) === undefined
     const hit =
-      matching.find((d) => forFlavour(d) && forIv(d)) ??
-      matching.find((d) => forFlavour(d) && noIv(d)) ??
-      matching.find((d) => forIv(d) && noFlavour(d)) ??
+      (flavour !== undefined ? matching.find((d) => hasScope(d, { flavour })) : undefined) ??
       matching.find(isUnscoped)
     return hit ? designationText(hit) : undefined
   }
@@ -187,8 +176,7 @@ export function conceptRichText(
   }
   const value = find(use)
   if (value !== undefined) return value
-  if (use === 'q-display')
-    return conceptRichText(concept, 'display', lang, defaultLang, { interventionId })
+  if (use === 'q-display') return conceptRichText(concept, 'display', lang, defaultLang)
   return undefined
 }
 
@@ -204,7 +192,7 @@ export function withConceptText(
   defaultLang = lang,
   scope: TextScope = {},
 ): Concept {
-  const scoped = scope.interventionId !== undefined || scope.flavour !== undefined
+  const scoped = scope.flavour !== undefined
   const next: Concept = { ...concept, designations: concept.designations.map((d) => ({ ...d })) }
   // A display is a dictionary name: plain text, on one line.
   if (use === 'display' && value !== undefined) value = toPlain(value).replace(/\s*\n\s*/g, ' ')
@@ -229,14 +217,7 @@ export function withConceptText(
           language: lang,
           use: { ...DESIGNATION_USES[use] },
           value: '',
-          ...(scoped
-            ? {
-                extension: [
-                  ...scopeExtension(scope.interventionId ? [scope.interventionId] : []),
-                  ...(scope.flavour !== undefined ? flavourScopeExtension(scope.flavour) : []),
-                ],
-              }
-            : {}),
+          ...(scoped ? { extension: flavourScopeExtension(scope.flavour!) } : {}),
         }
   const updated = withDesignationText(base, text)
   if (index >= 0) next.designations[index] = updated
