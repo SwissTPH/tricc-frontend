@@ -24,6 +24,8 @@ export interface IssueLocation {
   /** A CQL library (key of `project.libraries`), and a function in it. */
   library?: string
   functionCode?: string
+  /** In an expression: the offsets `[from, to)` of the text the issue is about (a call). */
+  range?: [number, number]
 }
 
 export interface Issue {

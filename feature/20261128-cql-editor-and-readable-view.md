@@ -163,11 +163,22 @@ falls back to the logical line count for tests.
 `CQL_DUAL_MIN` and `paneLayout(width)` live in `cql/CqlEditor.tsx`. The width is the editor's
 `offsetWidth`.
 
-**1.5 Source pane.** A `<textarea>` (the stored text, unchanged) with transparent text over a
-`<pre>` holding the same text highlighted with the `presentCql` token kinds. Same font, padding
-and wrapping; scroll is mirrored. No new dependency, and the jsdom and Playwright tests keep
-typing into a textarea. `cql/complete.ts` and `cql/lint.ts` are pure, so a CodeMirror view can
-reuse them (open question 6).
+**1.5 Source pane.** A CodeMirror 6 view (`@codemirror/state`, `view`, `commands`; the stored
+text, unchanged). Tokens are coloured with the `presentCql` token kinds through mark decorations
+(`cql/codemirror.ts`); the error mark and the range linked from the readable side are
+decorations too. Its theme reads the `--tricc-*` tokens, so it follows the light or dark scheme;
+`EditorView.darkTheme` follows `data-theme` on `<html>`. Completion keeps its own list (name
+scopes, disabled items) under the cursor, from `cql/complete.ts`; keys go through a
+highest-precedence keymap. Bracket matching and the active line everywhere; line numbers in
+the large window. `@codemirror/view` is held at 6.43.x (a `pnpm.overrides` entry in the root
+`package.json`): 6.44.0 leaves a stray newline when typing over a selection of several lines.
+Problems show in the editor as in an IDE: the text underlined, the line
+tinted, the message after the code on the same row (cut with … to what is left of it; all of them on
+hover), and a mark
+in the large window's gutter. Table and function issues carry their call's offsets
+(`IssueLocation.range`); one without a place sits at the end of the text. The list under the
+field remains for the readable view. No CodeMirror history: Ctrl+Z goes to the editor's own history. The
+jsdom tests drive the view through `cql/testing.ts` (open question 6).
 
 - Error mark: `lintCql` (parser once `useLang()` has loaded, tokenizer before) gives the
   parser's `line` / `column` as a range (`offsetRange`: the word there), underlined in the
@@ -243,7 +254,7 @@ the first message.
   broken text, `source` offsets; every `FUNCTIONS` entry has a label with the catalogue's
   `params` and `reads`; `functionCallText`.
 - `cql/editor.test.tsx`: undo in steps (buttons and Ctrl+Z), Cancel, search only while typing and a reference removed whole, name scopes, `referenceAround`, `changedEnd`, `syntaxMessage`; 5 lines in full, 6 folded with Show all opening the window with the
-  CQL folded (read-only: no Edit, textarea disabled); Edit / Done; `paneLayout` threshold;
+  CQL folded (read-only: no Edit, editor not editable); Edit / Done; `paneLayout` threshold;
   folding one side at a time (the last open side cannot fold); function insert at the cursor;
   completion with Enter; a table call by its title; `completionAt` for each kind and the
   block rule; `functionCallAt`; `offsetRange`.
@@ -260,7 +271,7 @@ the first message.
 1. Readable model, function labels, `CqlReadable` with the clamp, `CqlDialog` read mode, used
    by every field and the activity summary. **Prototyped.**
 2. `CqlSource`: highlighting, error marks, completion, signature help, the Insert menu.
-   **Prototyped** (textarea overlay, not CodeMirror).
+   **Prototyped** (CodeMirror 6; first as a textarea overlay).
 3. `CqlEditor` two-pane layout, folding, the width rule, Open large, cross-highlight.
    **Prototyped.**
 4. Block-call expression arguments use the same read view and editor. Not started.
@@ -283,12 +294,10 @@ the first message.
    `cql/function-labels.ts` here, and propose a `label` / `help` field to tricc's catalogue
    (tricc#98 follow-up) so both sides share it. On approval, mirror into
    `../tricc_oo/feature/` only if that route is chosen.
-6. **CodeMirror 6 or the textarea overlay?** The prototype uses a textarea over a highlighted
-   copy: no dependency, tests unchanged, but no bracket matching, no multi-cursor, and caret
-   placement of the list is measured by hand. `20260825-cql-authoring.md` §3 chose CodeMirror
-   for inline chips and `Y.Text` binding. _Recommendation:_ keep the overlay until the
-   collaborative `Y.Text` binding is scheduled, then switch `CqlSource` to CodeMirror, reusing
-   `complete.ts` and `lint.ts`.
+6. **CodeMirror 6 or the textarea overlay?** _Decided: CodeMirror 6._ The prototype began as a
+   textarea over a highlighted copy; `CqlSource` now uses CodeMirror, reusing `complete.ts` and
+   `lint.ts`, with a theme on the app's tokens (light and dark). It also leaves room for the
+   collaborative `Y.Text` binding of `20260825-cql-authoring.md` §3.
 7. **Open in the read view or the editor?** The prototype opens an empty field in the editor and
    a filled one in the read view. _Recommendation:_ keep it; a click on the text edits.
 
