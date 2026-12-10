@@ -2405,3 +2405,120 @@ describe('breadcrumb trail', () => {
     expect(nextTrail(['b'], 'x', 'return')).toEqual(['x'])
   })
 })
+
+// fix/20261207-follow-up-start-lost.md
+describe('event starts', () => {
+  async function withTwoInterventions(
+    eventStarts?: Project['interventions'][number]['eventStarts'],
+  ) {
+    const project = seed()
+    project.activities['triage'] = {
+      ...project.activities['triage']!,
+      nodeOrder: ['s', 'task'],
+      nodes: {
+        ...project.activities['triage']!.nodes,
+        task: {
+          id: 'task',
+          type: 'create_task',
+          intervention: 'after-test',
+          condition: '"test_ordered" is true',
+          delay: 'P1D',
+          ui: { x: 0, y: 120 },
+        },
+      },
+    }
+    project.interventions = [
+      { id: 'child', title: { en: 'Child' }, activities: [{ ref: 'triage' }] },
+      {
+        id: 'after-test',
+        title: { en: 'After test' },
+        activities: [],
+        ...(eventStarts && { onDemand: false, eventStarts }),
+      },
+    ]
+    return harness(project)
+  }
+
+  it('edits an event start in the intervention settings, and it is saved in tricc.yaml', async () => {
+    const user = userEvent.setup()
+    const h = await withTwoInterventions()
+    renderWith(h, <ProjectOverview />)
+
+    await user.click(screen.getByTestId('configure-intervention-after-test'))
+    expect(screen.getByTestId('iv-event-starts-after-test')).toHaveTextContent(
+      'Event start (after another intervention)',
+    )
+    expect(screen.getByTestId('iv-on-demand-after-test')).toBeChecked()
+    await user.click(screen.getByTestId('iv-es-add-after-test'))
+    // An event start turns on demand off, so the demand condition is hidden.
+    expect(screen.getByTestId('iv-on-demand-after-test')).not.toBeChecked()
+    expect(screen.queryByTestId('iv-cql-after-test')).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByTestId('iv-es-parent-after-test-0'), 'child')
+    await user.clear(screen.getByTestId('iv-es-due-after-test-0'))
+    await user.type(screen.getByTestId('iv-es-due-after-test-0'), '3 d')
+    await user.type(screen.getByTestId('iv-es-window-before-after-test-0'), '1 d')
+    expect(h.open.document.snapshot().interventions[1]).toMatchObject({
+      onDemand: false,
+      eventStarts: [{ intervention: 'child', due: '3 d', window: { before: '1 d' } }],
+    })
+
+    await user.type(screen.getByTestId('iv-es-due-after-test-0'), 'ays')
+    expect(screen.getByText(/Not a UCUM duration/)).toBeInTheDocument()
+    await user.clear(screen.getByTestId('iv-es-due-after-test-0'))
+    await user.type(screen.getByTestId('iv-es-due-after-test-0'), '3 d')
+
+    const { writeProject } = await import('@tricc/core')
+    const yaml = writeProject(h.open.document.snapshot())['tricc.yaml'] as string
+    expect(yaml).toContain(
+      [
+        '    start:',
+        '      "on": event',
+        '      intervention: child',
+        '      due: 3 d',
+        '      window:',
+        '        before: 1 d',
+      ].join('\n'),
+    )
+    const back = readProject(writeProject(h.open.document.snapshot())).project
+    expect(back.interventions.find((iv) => iv.id === 'after-test')?.eventStarts).toEqual([
+      { intervention: 'child', due: '3 d', window: { before: '1 d' } },
+    ])
+
+    await user.click(screen.getByTestId('iv-es-remove-after-test-0'))
+    expect(h.open.document.snapshot().interventions[1]).not.toHaveProperty('eventStarts')
+    expect(h.open.document.snapshot().interventions[1]).not.toHaveProperty('onDemand')
+  })
+
+  // feature/20261204-flow-nodes-contract.md §1: the static start beside the Create task nodes.
+  it('lists the Create task nodes under the event starts, marking a pair that has both', async () => {
+    const user = userEvent.setup()
+    const h = await withTwoInterventions()
+    renderWith(h, <ProjectOverview />)
+    await user.click(screen.getByTestId('configure-intervention-after-test'))
+
+    const starts = screen.getByTestId('iv-event-starts-after-test')
+    const createdBy = within(starts).getByTestId('iv-created-by-after-test')
+    expect(createdBy).toHaveTextContent('Also created as a task by')
+    expect(createdBy).toHaveTextContent('after P1D')
+    const source = within(createdBy).getByTestId('iv-created-by-after-test-task-child')
+    expect(source).toHaveTextContent('in Child')
+    expect(source).not.toHaveAttribute('data-also-static')
+
+    await user.click(screen.getByTestId('iv-es-add-after-test'))
+    await user.selectOptions(screen.getByTestId('iv-es-parent-after-test-0'), 'child')
+    const marked = screen.getByTestId('iv-created-by-after-test-task-child')
+    expect(marked).toHaveAttribute('data-also-static', 'true')
+    expect(marked).toHaveTextContent('also an event start on it (due 0 d): both are built')
+  })
+
+  it('shows create_task.also-static on the Create task node', async () => {
+    const h = await withTwoInterventions([{ intervention: 'child', due: '1 d' }])
+    const { validateProject } = await import('@tricc/core')
+    expect(
+      validateProject(h.open.document.snapshot()).filter(
+        (i) => i.rule === 'create_task.also-static',
+      ),
+    ).toMatchObject([{ location: { activityId: 'triage', nodeId: 'task' } }])
+  })
+})

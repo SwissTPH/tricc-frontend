@@ -58,6 +58,23 @@ describe('projection', () => {
     expect(docOf(original).snapshot()).toEqual(original)
   })
 
+  // fix/20261207-follow-up-start-lost.md
+  it('keeps event starts and onDemand on an intervention, and edits them', () => {
+    const original = sampleProject()
+    original.interventions[0]!.onDemand = false
+    original.interventions[0]!.eventStarts = [
+      { intervention: 'other', condition: 'true', due: '0 d', window: { before: '1 d' } },
+    ]
+    const doc = docOf(original)
+    expect(doc.snapshot()).toEqual(original)
+    const iv = doc.snapshot().interventions[0]!
+    doc.transact((tx) =>
+      tx.updateIntervention({ ...iv, onDemand: undefined, eventStarts: [{ intervention: 'x' }] }),
+    )
+    expect(doc.snapshot().interventions[0]).not.toHaveProperty('onDemand')
+    expect(doc.snapshot().interventions[0]!.eventStarts).toEqual([{ intervention: 'x' }])
+  })
+
   it('sets project labels normalised, and removes them when empty', () => {
     const doc = docOf(sampleProject())
     doc.transact((tx) => tx.setProjectLabels([' child ', 'triage', 'child', '']))
