@@ -1,6 +1,18 @@
 {
   "name": "@tricc/core",
   "version": "0.1.0",
+  "description": "TRICC core: the document model, formats (activity YAML, CodeSystem, tricc.yaml), CQL language services and capability checks behind DrawTricc.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SwissTPH/tricc-frontend.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://swisstph.github.io/tricc-frontend/",
+  "bugs": "https://github.com/SwissTPH/tricc-frontend/issues",
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -21,8 +33,11 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",

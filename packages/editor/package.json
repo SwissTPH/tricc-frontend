@@ -1,6 +1,18 @@
 {
   "name": "@tricc/editor",
   "version": "0.1.0",
+  "description": "TRICC editor: the React components of DrawTricc (flow canvas, node panels, CQL editor) on top of @tricc/core.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SwissTPH/tricc-frontend.git",
+    "directory": "packages/editor"
+  },
+  "homepage": "https://swisstph.github.io/tricc-frontend/",
+  "bugs": "https://github.com/SwissTPH/tricc-frontend/issues",
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,8 +27,11 @@
     "dist",
     "styles.css"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "lint": "eslint .",

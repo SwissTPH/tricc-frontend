@@ -1,13 +1,17 @@
 name: Release
 
-# Push a tag `v<version>` matching apps/local/package.json to publish.
+# Push a tag `v<version>` matching apps/local/package.json to publish @tricc/core,
+# @tricc/adapters-local, @tricc/editor and @tricc/app-local (all at that version) and make the
+# GitHub release. npm trusted publishing (OIDC, no token): each package trusts this repo and file
+# (`npm trust github <pkg> --repo SwissTPH/tricc-frontend --file release.yml`). A version already
+# on npm is skipped, so a release whose packages were published by hand still gets its GitHub release.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: write
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing and provenance
 
 jobs:
   release:
@@ -18,15 +22,17 @@ jobs:
         with: { version: 9.15.0 }
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24 # npm >= 11.5.1 for trusted publishing
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - name: Tag matches the app version
+      - name: Tag matches the package versions
         run: |
-          version=$(node -p "require('./apps/local/package.json').version")
-          test "v$version" = "$GITHUB_REF_NAME" || {
-            echo "Tag $GITHUB_REF_NAME does not match apps/local version $version"; exit 1; }
+          for dir in packages/core packages/adapters-local packages/editor apps/local; do
+            version=$(node -p "require('./$dir/package.json').version")
+            test "v$version" = "$GITHUB_REF_NAME" || {
+              echo "Tag $GITHUB_REF_NAME does not match $dir version $version"; exit 1; }
+          done
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm lint
@@ -41,10 +47,20 @@ jobs:
           mv package tricc-local
           zip -qr tricc-local.zip tricc-local
           rm -r tricc-local
+      # dependencies first; pnpm rewrites workspace:* to the version
       - name: Publish to npm
-        run: cd apps/local && pnpm publish --access public --no-git-checks --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          for dir in packages/core packages/adapters-local packages/editor apps/local; do
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+              echo "$name@$version is already published"
+              continue
+            fi
+            echo "Publishing $name@$version"
+            (cd "$dir" && pnpm publish --access public --no-git-checks --provenance)
+          done
       - name: GitHub release
         run: gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --generate-notes
         env:
