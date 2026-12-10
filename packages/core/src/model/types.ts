@@ -268,12 +268,12 @@ export interface Trigger {
 export type UcumDuration = string
 
 /**
- * `start: {on: task, …}` in `tricc.yaml` (tricc_oo `TriccInterventionStart`; `on: follow_up`
+ * `start: {on: event, …}` in `tricc.yaml` (tricc_oo `TriccInterventionStart`; `on: follow_up`
  * before 2026-12-07, migrated on read): the static trigger that offers this intervention as a
  * task after `intervention` is completed (fix/20261207-follow-up-start-lost.md). A Create task node is the dynamic trigger, kept apart
  * (feature/20261204-flow-nodes-contract.md §1).
  */
-export interface TaskStart {
+export interface EventStart {
   /** The parent intervention id. Required by tricc_oo. */
   intervention: string
   /** CQL over the parent's answers. Absent: always offered after the parent. */
@@ -300,8 +300,8 @@ export interface Intervention {
    * task after another intervention. Absent means it is offered on demand.
    */
   onDemand?: boolean
-  /** The `on: task` starts, in file order. */
-  taskStarts?: TaskStart[]
+  /** The `on: event` starts, in file order. */
+  eventStarts?: EventStart[]
   trigger?: Trigger
   /** Flat list. A process page is itself an activity in this list, not a group of pages. */
   activities: ActivityRef[]

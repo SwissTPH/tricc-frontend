@@ -1,7 +1,7 @@
 import type {
   Activity,
   CapabilityEntry,
-  TaskStart,
+  EventStart,
   Intervention,
   Project,
   ProjectImage,
@@ -34,9 +34,9 @@ import { fileText, type ProjectFiles } from './files.js'
  * the backend as an empty glob.
  *
  * `start` is the `on: demand` start (its condition is the intervention applicability) and
- * the `on: task` starts (`Intervention.taskStarts`, the static trigger), with `due` and
+ * the `on: event` starts (`Intervention.eventStarts`, the static trigger), with `due` and
  * `window` as UCUM durations, written back as read (fix/20261207-follow-up-start-lost.md). An
- * `on: follow_up` start, the earlier name, is read as `on: task` and saved as such.
+ * `on: follow_up` start, the earlier name, is read as `on: event` and saved as such.
  * A `create_task` node is the dynamic trigger: its delay is an ISO-8601 period, saved on the
  * activity file (feature/20261204-flow-nodes-contract.md §1).
  */
@@ -146,8 +146,8 @@ function encodeIntervention(
 
   const draft: Record<string, unknown> = { ...item, activities: iv.activities.map((r) => r.ref) }
   delete draft['activity']
-  // A draft keeps its demand condition as `condition`, and `start` only when it has task starts.
-  if (!iv.taskStarts?.length) {
+  // A draft keeps its demand condition as `condition`, and `start` only when it has event starts.
+  if (!iv.eventStarts?.length) {
     delete draft['start']
     if (iv.applicability?.expression) draft['condition'] = iv.applicability.expression
   }
@@ -160,14 +160,14 @@ function encodeIntervention(
  */
 function encodeStarts(iv: Intervention): unknown {
   const starts: Record<string, unknown>[] = []
-  const taskStarts = iv.taskStarts ?? []
-  if (iv.onDemand !== false || taskStarts.length === 0) {
+  const eventStarts = iv.eventStarts ?? []
+  if (iv.onDemand !== false || eventStarts.length === 0) {
     const demand: Record<string, unknown> = { on: 'demand' }
     if (iv.applicability?.expression) demand['condition'] = iv.applicability.expression
     starts.push(demand)
   }
-  for (const f of taskStarts) {
-    const start: Record<string, unknown> = { on: 'task', intervention: f.intervention }
+  for (const f of eventStarts) {
+    const start: Record<string, unknown> = { on: 'event', intervention: f.intervention }
     if (f.condition) start['condition'] = f.condition
     if (f.due !== undefined) start['due'] = f.due
     if (f.window && (f.window.before !== undefined || f.window.after !== undefined)) {
@@ -201,10 +201,10 @@ export interface TriccYamlRead {
   capabilities?: CapabilityEntry[]
   owner?: ProjectOwner
   /**
-   * Interventions whose `start` says `on: follow_up`, the name of `on: task` before 2026-12-07
-   * (fix/20261207-follow-up-start-lost.md): read as task starts, saved as `on: task`.
+   * Interventions whose `start` says `on: follow_up`, the name of `on: event` before 2026-12-07
+   * (fix/20261207-follow-up-start-lost.md): read as event starts, saved as `on: event`.
    */
-  renamedTaskStarts: string[]
+  renamedEventStarts: string[]
   /** Activities expanded from `.drawio` pages. The source file is left as it was. */
   drawioActivities: Record<string, Activity>
   /** Pictures drawn on those pages, referenced by their nodes' `media.image`. */
@@ -284,7 +284,7 @@ export function readTriccYamlMeta(
     languages,
     interventions,
     contexts: readContexts(doc['contexts']),
-    renamedTaskStarts: [...asList(list), ...asList(doc['draft_interventions'])]
+    renamedEventStarts: [...asList(list), ...asList(doc['draft_interventions'])]
       .filter((entry) => hasFollowUpStart(entry))
       .map((entry) => String((entry as Record<string, unknown>)['id']).trim()),
     drawioActivities,
@@ -528,7 +528,7 @@ function finishIntervention(
     if (starts?.condition) iv.applicability.expression = starts.condition
   }
   if (starts && !starts.onDemand) iv.onDemand = false
-  if (starts?.taskStarts.length) iv.taskStarts = starts.taskStarts
+  if (starts?.eventStarts.length) iv.eventStarts = starts.eventStarts
   return iv
 }
 
@@ -558,7 +558,7 @@ function readTrigger(value: unknown): Intervention['trigger'] | undefined {
   return trigger
 }
 
-/** An intervention entry with a start written `on: follow_up` (now `on: task`). */
+/** An intervention entry with a start written `on: follow_up` (now `on: event`). */
 function hasFollowUpStart(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object') return false
   const start = (entry as Record<string, unknown>)['start']
@@ -572,7 +572,7 @@ interface StartsRead {
   onDemand: boolean
   /** The first `on: demand` start's condition. */
   condition?: string
-  taskStarts: TaskStart[]
+  eventStarts: EventStart[]
 }
 
 /**
@@ -582,7 +582,7 @@ interface StartsRead {
 function readStarts(value: unknown): StartsRead | undefined {
   if (value === undefined || value === null) return undefined
   const items = Array.isArray(value) ? value : [value]
-  const out: StartsRead = { onDemand: false, taskStarts: [] }
+  const out: StartsRead = { onDemand: false, eventStarts: [] }
   for (const item of items) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
     const rec = item as Record<string, unknown>
@@ -594,9 +594,9 @@ function readStarts(value: unknown): StartsRead | undefined {
     if (on === 'demand') {
       if (!out.onDemand && condition) out.condition = condition
       out.onDemand = true
-    } else if (on === 'task' || on === 'follow_up') {
+    } else if (on === 'event' || on === 'follow_up') {
       const parent = typeof rec['intervention'] === 'string' ? rec['intervention'].trim() : ''
-      const start: TaskStart = { intervention: parent }
+      const start: EventStart = { intervention: parent }
       if (condition) start.condition = condition
       const due = readDuration(rec['due'])
       if (due !== undefined) start.due = due
@@ -610,10 +610,10 @@ function readStarts(value: unknown): StartsRead | undefined {
           if (after !== undefined) start.window.after = after
         }
       }
-      out.taskStarts.push(start)
+      out.eventStarts.push(start)
     }
   }
-  if (!out.onDemand && out.taskStarts.length === 0) out.onDemand = true
+  if (!out.onDemand && out.eventStarts.length === 0) out.onDemand = true
   return out
 }
 

@@ -2,7 +2,7 @@ import type { Project } from '../model/types.js'
 import { activityKind, calledActivities } from '../model/activity-kind.js'
 import { linkOutTarget } from '../model/links.js'
 import { createTaskPairs } from '../model/create-task.js'
-import { ucumSeconds } from '../model/task-start.js'
+import { ucumSeconds } from '../model/event-start.js'
 import { IMPLEMENTED_TRIGGER_MODES } from '../format/schema/project.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { validateActivity, MACHINE_NAME } from './activity.js'
@@ -210,15 +210,15 @@ function validateCrossActivity(project: Project): Issue[] {
         // Static and dynamic trigger for the same pair: tricc_oo builds both
         // (feature/20261204-flow-nodes-contract.md §1).
         for (const { source, target } of createTaskPairs(project, activityId, node)) {
-          const taskStart = project.interventions
+          const eventStart = project.interventions
             .find((iv) => iv.id === target)
-            ?.taskStarts?.some((f) => f.intervention === source)
-          if (!taskStart) continue
+            ?.eventStarts?.some((f) => f.intervention === source)
+          if (!eventStart) continue
           issues.push(
             issue(
               'create_task.also-static',
               'warning',
-              `"${target}" also has a task start on "${source}". Both are built, so a task for "${target}" is created by this node and by that start. Keep one unless both are meant.`,
+              `"${target}" also has an event start on "${source}". Both are built, so a task for "${target}" is created by this node and by that start. Keep one unless both are meant.`,
               { activityId, nodeId: node.id, field: 'intervention' },
             ),
           )
@@ -316,42 +316,42 @@ function validateLinks(project: Project): Issue[] {
 const ISO_PERIOD = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 
 /**
- * tricc_oo `TriccInterventionStart` rules for `on: task` (project_config.py, `on: follow_up` there),
+ * tricc_oo `TriccInterventionStart` rules for `on: event` (project_config.py, `on: follow_up` there),
  * fix/20261207-follow-up-start-lost.md §2.5.
  */
-function validateTaskStarts(project: Project, iv: Project['interventions'][number]): Issue[] {
+function validateEventStarts(project: Project, iv: Project['interventions'][number]): Issue[] {
   const issues: Issue[] = []
-  const loc = { interventionId: iv.id, field: 'taskStarts' }
+  const loc = { interventionId: iv.id, field: 'eventStarts' }
   const ids = new Set(project.interventions.map((other) => other.id))
   const duration = (value: string | undefined, label: string) => {
     if (value === undefined || ucumSeconds(value) !== undefined) return
     issues.push(
       issue(
-        'intervention.task-start-duration',
+        'intervention.event-start-duration',
         'error',
         `${label} "${value}" is not a UCUM time quantity such as "3 d" (units s, min, h, d, wk, mo).`,
         loc,
       ),
     )
   }
-  for (const f of iv.taskStarts ?? []) {
+  for (const f of iv.eventStarts ?? []) {
     if (!f.intervention) {
       issues.push(
         issue(
-          'intervention.task-start-parent',
+          'intervention.event-start-parent',
           'error',
-          'A task start names no parent intervention.',
+          'An event start names no parent intervention.',
           loc,
         ),
       )
     } else if (f.intervention === iv.id || !ids.has(f.intervention)) {
       issues.push(
         issue(
-          'intervention.task-start-parent',
+          'intervention.event-start-parent',
           'error',
           f.intervention === iv.id
             ? 'An intervention cannot start as a task after itself.'
-            : `The task start names "${f.intervention}", which is not an intervention in this project.`,
+            : `The event start names "${f.intervention}", which is not an intervention in this project.`,
           loc,
         ),
       )
@@ -359,9 +359,9 @@ function validateTaskStarts(project: Project, iv: Project['interventions'][numbe
     if (f.due === undefined || f.due === '') {
       issues.push(
         issue(
-          'intervention.task-start-due',
+          'intervention.event-start-due',
           'error',
-          'A task start needs a due delay after its parent, such as "0 d".',
+          'An event start needs a due delay after its parent, such as "0 d".',
           loc,
         ),
       )
@@ -420,7 +420,7 @@ function validateInterventions(project: Project): Issue[] {
       )
     }
 
-    issues.push(...validateTaskStarts(project, iv))
+    issues.push(...validateEventStarts(project, iv))
 
     // A task-only intervention has no demand condition: its intent describes when the task comes.
     if (iv.onDemand !== false && isOpenHandoff(iv.applicability)) {

@@ -2460,7 +2460,7 @@ ol.tricc-segment-rows > li::before {
 .tricc-call-args,
 .tricc-iv-settings,
 .tricc-iv-segments,
-.tricc-iv-task-starts,
+.tricc-iv-event-starts,
 .tricc-iv-scope {
   margin: 12px 0 0;
   padding: 8px 10px;
@@ -2471,7 +2471,7 @@ ol.tricc-segment-rows > li::before {
 .tricc-call-args legend,
 .tricc-iv-settings legend,
 .tricc-iv-segments legend,
-.tricc-iv-task-starts legend,
+.tricc-iv-event-starts legend,
 .tricc-iv-scope legend {
   font-weight: 600;
   font-size: 13px;
@@ -2480,14 +2480,14 @@ ol.tricc-segment-rows > li::before {
 .tricc-params__note,
 .tricc-iv-settings > p,
 .tricc-iv-segments > p,
-.tricc-iv-task-starts > p,
+.tricc-iv-event-starts > p,
 .tricc-iv-scope > p {
   margin: 0 0 6px;
   color: var(--tricc-text-muted);
   font-size: 12px;
 }
 /* fix/20261207-follow-up-start-lost.md */
-.tricc-iv-task-start {
+.tricc-iv-event-start {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2495,19 +2495,19 @@ ol.tricc-segment-rows > li::before {
   padding-top: 8px;
   border-top: 1px solid var(--tricc-border);
 }
-.tricc-iv-task-start__times {
+.tricc-iv-event-start__times {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.tricc-iv-task-start__time {
+.tricc-iv-event-start__time {
   display: flex;
   flex-direction: column;
   gap: 2px;
   font-size: 12px;
   flex: 1 1 7rem;
 }
-.tricc-iv-task-starts .tricc-iv-created-by {
+.tricc-iv-event-starts .tricc-iv-created-by {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--tricc-border);

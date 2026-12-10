@@ -21,7 +21,7 @@ import { Input } from '../components/ui/input.js'
 import { LabelsField } from '../components/LabelsField.js'
 import { Icon } from '../theme/Icon.js'
 import { ArgumentForm } from '../blocks/ArgumentForm.js'
-import { TaskStarts } from './TaskStarts.js'
+import { EventStarts } from './EventStarts.js'
 import {
   EMPTY_SEGMENT,
   NewSegmentFields,
@@ -223,7 +223,7 @@ export function InterventionDialog({
           />
 
           {intervention.onDemand !== false && (
-            // The on-demand start's condition; a task start has its own, below.
+            // The on-demand start's condition; an event start has its own, below.
             <CqlExpressionField
               id={`iv-cql-${intervention.id}`}
               testId={`iv-cql-${intervention.id}`}
@@ -242,7 +242,7 @@ export function InterventionDialog({
             />
           )}
 
-          <TaskStarts
+          <EventStarts
             intervention={intervention}
             project={project}
             readOnly={readOnly}
@@ -250,7 +250,7 @@ export function InterventionDialog({
             onChange={update}
           >
             <CreatedBy project={project} intervention={intervention} onReveal={onReveal} />
-          </TaskStarts>
+          </EventStarts>
 
           <fieldset className="tricc-iv-segments" data-testid={`iv-segments-${intervention.id}`}>
             <legend>Segments</legend>
@@ -409,8 +409,8 @@ export function InterventionDialog({
 /** The segments (process activities) an intervention lists, in order. */
 /**
  * The Create task nodes that create a task for this intervention (its dynamic triggers), shown
- * under its static task starts (feature/20261204-flow-nodes-contract.md §1). Per node, the
- * interventions whose flow reaches it; one that is also the parent of a task start of this
+ * under its static event starts (feature/20261204-flow-nodes-contract.md §1). Per node, the
+ * interventions whose flow reaches it; one that is also the parent of an event start of this
  * intervention is marked, since both triggers are built (`create_task.also-static`).
  */
 function CreatedBy({
@@ -456,7 +456,7 @@ function CreatedBy({
                 text
               )}
               {sources.map((source) => {
-                const start = intervention.taskStarts?.find((f) => f.intervention === source)
+                const start = intervention.eventStarts?.find((f) => f.intervention === source)
                 return (
                   <span
                     key={source}
@@ -469,7 +469,7 @@ function CreatedBy({
                     {start && (
                       <strong>
                         {' '}
-                        — also a task start on it
+                        — also an event start on it
                         {start.due ? ` (due ${start.due})` : ''}: both are built
                       </strong>
                     )}

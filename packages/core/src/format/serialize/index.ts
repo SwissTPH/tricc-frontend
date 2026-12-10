@@ -57,7 +57,7 @@ export interface ReadResult {
    * `activity-paths`, `concept-texts`, `params`, `image-names`, `inline-instance`, or
    * `format-version` (an activity file declared an older format version and was migrated), or
    * `flow-nodes` (a `continue_with`, or a link-out paired by name: `warnings` names each), or
-   * `task-start` (an intervention start `on: follow_up`, now `on: task`).
+   * `event-start` (an intervention start `on: follow_up`, now `on: event`).
    */
   migratedFrom?: string
   /**
@@ -336,9 +336,9 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   // A goto's `instance: -1` becomes Show as: Inline, with a discussion on the node.
   const inlined = migrateInlineInstances(loaded)
   const result: ReadResult = { project: loaded }
-  for (const id of meta.renamedTaskStarts) {
+  for (const id of meta.renamedEventStarts) {
     formatWarnings.push(
-      `start.deprecated-follow-up: intervention "${id}": its start "on: follow_up" is now "on: task" (a task start); the next save writes the new name.`,
+      `start.deprecated-follow-up: intervention "${id}": its start "on: follow_up" is now "on: event" (an event start); the next save writes the new name.`,
     )
   }
   if (formatWarnings.length > 0) result.warnings = formatWarnings
@@ -366,8 +366,8 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   else if (formatMigrated) result.migratedFrom = 'format-version'
   // A continue_with or a link-out paired by name: the next save writes create_task and reference.
   else if (flowMigrated) result.migratedFrom = 'flow-nodes'
-  // An intervention start on: follow_up: the next save writes on: task.
-  else if (meta.renamedTaskStarts.length > 0) result.migratedFrom = 'task-start'
+  // An intervention start on: follow_up: the next save writes on: event.
+  else if (meta.renamedEventStarts.length > 0) result.migratedFrom = 'event-start'
   return result
 }
 

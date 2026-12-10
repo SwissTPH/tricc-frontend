@@ -1,8 +1,8 @@
 import type { UcumDuration } from './types.js'
 
 /**
- * Task starts (fix/20261207-follow-up-start-lost.md): the static trigger of an
- * intervention, `start: on: task` in `tricc.yaml` (formerly `on: follow_up`), with UCUM
+ * Event starts (fix/20261207-follow-up-start-lost.md): the static trigger of an
+ * intervention, `start: on: event` in `tricc.yaml` (formerly `on: follow_up`), with UCUM
  * durations as tricc_oo reads them. Create task nodes are the dynamic trigger (`create-task.ts`).
  */
 

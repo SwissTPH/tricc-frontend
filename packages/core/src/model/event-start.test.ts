@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ucumSeconds } from './task-start.js'
+import { ucumSeconds } from './event-start.js'
 
-describe('task start durations', () => {
+describe('event start durations', () => {
   it('reads UCUM like tricc_oo parse_duration', () => {
     expect(ucumSeconds('0 d')).toBe(0)
     expect(ucumSeconds('3 d')).toBe(259200)

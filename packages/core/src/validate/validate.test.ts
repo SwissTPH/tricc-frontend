@@ -659,15 +659,15 @@ describe('create_task', () => {
 })
 
 // fix/20261207-follow-up-start-lost.md
-describe('task starts', () => {
-  function withFollowUp(start: Partial<import('../model/types.js').TaskStart>): Project {
+describe('event starts', () => {
+  function withFollowUp(start: Partial<import('../model/types.js').EventStart>): Project {
     const p = sampleProject()
     p.interventions.push({
       id: 'after-test',
       activities: [...p.interventions[0]!.activities],
       onDemand: false,
       applicability: { intent: { en: 'A test was ordered' } },
-      taskStarts: [{ intervention: 'sick-child', ...start }],
+      eventStarts: [{ intervention: 'sick-child', ...start }],
     })
     return p
   }
@@ -676,39 +676,39 @@ describe('task starts', () => {
     const issues = rules(
       validateProject(withFollowUp({ due: '0 d', window: { before: '1 d', after: '0 d' } })),
     )
-    expect(issues.filter((r) => r.startsWith('intervention.task-start'))).toEqual([])
+    expect(issues.filter((r) => r.startsWith('intervention.event-start'))).toEqual([])
     expect(issues).not.toContain('expression.open-handoff')
   })
 
   it('reports a missing due, a non-UCUM window and an unknown parent like tricc_oo', () => {
-    expect(rules(validateProject(withFollowUp({})))).toContain('intervention.task-start-due')
+    expect(rules(validateProject(withFollowUp({})))).toContain('intervention.event-start-due')
     expect(rules(validateProject(withFollowUp({ due: 'P3D' })))).toContain(
-      'intervention.task-start-duration',
+      'intervention.event-start-duration',
     )
     expect(
       rules(validateProject(withFollowUp({ due: '1 d', window: { after: '2 days' } }))),
-    ).toContain('intervention.task-start-duration')
+    ).toContain('intervention.event-start-duration')
     expect(rules(validateProject(withFollowUp({ intervention: 'nope', due: '1 d' })))).toContain(
-      'intervention.task-start-parent',
+      'intervention.event-start-parent',
     )
     expect(
       rules(validateProject(withFollowUp({ intervention: 'after-test', due: '1 d' }))),
-    ).toContain('intervention.task-start-parent')
+    ).toContain('intervention.event-start-parent')
   })
 })
 
 // feature/20261204-flow-nodes-contract.md §1: static start and Create task for the same pair.
 describe('create_task.also-static', () => {
-  function build(taskStarts?: import('../model/types.js').TaskStart[]): Project {
+  function build(eventStarts?: import('../model/types.js').EventStart[]): Project {
     const p = sampleProject()
-    p.interventions.push({ id: 'after-test', activities: [], ...(taskStarts && { taskStarts }) })
+    p.interventions.push({ id: 'after-test', activities: [], ...(eventStarts && { eventStarts }) })
     const a = p.activities['triage-danger-signs']!
     a.nodes['task'] = { id: 'task', type: 'create_task', intervention: 'after-test', delay: 'P1D' }
     a.nodeOrder.push('task')
     return p
   }
 
-  it('warns when the target also has a task start on the source intervention', () => {
+  it('warns when the target also has an event start on the source intervention', () => {
     const issues = find(
       validateProject(build([{ intervention: 'sick-child', due: '2 d' }])),
       'create_task.also-static',
@@ -718,7 +718,7 @@ describe('create_task.also-static', () => {
       severity: 'warning',
       location: { activityId: 'triage-danger-signs', nodeId: 'task', field: 'intervention' },
     })
-    expect(issues[0]!.message).toMatch(/"after-test" also has a task start on "sick-child"/)
+    expect(issues[0]!.message).toMatch(/"after-test" also has an event start on "sick-child"/)
   })
 
   it('is quiet with no static start, or one on another parent', () => {
@@ -741,12 +741,12 @@ describe('create_task.also-static', () => {
     p.interventions = [
       { id: 'a', activities: [{ ref: 'triage-danger-signs' }], args: { after_test: 'after-a' } },
       { id: 'b', activities: [{ ref: 'triage-danger-signs' }], args: { after_test: 'after-b' } },
-      { id: 'after-a', activities: [], taskStarts: [{ intervention: 'a', due: '0 d' }] },
-      { id: 'after-b', activities: [], taskStarts: [{ intervention: 'a', due: '0 d' }] },
+      { id: 'after-a', activities: [], eventStarts: [{ intervention: 'a', due: '0 d' }] },
+      { id: 'after-b', activities: [], eventStarts: [{ intervention: 'a', due: '0 d' }] },
     ]
     const issues = find(validateProject(p), 'create_task.also-static')
     expect(
-      issues.map((i) => i.message.match(/^"([^"]+)" also has a task start on "([^"]+)"/)?.slice(1)),
+      issues.map((i) => i.message.match(/^"([^"]+)" also has an event start on "([^"]+)"/)?.slice(1)),
     ).toEqual([['after-a', 'a']])
   })
 })

@@ -4,7 +4,7 @@ import { fromYaml } from './yaml.js'
 import { sampleProject } from '../__fixtures__.js'
 import type { ProjectFiles } from './files.js'
 
-// fix/20261207-follow-up-start-lost.md: `start: on: task` survives open → save.
+// fix/20261207-follow-up-start-lost.md: `start: on: event` survives open → save.
 
 const ACTIVITY = [
   'id: weight',
@@ -28,7 +28,7 @@ const TASK_START = [
 function folder(start = TASK_START): ProjectFiles {
   return {
     'tricc.yaml': [
-      'title: Task starts',
+      'title: Event starts',
       'input_strategy: YamlStrategy',
       'interventions:',
       '  - id: child',
@@ -55,12 +55,12 @@ function startOf(files: ProjectFiles, id: string): unknown {
   return doc.interventions.find((iv) => iv['id'] === id)?.['start']
 }
 
-describe('task start (tricc.yaml)', () => {
-  it('reads on: task into the model, not into the description', () => {
+describe('event start (tricc.yaml)', () => {
+  it('reads on: event into the model, not into the description', () => {
     const iv = readProject(folder()).project.interventions[1]!
     expect(iv.description).toBeUndefined()
     expect(iv.onDemand).toBe(false)
-    expect(iv.taskStarts).toEqual([
+    expect(iv.eventStarts).toEqual([
       {
         intervention: 'child',
         condition: '"test_ordered" is true',
@@ -68,12 +68,12 @@ describe('task start (tricc.yaml)', () => {
         window: { before: '1 d', after: '0 d' },
       },
     ])
-    // The task start condition is not the on-demand applicability.
+    // The event start condition is not the on-demand applicability.
     expect(iv.applicability?.expression).toBeUndefined()
     expect(iv.applicability?.intent).toEqual({ en: 'A test was ordered in the first form' })
   })
 
-  it('writes the task start back unchanged, byte for byte', () => {
+  it('writes the event start back unchanged, byte for byte', () => {
     const files = writeProject(readProject(folder()).project)
     expect(files['tricc.yaml']).toContain(TASK_START)
     expect(startOf(files, 'child')).toEqual({ on: 'demand' })
@@ -94,7 +94,7 @@ describe('task start (tricc.yaml)', () => {
     const iv = project.interventions[1]!
     expect(iv.onDemand).toBeUndefined()
     expect(iv.applicability?.expression).toBe('AgeInMonths() >= 2')
-    expect(iv.taskStarts).toEqual([{ intervention: 'child', due: '3 d' }])
+    expect(iv.eventStarts).toEqual([{ intervention: 'child', due: '3 d' }])
     const files = writeProject(project)
     expect(files['tricc.yaml']).toContain(start)
   })
@@ -106,32 +106,32 @@ describe('task start (tricc.yaml)', () => {
       '      intervention: child',
       '      due: 86400',
     ].join('\n')
-    expect(readProject(folder(start)).project.interventions[1]!.taskStarts).toEqual([
+    expect(readProject(folder(start)).project.interventions[1]!.eventStarts).toEqual([
       { intervention: 'child', due: '86400 s' },
     ])
   })
 
-  it('keeps task starts on a draft intervention', () => {
+  it('keeps event starts on a draft intervention', () => {
     const project = sampleProject()
     project.interventions.push({
       id: 'later',
       activities: [],
       onDemand: false,
-      taskStarts: [{ intervention: 'sick-child', due: '2 d' }],
+      eventStarts: [{ intervention: 'sick-child', due: '2 d' }],
     })
     const back = readProject(writeProject(project)).project.interventions.find(
       (iv) => iv.id === 'later',
     )
     expect(back?.onDemand).toBe(false)
-    expect(back?.taskStarts).toEqual([{ intervention: 'sick-child', due: '2 d' }])
+    expect(back?.eventStarts).toEqual([{ intervention: 'sick-child', due: '2 d' }])
   })
 })
 
-describe('on: follow_up, the earlier name of on: task', () => {
-  it('is read as a task start, with a warning, and the next save writes on: task', () => {
+describe('on: follow_up, the earlier name of on: event', () => {
+  it('is read as an event start, with a warning, and the next save writes on: event', () => {
     const old = TASK_START.replace('"on": task', '"on": follow_up')
     const read = readProject(folder(old))
-    expect(read.project.interventions[1]!.taskStarts).toEqual([
+    expect(read.project.interventions[1]!.eventStarts).toEqual([
       {
         intervention: 'child',
         condition: '"test_ordered" is true',
@@ -139,7 +139,7 @@ describe('on: follow_up, the earlier name of on: task', () => {
         window: { before: '1 d', after: '0 d' },
       },
     ])
-    expect(read.migratedFrom).toBe('task-start')
+    expect(read.migratedFrom).toBe('event-start')
     expect(read.warnings).toEqual([
       expect.stringMatching(/^start\.deprecated-follow-up: intervention "child_after_test"/),
     ])

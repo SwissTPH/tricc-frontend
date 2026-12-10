@@ -13,7 +13,7 @@ export * from './model/sequence-paths.js'
 export * from './model/labels.js'
 export * from './model/links.js'
 export * from './model/create-task.js'
-export * from './model/task-start.js'
+export * from './model/event-start.js'
 export * from './model/show-as.js'
 
 // Format
