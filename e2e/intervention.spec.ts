@@ -426,7 +426,7 @@ test('edits an event start in the intervention settings and it survives a reload
   await expect(page.getByTestId('iv-es-window-before-intervention-2-0')).toHaveValue('1 d')
   // A CQL field with a value opens as its readable view.
   await page.getByTestId('iv-es-condition-intervention-2-0-edit').click()
-  await expect(page.getByTestId('iv-es-condition-intervention-2-0')).toHaveValue(
+  await expect(page.getByTestId('iv-es-condition-intervention-2-0')).toHaveText(
     'AgeInMonths() < 60',
   )
   // The description is left alone: the start is not turned into text.
