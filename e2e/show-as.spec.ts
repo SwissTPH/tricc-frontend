@@ -129,6 +129,10 @@ test('Show as on a goto, an activity and a group, and back to Default', async ({
     await select.selectOption('')
     await expect(page.getByTestId('node-g-show-as')).toHaveCount(0)
 
+    // The pointer still rests on the goto: its hover card can cover the start node (webkit).
+    await page.mouse.move(0, 0)
+    await expect(page.getByTestId('node-g-details')).toHaveCount(0)
+
     // The activity itself, from its settings.
     await page.getByTestId('node-s').click()
     await page.getByTestId('root-activity-settings').click()
