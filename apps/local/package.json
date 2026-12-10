@@ -1,6 +1,6 @@
 {
   "name": "@tricc/app-local",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DrawTricc, the TRICC authoring app: draw clinical decision-support guidelines in the browser and save them as files tricc_oo converts. Runs locally with `npx @tricc/app-local`.",
   "license": "Apache-2.0",
   "type": "module",

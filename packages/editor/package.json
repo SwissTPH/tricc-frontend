@@ -1,6 +1,6 @@
 {
   "name": "@tricc/editor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TRICC editor: the React components of DrawTricc (flow canvas, node panels, CQL editor) on top of @tricc/core.",
   "license": "Apache-2.0",
   "repository": {

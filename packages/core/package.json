@@ -1,6 +1,6 @@
 {
   "name": "@tricc/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TRICC core: the document model, formats (activity YAML, CodeSystem, tricc.yaml), CQL language services and capability checks behind DrawTricc.",
   "license": "Apache-2.0",
   "repository": {
