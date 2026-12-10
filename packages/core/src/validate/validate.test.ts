@@ -746,7 +746,9 @@ describe('create_task.also-static', () => {
     ]
     const issues = find(validateProject(p), 'create_task.also-static')
     expect(
-      issues.map((i) => i.message.match(/^"([^"]+)" also has an event start on "([^"]+)"/)?.slice(1)),
+      issues.map((i) =>
+        i.message.match(/^"([^"]+)" also has an event start on "([^"]+)"/)?.slice(1),
+      ),
     ).toEqual([['after-a', 'a']])
   })
 })

@@ -2408,7 +2408,9 @@ describe('breadcrumb trail', () => {
 
 // fix/20261207-follow-up-start-lost.md
 describe('event starts', () => {
-  async function withTwoInterventions(eventStarts?: Project['interventions'][number]['eventStarts']) {
+  async function withTwoInterventions(
+    eventStarts?: Project['interventions'][number]['eventStarts'],
+  ) {
     const project = seed()
     project.activities['triage'] = {
       ...project.activities['triage']!,
@@ -2471,7 +2473,7 @@ describe('event starts', () => {
     expect(yaml).toContain(
       [
         '    start:',
-        '      "on": task',
+        '      "on": event',
         '      intervention: child',
         '      due: 3 d',
         '      window:',

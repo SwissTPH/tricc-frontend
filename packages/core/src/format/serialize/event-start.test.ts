@@ -14,9 +14,9 @@ const ACTIVITY = [
   '    type: activity_start',
 ].join('\n')
 
-const TASK_START = [
+const EVENT_START = [
   '    start:',
-  '      "on": task',
+  '      "on": event',
   '      intervention: child',
   '      condition: \'"test_ordered" is true\'',
   '      due: 0 d',
@@ -25,7 +25,7 @@ const TASK_START = [
   '        after: 0 d',
 ].join('\n')
 
-function folder(start = TASK_START): ProjectFiles {
+function folder(start = EVENT_START): ProjectFiles {
   return {
     'tricc.yaml': [
       'title: Event starts',
@@ -75,18 +75,18 @@ describe('event start (tricc.yaml)', () => {
 
   it('writes the event start back unchanged, byte for byte', () => {
     const files = writeProject(readProject(folder()).project)
-    expect(files['tricc.yaml']).toContain(TASK_START)
+    expect(files['tricc.yaml']).toContain(EVENT_START)
     expect(startOf(files, 'child')).toEqual({ on: 'demand' })
     // Idempotent: a second open → save gives the same bytes.
     expect(writeProject(readProject(files).project)).toEqual(files)
   })
 
-  it('keeps a list of starts (on demand and task) with the demand condition', () => {
+  it('keeps a list of starts (on demand and event) with the demand condition', () => {
     const start = [
       '    start:',
       '      - "on": demand',
       '        condition: AgeInMonths() >= 2',
-      '      - "on": task',
+      '      - "on": event',
       '        intervention: child',
       '        due: 3 d',
     ].join('\n')
@@ -102,7 +102,7 @@ describe('event start (tricc.yaml)', () => {
   it('reads an integer due (seconds) as a UCUM duration', () => {
     const start = [
       '    start:',
-      '      "on": task',
+      '      "on": event',
       '      intervention: child',
       '      due: 86400',
     ].join('\n')
@@ -129,7 +129,7 @@ describe('event start (tricc.yaml)', () => {
 
 describe('on: follow_up, the earlier name of on: event', () => {
   it('is read as an event start, with a warning, and the next save writes on: event', () => {
-    const old = TASK_START.replace('"on": task', '"on": follow_up')
+    const old = EVENT_START.replace('"on": event', '"on": follow_up')
     const read = readProject(folder(old))
     expect(read.project.interventions[1]!.eventStarts).toEqual([
       {
@@ -144,7 +144,7 @@ describe('on: follow_up, the earlier name of on: event', () => {
       expect.stringMatching(/^start\.deprecated-follow-up: intervention "child_after_test"/),
     ])
     const files = writeProject(read.project)
-    expect(files['tricc.yaml']).toContain(TASK_START)
+    expect(files['tricc.yaml']).toContain(EVENT_START)
     expect(files['tricc.yaml']).not.toContain('follow_up')
     // Saved once: no more migration.
     const again = readProject(files)
