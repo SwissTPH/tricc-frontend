@@ -18,7 +18,7 @@ import {
 import { OpenProjectProvider, TriccRuntimeProvider } from '../runtime/context.js'
 import { DictionaryView } from './DictionaryView.js'
 
-/** Change code… in the concept window (feature/20261205-concept-code-change-and-aliases.md §3). */
+/** Change code… in the concept window (feature/20261209-concept-code-change-and-aliases.md §3). */
 
 const DD = 'https://tricc.org/CodeSystem/p'
 
@@ -69,7 +69,7 @@ function Dictionary() {
   return <DictionaryView system={DD} open={open} onOpen={setOpen} />
 }
 
-async function openDialog(): Promise<OpenProject> {
+async function openDialog(project = seed()): Promise<OpenProject> {
   const runtime = createTriccRuntime(
     memoryAdapters({
       persistence: new MemoryPersistence(),
@@ -77,7 +77,7 @@ async function openDialog(): Promise<OpenProject> {
       identity: new MemoryIdentity(),
     }),
   )
-  const open = await runtime.create('P', seed())
+  const open = await runtime.create('P', project)
   render(
     <TriccRuntimeProvider runtime={runtime}>
       <OpenProjectProvider project={open}>
@@ -156,5 +156,40 @@ describe('ChangeCodeDialog', () => {
     const undone = open.document.snapshot()
     expect(Object.keys(undone.codeSystems[DD]!.concepts)).toEqual(['weight'])
     expect(undone.activities['a']!.nodes['w']!.name).toBe('weight')
+  })
+
+  it('a code the dictionary has: choose replace or migrate under the field, or change it', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    const dd = project.codeSystems[DD]!
+    dd.concepts['mass'] = { system: DD, code: 'mass', display: 'Mass', designations: [] }
+    dd.conceptOrder.push('mass')
+    const open = await openDialog(project)
+    await user.type(screen.getByTestId('change-code-to'), 'mass')
+    expect(screen.getByTestId('change-code-merge')).toHaveTextContent('mass exists (Mass)')
+    const apply = screen.getByTestId('change-code-apply')
+    expect(apply).toBeDisabled()
+    expect(screen.getByTestId('change-code-error')).toHaveTextContent('Choose how to merge')
+    await user.click(screen.getByTestId('change-code-merge-replace'))
+    expect(screen.getByTestId('change-code-merge-replace')).toHaveAttribute('aria-pressed', 'true')
+    expect(apply).toHaveTextContent('Merge')
+    expect(apply).toBeEnabled()
+    // Changing the code drops the choice: the merge was for that code only.
+    await user.type(screen.getByTestId('change-code-to'), '2')
+    expect(screen.queryByTestId('change-code-merge')).toBeNull()
+    expect(apply).toHaveTextContent('Rename')
+    await user.type(screen.getByTestId('change-code-to'), '{Backspace}')
+    expect(apply).toBeDisabled()
+    // Migrate, the table left out: the others move to mass, weight keeps the table.
+    await user.click(screen.getByTestId('change-code-merge-migrate'))
+    await user.click(screen.getByTestId(TABLE))
+    expect(apply).toHaveTextContent('Move')
+    await user.click(apply)
+    const after = open.document.snapshot()
+    expect(Object.keys(after.codeSystems[DD]!.concepts)).toEqual(['weight', 'mass'])
+    expect(after.codeSystems[DD]!.concepts['mass']!.display).toBe('Mass')
+    expect(after.activities['a']!.nodes['w']!.name).toBe('mass')
+    expect(after.activities['a']!.nodes['c']!.calculate!.expression).toBe('"mass" * 2')
+    expect(after.decisionTables!['dose']!.inputs[0]!.concept).toBe('weight')
   })
 })

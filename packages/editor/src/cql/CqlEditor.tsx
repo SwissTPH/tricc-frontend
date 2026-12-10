@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { DecisionTable, Project } from '@tricc/core'
 import { CqlReadable } from './CqlReadable.js'
-import { CqlSource, type CqlSourceHandle } from './CqlSource.js'
+import { CqlSource, type CqlIssue, type CqlSourceHandle } from './CqlSource.js'
 import { InsertMenu } from './InsertMenu.js'
 import type { CqlMark } from './lint.js'
 import type { ExpressionName } from './names.js'
@@ -52,6 +52,7 @@ export function CqlEditor({
   mode,
   readable,
   marks,
+  issues,
   ctx,
   fill,
   actions,
@@ -66,6 +67,8 @@ export function CqlEditor({
   mode: 'edit' | 'read'
   readable: ReadableCql
   marks: CqlMark[]
+  /** Validation problems shown in the CQL side beside the syntax ones. */
+  issues?: CqlIssue[]
   ctx: CqlEditorContext
   /** Fill the height of the container (the large window). */
   fill?: boolean
@@ -119,6 +122,7 @@ export function CqlEditor({
         functions: ctx.functions,
       }}
       marks={marks}
+      issues={issues}
       highlight={fromReadable}
       onPoint={setFromSource}
       onChange={history.change}

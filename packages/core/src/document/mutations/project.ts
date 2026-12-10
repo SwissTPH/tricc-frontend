@@ -47,3 +47,20 @@ export function setProjectLabels(doc: Y.Doc, labels: readonly string[] | undefin
 export function setProjectOwner(doc: Y.Doc, owner: ProjectOwner | undefined): void {
   setPlain(doc.getMap<unknown>('meta'), 'owner', owner)
 }
+
+/**
+ * The project languages (feature/20261207-concept-language-tabs.md): the default language
+ * first, then the others in the given order, without duplicates or empties.
+ */
+export function setProjectLanguages(doc: Y.Doc, available: readonly string[]): void {
+  const languages = doc.getMap<unknown>('languages')
+  const def = (languages.get('default') as string | undefined) ?? 'en'
+  const next = [def, ...available.map((l) => l.trim()).filter((l) => l && l !== def)].filter(
+    (l, i, all) => all.indexOf(l) === i,
+  )
+  const current = languages.get('available') as Y.Array<string> | undefined
+  if (current && current.toArray().join('\n') === next.join('\n')) return
+  const arr = new Y.Array<string>()
+  arr.insert(0, next)
+  languages.set('available', arr)
+}

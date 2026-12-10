@@ -13,6 +13,7 @@ export function LabelsField({
   label = 'Labels',
   disabled,
   size,
+  helperText = 'Separate labels with a comma.',
 }: {
   value: string[]
   onChange: (labels: string[]) => void
@@ -21,6 +22,7 @@ export function LabelsField({
   label?: string
   disabled?: boolean
   size?: 'small' | 'medium'
+  helperText?: string
 }) {
   const [input, setInput] = useState('')
   const [open, setOpen] = useState(false)
@@ -59,7 +61,7 @@ export function LabelsField({
         <TextField
           {...params}
           label={label}
-          helperText="Separate labels with a comma."
+          helperText={helperText}
           inputProps={{ ...params.inputProps, 'data-testid': testId }}
         />
       )}

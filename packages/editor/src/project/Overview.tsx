@@ -47,6 +47,8 @@ export function ProjectOverview({
   onShowView,
   deleteNote,
   initialSettingsOpen = false,
+  focusIntervention,
+  onFocusHandled,
 }: {
   /** Open the question named by an expression. */
   onOpen?: (activityId: string, nodeId: string) => void
@@ -66,6 +68,10 @@ export function ProjectOverview({
   deleteNote?: string
   /** Show the project settings as the overview opens (the gear on the project list). */
   initialSettingsOpen?: boolean
+  /** An intervention picked in the project search: selected and revealed. `seq` changes per pick. */
+  focusIntervention?: { id: string; seq: number }
+  /** The pick `seq` has been revealed: the host may forget it. */
+  onFocusHandled?: (seq: number) => void
 } = {}) {
   const project = useProjectSnapshot()
   const canWrite = useCanWrite()
@@ -91,6 +97,24 @@ export function ProjectOverview({
     setSelected(id)
     revealIntervention(id)
   }, [])
+  // A search pick selects its intervention once per pick (`seq`).
+  const [focusedSeq, setFocusedSeq] = useState<number | undefined>(undefined)
+  if (focusIntervention && focusIntervention.seq !== focusedSeq) {
+    setFocusedSeq(focusIntervention.seq)
+    setSelected(focusIntervention.id)
+  }
+  // Then it is scrolled to once the table has drawn the row (the table clears a filter that
+  // hid it), and the pick is handed back so a later visit to the overview starts afresh.
+  const focusId = focusIntervention?.id
+  const focusSeq = focusIntervention?.seq
+  useEffect(() => {
+    if (focusId === undefined || focusSeq === undefined) return
+    const frame = requestAnimationFrame(() => {
+      revealIntervention(focusId)
+      onFocusHandled?.(focusSeq)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusId, focusSeq, onFocusHandled])
   const links = useMemo<IssueLinks>(
     () => ({
       node: onOpen,
@@ -211,6 +235,7 @@ export function ProjectOverview({
           readOnly={!canWrite}
           usage={usage}
           selected={selected}
+          {...(focusIntervention ? { reveal: focusIntervention } : {})}
           onSelectIntervention={(id) => {
             setSelected(id)
           }}
@@ -248,6 +273,7 @@ export function ProjectOverview({
               tx.setProjectTitle({ ...project.title, [lang]: draft.title })
               tx.setMeta('code', draft.code || undefined)
               tx.setProjectLabels(draft.labels)
+              tx.setProjectLanguages(draft.languages)
               const ownerName = draft.owner.trim()
               tx.setProjectOwner(
                 ownerName
@@ -408,6 +434,8 @@ export function ValidationSummary({
   links?: IssueLinks
 }) {
   const project = useProjectSnapshot()
+  const canWrite = useCanWrite()
+  const mutate = useMutate()
   const errors = issues.filter((i) => i.severity === 'error')
   const warnings = issues.filter((i) => i.severity === 'warning')
   return (
@@ -443,6 +471,19 @@ export function ValidationSummary({
                     onClick={target.go}
                   >
                     {target.label}
+                  </button>
+                )}
+                {canWrite && i.fix?.kind === 'project.add-language' && i.location.language && (
+                  <button
+                    type="button"
+                    className="tricc-issue__link"
+                    data-testid="issue-fix"
+                    onClick={() => {
+                      const l = i.location.language!
+                      mutate((tx) => tx.setProjectLanguages([...project.languages.available, l]))
+                    }}
+                  >
+                    {i.fix.label}
                   </button>
                 )}
               </li>
@@ -564,7 +605,12 @@ interface SettingsDraft {
   code: string
   labels: string[]
   owner: string
+  /** The project languages; the default is kept first on Save. */
+  languages: string[]
 }
+
+/** Language codes offered in Project settings; any other BCP 47 code can be typed. */
+const COMMON_LANGUAGES = ['en', 'fr', 'es', 'pt', 'ar', 'sw', 'am', 'ha', 'ln', 'rw', 'so', 'wo']
 
 function ProjectSettings({
   readOnly,
@@ -581,6 +627,7 @@ function ProjectSettings({
   const [code, setCode] = useState(project.code ?? '')
   const [labels, setLabels] = useState<string[]>(project.labels ?? [])
   const [owner, setOwner] = useState(project.owner?.name ?? '')
+  const [languages, setLanguages] = useState<string[]>(project.languages.available)
   const inputRef = useRef<HTMLInputElement>(null)
   const name = title.trim()
   const suggestions = useMemo(
@@ -615,7 +662,8 @@ function ProjectSettings({
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
-          if (name && !readOnly) onSave({ title: name, code: code.trim(), labels, owner })
+          if (name && !readOnly)
+            onSave({ title: name, code: code.trim(), labels, owner, languages })
         }}
       >
         <h2 id="project-settings-title">Project settings</h2>
@@ -657,6 +705,24 @@ function ProjectSettings({
           onChange={(e) => setOwner(e.target.value)}
         />
         <p>Labels and owner help find the project while authoring; tricc_oo ignores them.</p>
+        <div className="tricc-project-settings__labels">
+          <LabelsField
+            size="small"
+            label="Languages"
+            helperText="Language codes such as fr or sw, separated with a comma."
+            value={languages}
+            onChange={(next) =>
+              setLanguages([lang, ...next.map((l) => l.trim()).filter((l) => l && l !== lang)])
+            }
+            suggestions={COMMON_LANGUAGES.filter((l) => !languages.includes(l))}
+            disabled={readOnly}
+            testId="project-languages"
+          />
+        </div>
+        <p>
+          Each language gets a tab in the concept texts. The default language ({lang}) stays first;
+          removing a language keeps its texts.
+        </p>
         <LabelSettings />
         <AliasSettings />
         <div className="tricc-library-modal__actions">

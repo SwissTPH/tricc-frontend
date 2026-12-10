@@ -132,7 +132,7 @@ A concept's code can be changed later: **Change code…** in the concept window 
 that uses it, and renames it everywhere or splits some places off to a new code, in one undo step.
 A concept can also carry **aliases**, other codes that mean the same, are broader or narrower (an
 old code, another guideline's code, SNOMED CT, LOINC, ICD-11), kept as CodeSystem properties. See
-[concept-code-change-and-aliases](./feature/20261205-concept-code-change-and-aliases.md) and
+[concept-code-change-and-aliases](./feature/20261209-concept-code-change-and-aliases.md) and
 [concept-aliases](./feature/20261205-concept-aliases.md).
 
 Lookups such as dosing tables are **decision tables** (DMN): inputs, outputs and rows of simple

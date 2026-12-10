@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   conceptCodeProblem,
+  conceptCodeTaken,
   conceptReferences,
   cqlFieldText,
   cqlNames,
   referenceId,
   resolve,
   type ConceptKey,
+  type ConceptMerge,
   type ConceptReference,
   type CqlFieldRef,
   type Project,
@@ -18,9 +20,10 @@ import { Input } from '../components/ui/input.js'
 import { expressionNames, renderCqlLabels, type ExpressionName } from '../cql/names.js'
 
 /**
- * Change a concept's code (feature/20261205-concept-code-change-and-aliases.md §3): the new
+ * Change a concept's code (feature/20261209-concept-code-change-and-aliases.md §3): the new
  * code, then every place using the concept with a checkbox. All picked renames the concept
- * everywhere; some picked splits them off to a copy with the new code. One undo step.
+ * everywhere; some picked splits them off to a copy with the new code. A code the dictionary
+ * already has asks how to merge into that concept (§3, merge). One undo step.
  */
 export function ChangeCodeDialog({
   conceptKey,
@@ -43,6 +46,8 @@ export function ChangeCodeDialog({
   const [picked, setPicked] = useState<Set<string>>(() => new Set(refs.map(referenceId)))
   // A rename keeps the old code as a synonym by default (feature/20261205-concept-aliases.md §2).
   const [keepSynonym, setKeepSynonym] = useState(true)
+  // Into an existing concept: how, picked under the code field. Cleared when the code changes.
+  const [merge, setMerge] = useState<ConceptMerge | undefined>(undefined)
   const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -60,12 +65,18 @@ export function ChangeCodeDialog({
   }, [onClose])
 
   const code = to.trim()
-  const problem = code ? conceptCodeProblem(project, conceptKey, code) : undefined
+  const taken = conceptCodeTaken(project, conceptKey, code)
+  const problem = code ? conceptCodeProblem(project, conceptKey, code, Boolean(taken)) : undefined
   const everything = picked.size === refs.length
   const nothing = picked.size === 0 && refs.length > 0
   const error = !code
     ? undefined
-    : (problem ?? (nothing ? 'Pick at least one place, or all of them to rename.' : undefined))
+    : (problem ??
+      (nothing
+        ? 'Pick at least one place, or all of them to rename.'
+        : taken && !merge
+          ? `Choose how to merge into ${code}, or change the code.`
+          : undefined))
 
   const toggle = (ids: string[], on: boolean) => {
     const next = new Set(picked)
@@ -87,6 +98,7 @@ export function ChangeCodeDialog({
         to: code,
         refs: chosen,
         keepSynonym: everything && keepSynonym,
+        ...(taken && merge ? { merge } : {}),
       }),
     )
     document.undo.breakGesture()
@@ -124,12 +136,60 @@ export function ChangeCodeDialog({
             data-testid="change-code-to"
             value={to}
             placeholder={conceptKey.code}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              setTo(e.target.value)
+              setMerge(undefined)
+            }}
           />
-          <p className="tricc-concept__hint">
-            All places picked: the concept takes the new code everywhere. Some picked: a copy with
-            the new code takes them, and the others keep {conceptKey.code}.
-          </p>
+          {taken ? (
+            <div
+              className="tricc-change-code__merge"
+              role="group"
+              aria-labelledby="change-code-merge-title"
+              data-testid="change-code-merge"
+            >
+              <p id="change-code-merge-title">
+                Concept code <strong>{code}</strong> exists
+                {taken.display ? ` (${taken.display})` : ''}. How do you want to proceed?
+              </p>
+              <div className="tricc-change-code__merge-choices">
+                <Button
+                  variant={merge === 'replace' ? 'default' : 'outline'}
+                  size="sm"
+                  type="button"
+                  aria-pressed={merge === 'replace'}
+                  data-testid="change-code-merge-replace"
+                  title={`${code} takes the display, texts, flavours and details of ${conceptKey.code}`}
+                  onClick={() => setMerge('replace')}
+                >
+                  Replace concept details
+                </Button>
+                <Button
+                  variant={merge === 'migrate' ? 'default' : 'outline'}
+                  size="sm"
+                  type="button"
+                  aria-pressed={merge === 'migrate'}
+                  data-testid="change-code-merge-migrate"
+                  title={`${code} keeps its details; the flavours it lacks are copied from ${conceptKey.code}`}
+                  onClick={() => setMerge('migrate')}
+                >
+                  Migrate usage to existing concept
+                </Button>
+              </div>
+              <p className="tricc-concept__hint">
+                The places picked then use {code}.{' '}
+                {everything
+                  ? `${conceptKey.code} is removed.`
+                  : `The others keep ${conceptKey.code}.`}{' '}
+                To stop, change the code or cancel.
+              </p>
+            </div>
+          ) : (
+            <p className="tricc-concept__hint">
+              All places picked: the concept takes the new code everywhere. Some picked: a copy with
+              the new code takes them, and the others keep {conceptKey.code}.
+            </p>
+          )}
         </form>
 
         {refs.length === 0 ? (
@@ -228,7 +288,7 @@ export function ChangeCodeDialog({
             disabled={!code || Boolean(error)}
             onClick={apply}
           >
-            {everything ? 'Rename' : 'Split'}
+            {taken ? (everything ? 'Merge' : 'Move') : everything ? 'Rename' : 'Split'}
           </Button>
           <Button
             variant="outline"

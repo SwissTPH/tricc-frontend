@@ -103,6 +103,10 @@ export function ProjectWorkspace({
     edgeId?: string
   } | null>(null)
   const [discussJump, setDiscussJump] = useState<DiscussionJump | null>(null)
+  /** An intervention picked in the project search: selected and revealed on the overview. */
+  const [interventionFocus, setInterventionFocus] = useState<{ id: string; seq: number } | null>(
+    null,
+  )
   const [dictionary, setDictionary] = useState(start.view === 'dictionary')
   const [media, setMedia] = useState(start.view === 'media')
   /**
@@ -279,6 +283,19 @@ export function ProjectWorkspace({
     setFocus(null)
     setTrail(id ? [id] : [])
   }, [])
+  /** The overview, with the intervention selected; `seq` reveals it again on a second pick. */
+  const openIntervention = useCallback(
+    (id: string) => {
+      openActivity(undefined)
+      setInterventionFocus({ id, seq: Date.now() })
+    },
+    [openActivity],
+  )
+  /** A pick is revealed once: coming back to the overview later starts afresh. */
+  const interventionRevealed = useCallback(
+    (seq: number) => setInterventionFocus((f) => (f?.seq === seq ? null : f)),
+    [],
+  )
   const showDiscussion = useCallback(
     (anchor: Anchor, discussionId: string) => {
       const seq = Date.now()
@@ -413,6 +430,7 @@ export function ProjectWorkspace({
           onOpenConcept={openConcept}
           onOpenNode={openNode}
           onOpenEdge={openEdge}
+          onOpenIntervention={openIntervention}
           logicOpen={logic}
           logicList={logicList}
           onOpenLogic={(list) => openLogic(undefined, list)}
@@ -471,6 +489,8 @@ export function ProjectWorkspace({
           />
         ) : (
           <ProjectOverview
+            focusIntervention={interventionFocus ?? undefined}
+            onFocusHandled={interventionRevealed}
             onOpen={openNode}
             onOpenEdge={openEdge}
             onOpenConcept={openConcept}

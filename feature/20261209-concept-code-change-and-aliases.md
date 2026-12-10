@@ -1,8 +1,8 @@
-# Changing a concept code (rename everywhere, or split)
+# Changing a concept code (rename everywhere, split, or merge)
 
 | Field             | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-05, RFC #74)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Status**        | Approved (2026-12-05, RFC #74; merge 2026-12-09, in conversation)                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Branch target** | `feature/concept-code-change-and-aliases` → `develop`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Packages**      | `@tricc/core`, `@tricc/editor`                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | **Related**       | `20260825-terminology.md` (§8 "code rename rewriting references", §10 phase 5: specified here), `20261008-data-dictionary-and-concept-texts.md` (a node's `name` is its concept code in the default dictionary), `20261014-project-search-and-dictionaries.md` (dictionaries), `20261125-expression-languages.md` (CQL references), `20261205-concept-aliases.md` (split out of this RFC: synonym / broader / narrower), RFC "Target CodeSystem per export strategy" (draft) |
@@ -33,6 +33,17 @@ uses should move to a new code, the others keep the old one.
   - **All places picked (rename):** the concept takes the new code everywhere.
   - **Some places picked (split):** the old concept stays for the places left out. A copy with
     the new code takes the picked places.
+  - **The new code is an existing concept (merge):** under the code field the window says
+    "Concept code … exists. How do you want to proceed?" with two buttons side by side:
+    - **Replace concept details:** the existing concept takes the texts, flavours and details
+      of the concept being changed.
+    - **Migrate usage to existing concept:** the existing concept keeps its details; the
+      flavours it does not have are copied over, so the moved questions keep their texts.
+
+    Either way the picked places then use the existing concept. When all places are picked, the
+    old concept is removed. Changing the code or Cancel stops the merge: the change button stays
+    disabled until a choice is made, and reads **Merge** (all places) or **Move** (some).
+
   - One click on Undo reverts the whole change.
 - When the Concept aliases feature is in, a rename also offers **Keep the old code as a
   synonym** (ticked by default). That option belongs to the aliases RFC; this feature works
@@ -43,7 +54,7 @@ uses should move to a new code, the others keep the old one.
 - Aliases (synonym, broader, narrower): separate RFC.
 - Using an old code or an alias in place of the main code.
 - Changing a code in another project or in a shared dictionary used by several projects.
-- Merging two existing concepts into one.
+- Merging into a retrieval code (`#…`): an existing retrieval code is still refused.
 
 ---
 
@@ -95,6 +106,13 @@ transaction (one undo step):
   `TableColumn.concept`, and the CQL text, replaced at `from..to` and applied from the end of each
   field. Flavour codes and translations keyed by concept move with it.
 - A `keepSynonym` option is added by the aliases RFC; it is not part of this one.
+- **Merge** (`merge: 'migrate' | 'replace'`): `to` may be an existing code of the same
+  dictionary only with `merge` set (`conceptCodeTaken` returns that concept;
+  `conceptCodeProblem(…, merge)` accepts it). `replace` writes the changed concept over it,
+  `migrate` keeps it and appends the designations of the flavours it lacks. The existing concept
+  keeps its place in the order; a rename (all picked) removes the old concept instead of
+  re-keying it, and `keepSynonym` puts the old code on the existing concept as a synonym. Never
+  for retrieval codes.
 
 ### 3. Dialog
 
@@ -105,6 +123,13 @@ tri-state group boxes, **All** / **None**, CQL rows showing about 40 characters 
 the readable form), and **Change** / **Cancel**. The button reads **Rename** when everything is
 picked and **Split** otherwise. Hidden for parameter concepts and read-only projects.
 
+A code the dictionary already has shows a box under the code field (`change-code-merge`):
+"Concept code … exists (display). How do you want to proceed?", then **Replace concept details**
+(`change-code-merge-replace`) and **Migrate usage to existing concept**
+(`change-code-merge-migrate`) side by side, as toggle buttons. Editing the code clears the choice.
+With no choice, the change button is disabled; with one it reads **Merge** (all picked) or
+**Move**.
+
 ### 4. Tests
 
 - `conceptReferences`: each kind, a CQL name inside a string not matched, a name used both as
@@ -112,6 +137,9 @@ picked and **Split** otherwise. Hidden for parameter concepts and read-only proj
 - `changeConceptCode`: rename everything, split with some references, code clash refused, one undo
   step, the YAML and CodeSystem written as expected, no change outside the picked references.
 - `ChangeCodeDialog`: All / None / one by one, group boxes, Rename / Split label.
+- Merge: an existing code refused without a choice; migrate with every place (old concept
+  removed, flavours copied, synonym kept); replace with some places; one undo step; in the dialog,
+  the choice box, the choice cleared when the code changes, Merge / Move labels.
 - Playwright: change a code used by a question, a condition and a table input, keep one place,
   then undo.
 
@@ -161,6 +189,9 @@ None.
 - 2026-12-05: Renaming / splitting and aliases are two features. This RFC keeps renaming and
   splitting (maintenance); aliases move to their own RFC.
 - 2026-12-05: A split does not link the copy to the original automatically.
+- 2026-12-09: A new code that already exists asks under the code field: replace concept details,
+  or migrate usage to the existing concept; changing the code or Cancel stops it (user, in
+  conversation). Merging was out of scope before.
 - 2026-12-05: Using an alias in place of the main code is out of scope for now.
 - 2026-12-05: Choosing a target CodeSystem at export goes to its own draft RFC (frontend and
   `tricc_oo`).

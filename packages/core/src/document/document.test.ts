@@ -85,6 +85,17 @@ describe('projection', () => {
     expect(doc.snapshot().owner).toEqual({ id: 'u-2', name: 'Grace' })
   })
 
+  it('sets the project languages, the default first and once, undoably', () => {
+    const doc = docOf(sampleProject())
+    doc.transact((tx) => tx.setProjectLanguages(['fr', ' sw ', 'en', 'fr', '']))
+    expect(doc.snapshot().languages).toEqual({ default: 'en', available: ['en', 'fr', 'sw'] })
+    doc.undo.breakGesture()
+    doc.transact((tx) => tx.setProjectLanguages([]))
+    expect(doc.snapshot().languages.available).toEqual(['en'])
+    doc.undo.undo()
+    expect(doc.snapshot().languages.available).toEqual(['en', 'fr', 'sw'])
+  })
+
   it('doc → files → doc round-trips', () => {
     const doc = docOf()
     const { project } = readProject(writeProject(doc.snapshot()))

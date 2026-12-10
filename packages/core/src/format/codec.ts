@@ -27,6 +27,7 @@ import {
   type CsConceptInput,
 } from './schema/codesystem.js'
 import { RETRIEVAL_CONTEXTS } from '../terminology/retrieval.js'
+import { INTERVENTION_SCOPE_URL } from '../terminology/designation.js'
 import { toLocalized, fromLocalized, sortKeys, type LocalizedText } from './schema/localized.js'
 import { toExpression, fromExpression, type Expression } from './schema/expression.js'
 import { liftRootAttributes, rootNode } from '../model/activity-kind.js'
@@ -312,17 +313,27 @@ function aliasPropertyDefs(cs: CodeSystem): Record<string, unknown>[] {
 /** TRICC properties written as `valueCode` unless the file had `valueString`. */
 const CODE_PROPERTIES = new Set(['dataType', 'conceptType', 'targetResource', 'kind'])
 
+function notForOneIntervention(d: { extension?: unknown[] }): boolean {
+  return !(d.extension ?? []).some(
+    (e) => (e as { url?: unknown } | null)?.url === INTERVENTION_SCOPE_URL,
+  )
+}
+
 export function decodeCodeSystem(input: unknown): CodeSystem {
   const raw: CodeSystemInput = codeSystemSchema.parse(input)
   const concepts: Record<string, Concept> = {}
   const conceptOrder: string[] = []
   for (const c of raw.concept) {
-    const designations: Designation[] = (c.designation ?? []).map((d) => {
-      const out: Designation = { language: d.language, value: d.value }
-      if (d.use) out.use = { ...d.use }
-      if (d.extension) out.extension = structuredClone(d.extension)
-      return out
-    })
+    // Texts for one intervention were never used: dropped on load
+    // (feature/20261207-concept-language-tabs.md), so the next save removes them from the file.
+    const designations: Designation[] = (c.designation ?? [])
+      .filter(notForOneIntervention)
+      .map((d) => {
+        const out: Designation = { language: d.language, value: d.value }
+        if (d.use) out.use = { ...d.use }
+        if (d.extension) out.extension = structuredClone(d.extension)
+        return out
+      })
     const concept: Concept = { system: raw.url, code: c.code, designations }
     const { retrieval, otherExtensions } = decodeRetrieval(c)
     const extra = Object.fromEntries(Object.entries(c).filter(([key]) => !CONCEPT_KEYS.has(key)))

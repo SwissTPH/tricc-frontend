@@ -165,6 +165,7 @@ export function CqlExpressionField({
           mode="edit"
           readable={readable}
           marks={marks}
+          issues={tableIssues}
           ctx={ctx}
           onChange={onChange}
           onCancel={() => setEditing(false)}
@@ -196,7 +197,8 @@ export function CqlExpressionField({
           onActivate={readOnly ? undefined : () => setEditing(true)}
         />
       )}
-      {(marks.length > 0 || tableIssues.length > 0) && (
+      {/* While the editor is open its problems are shown in it, at the line they are on. */}
+      {!inline && (marks.length > 0 || tableIssues.length > 0) && (
         <ul className="tricc-cql__lint" data-testid={`${testId}-lint`}>
           {marks.map((d) => (
             <li key={d.message} data-severity={d.severity}>
@@ -222,6 +224,7 @@ export function CqlExpressionField({
           onMode={setDialog}
           readable={readable}
           marks={marks}
+          issues={tableIssues}
           ctx={ctx}
           onChange={onChange}
           onClose={() => setDialog(null)}

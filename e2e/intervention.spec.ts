@@ -110,7 +110,7 @@ test('the condition stays on the intervention, not on the activity reference', a
   // Back in the intervention editor once the segment is added.
   await page.getByTestId('iv-cql-intervention').fill('AgeInMonths() < 60')
 
-  await expect(page.getByTestId('iv-cql-intervention')).toHaveValue('AgeInMonths() < 60')
+  await expect(page.getByTestId('iv-cql-intervention')).toHaveText('AgeInMonths() < 60')
   await expect(
     page.getByTestId('intervention-intervention-activity-triage-process'),
   ).not.toContainText('conditional')

@@ -17,10 +17,11 @@ import {
   type ExpressionSite,
 } from './retrieval.js'
 import { projectRetrievalCodes, projectRetrievals } from './retrieval-library.js'
+import { conceptFlavours, designationFlavour } from './designation.js'
 
 /**
  * Every place that uses a concept, and changing its code: rename everywhere, or split some
- * places off to a copy with the new code (feature/20261205-concept-code-change-and-aliases.md).
+ * places off to a copy with the new code (feature/20261209-concept-code-change-and-aliases.md).
  */
 
 /** A concept code: letters, digits, `.`, `_` and `-`, starting with a letter or a digit. */
@@ -220,11 +221,29 @@ export function referenceId(ref: ConceptReference): string {
   }
 }
 
-/** Why `to` cannot be the concept's new code, or undefined when it can (§2). */
+/**
+ * The concept already under `to` in the same dictionary, which a code change can merge into
+ * (§2, merge). Undefined when the code is free, or for a retrieval code (`#…`): those never merge.
+ */
+export function conceptCodeTaken(
+  project: Project,
+  key: ConceptKey,
+  to: string,
+): Concept | undefined {
+  const code = to.trim()
+  if (!code || code === key.code || isRetrievalCode(key.code)) return undefined
+  return findCodeSystem(project, key.system)?.concepts[code]
+}
+
+/**
+ * Why `to` cannot be the concept's new code, or undefined when it can (§2). With `merge`, a code
+ * the dictionary already has is allowed: the change merges into that concept.
+ */
 export function conceptCodeProblem(
   project: Project,
   key: ConceptKey,
   to: string,
+  merge = false,
 ): string | undefined {
   const code = to.trim()
   if (!code) return 'Give the new code.'
@@ -234,9 +253,27 @@ export function conceptCodeProblem(
       return 'A retrieval code is # followed by lowercase letters, digits and _, like #age_months.'
     if (projectRetrievalCodes(project).has(code)) return 'The project already has this retrieval.'
   } else if (!CONCEPT_CODE.test(code)) return 'A code uses letters, digits, ".", "_" and "-".'
-  if (findCodeSystem(project, key.system)?.concepts[code])
+  if (findCodeSystem(project, key.system)?.concepts[code] && !merge)
     return 'The dictionary already has this code.'
   return undefined
+}
+
+/**
+ * How a code change into an existing concept treats it: `migrate` keeps its details (the
+ * flavours it lacks are copied over), `replace` gives it the details of the concept changed.
+ */
+export type ConceptMerge = 'migrate' | 'replace'
+
+/** The flavours `from` has and `into` lacks, copied into `into` so the moved questions keep them. */
+function withMissingFlavours(into: Concept, from: Concept): Concept {
+  const have = new Set(conceptFlavours(into))
+  const extra = from.designations.filter((d) => {
+    const f = designationFlavour(d)
+    return f !== undefined && !have.has(f)
+  })
+  return extra.length === 0
+    ? into
+    : { ...into, designations: [...into.designations, ...structuredClone(extra)] }
 }
 
 // --- the plan ----------------------------------------------------------------------------
@@ -245,6 +282,11 @@ export function conceptCodeProblem(
 export interface ConceptCodeChange {
   /** Every reference picked: the concept is re-keyed. Otherwise a copy takes the picked ones. */
   mode: 'rename' | 'split'
+  /**
+   * `to` is an existing concept: it is written over (`concept`), and a rename removes the old
+   * concept instead of re-keying it.
+   */
+  merge?: ConceptMerge
   system: string
   from: string
   to: string
@@ -307,6 +349,8 @@ export interface ConceptCodeChangeInput {
    * (feature/20261205-concept-aliases.md §2). Ignored by a split: the old code stays a concept.
    */
   keepSynonym?: boolean
+  /** `to` is already a code of the dictionary: merge into that concept (required then). */
+  merge?: ConceptMerge
 }
 
 /**
@@ -323,8 +367,10 @@ export function planConceptCodeChange(
   const cs = findCodeSystem(project, key.system)
   const original = cs?.concepts[key.code]
   if (!cs || !original) throw new Error(`no such concept: ${key.system}|${key.code}`)
-  const problem = conceptCodeProblem(project, key, to)
+  const target = change.merge ? conceptCodeTaken(project, key, to) : undefined
+  const problem = conceptCodeProblem(project, key, to, target !== undefined)
   if (problem) throw new Error(problem)
+  const merge = target ? change.merge : undefined
 
   const all = new Map(conceptReferences(project, key).map((r) => [referenceId(r), r]))
   const picked = new Map<string, ConceptReference>()
@@ -336,7 +382,10 @@ export function planConceptCodeChange(
   }
   const mode = picked.size === all.size ? 'rename' : 'split'
 
-  const concept: Concept = { ...structuredClone(original), system: cs.url, code: to }
+  const concept: Concept =
+    target && merge === 'migrate'
+      ? withMissingFlavours(structuredClone(target), original)
+      : { ...structuredClone(original), system: cs.url, code: to }
   if (mode === 'rename' && change.keepSynonym) {
     const kept = { relation: 'synonym' as const, system: cs.url, code: key.code }
     const aliases = (concept.aliases ?? []).filter(
@@ -350,6 +399,7 @@ export function planConceptCodeChange(
   }
   const plan: ConceptCodeChange = {
     mode,
+    ...(merge ? { merge } : {}),
     system: cs.url,
     from: key.code,
     to,

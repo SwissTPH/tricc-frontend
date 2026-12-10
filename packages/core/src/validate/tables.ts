@@ -90,7 +90,7 @@ export function expressionTableIssues(
 ): Issue[] {
   const tables = project.decisionTables ?? {}
   return tableCalls(text, project.aliases).flatMap((call) =>
-    callIssues(call, tables, where, text, project),
+    callIssues(call, tables, { ...where, range: [call.start, call.end] }, text, project),
   )
 }
 
