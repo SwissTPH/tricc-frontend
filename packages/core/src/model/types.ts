@@ -732,6 +732,8 @@ export const PATHS = {
   tables: 'tables',
   /** Audit entries, one file each, append-only (feature/20261213-audit-log.md §3). */
   audit: 'audit',
+  /** Proposals, one file each (feature/20261213-proposed-changes.md §4). */
+  proposals: 'proposals',
 } as const
 
 export function activityPath(id: string): string {

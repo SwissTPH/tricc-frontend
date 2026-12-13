@@ -112,9 +112,15 @@ export class AuditRecorder {
     if (!this.wrote) this.parents = [...parents]
   }
 
-  /** Write the author's pending changes as one entry, with a note. */
-  record(note?: string): AuditEntry | undefined {
-    return this.flush(new Set(this.dirty), this.elementsNow(), note)
+  /**
+   * Write the author's pending changes as one entry, with a note. A merge passes the proposal
+   * and its approvals, so the entry says where the changes came from.
+   */
+  record(
+    note?: string,
+    origin?: Pick<AuditEntry, 'proposal' | 'approvals'>,
+  ): AuditEntry | undefined {
+    return this.flush(new Set(this.dirty), this.elementsNow(), note, origin)
   }
 
   /** Write what is pending and stop listening. */
@@ -179,6 +185,7 @@ export class AuditRecorder {
     entries: Set<string>,
     now: Map<ElementKey, ElementValue>,
     note?: string,
+    origin?: Pick<AuditEntry, 'proposal' | 'approvals'>,
   ): AuditEntry | undefined {
     if (this.closed || entries.size === 0) return undefined
     const keys = keysIn(entries, this.checkpoint, now)
@@ -194,6 +201,8 @@ export class AuditRecorder {
     const entry = makeAuditEntry({
       author: this.options.author(),
       ...(note ? { note } : {}),
+      ...(origin?.proposal ? { proposal: origin.proposal } : {}),
+      ...(origin?.approvals?.length ? { approvals: origin.approvals } : {}),
       parents: this.parents,
       changes,
     })
