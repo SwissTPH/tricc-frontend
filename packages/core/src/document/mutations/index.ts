@@ -364,6 +364,11 @@ export class Mutations {
     projectOps.setMeta(this.doc, key, value)
   }
 
+  /** Keep an audit log of changes, or stop (feature/20261213-audit-log.md). */
+  setAudit(enabled: boolean): void {
+    projectOps.setAudit(this.doc, enabled)
+  }
+
   setRepository(repository: ProjectRepository | undefined): void {
     projectOps.setRepository(this.doc, repository)
   }

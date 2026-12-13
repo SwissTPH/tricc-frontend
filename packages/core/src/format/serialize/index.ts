@@ -308,6 +308,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   if (meta.retrieveCodeSystem) loaded.retrieveCodeSystem = meta.retrieveCodeSystem
   if (meta.aliases) loaded.aliases = meta.aliases
   if (meta.mediaPath) loaded.mediaPath = meta.mediaPath
+  if (meta.audit !== undefined) loaded.audit = meta.audit
   if (meta.repository) loaded.repository = meta.repository
   if (meta.labels) loaded.labels = meta.labels
   if (meta.owner) loaded.owner = meta.owner
@@ -628,6 +629,8 @@ export function createProject(opts: { id: string; title?: string; language?: str
     codeSystems: {},
     libraries: {},
     activities: {},
+    // New projects keep an audit log (feature/20261213-audit-log.md).
+    audit: true,
   }
   if (opts.title !== undefined) project.title = { [lang]: opts.title }
   return project

@@ -25,6 +25,11 @@ export function setMeta(
   setScalar(doc.getMap<unknown>('meta'), key, value)
 }
 
+/** Switch the audit log on or off (`tricc.yaml` `audit`). */
+export function setAudit(doc: Y.Doc, enabled: boolean): void {
+  setScalar(doc.getMap<unknown>('meta'), 'audit', enabled)
+}
+
 export function setRepository(doc: Y.Doc, repository: ProjectRepository | undefined): void {
   setPlain(doc.getMap<unknown>('meta'), 'repository', repository)
 }
