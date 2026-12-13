@@ -9,7 +9,7 @@ import {
   type ProjectRef,
   type ProjectRepository,
 } from '@tricc/core'
-import { Button, Dialog, Input, Textarea } from '@tricc/editor'
+import { Button, Dialog, Input, Textarea, useAudit } from '@tricc/editor'
 import type { LocalRuntime } from '../adapters.js'
 import {
   asProjectFiles,
@@ -629,6 +629,7 @@ export function RepoTools({
   onReplace: (fetched: FetchedBranch) => void
 }) {
   const repository = useMemo(() => open.document.snapshot().repository, [open])
+  const audit = useAudit()
   const [state, setState] = useState(() => loadRepoState(open.ref.id))
   const [dialog, setDialog] = useState<'propose' | 'branch' | undefined>(undefined)
   const [check, setCheck] = useState<CopyCheck | undefined>(undefined)
@@ -676,7 +677,11 @@ export function RepoTools({
             size="sm"
             type="button"
             data-testid="propose-changes"
-            onClick={() => setDialog('propose')}
+            onClick={async () => {
+              // The audit entries go to the branch with the changes they describe.
+              await audit.record()
+              setDialog('propose')
+            }}
           >
             Propose changes…
           </Button>

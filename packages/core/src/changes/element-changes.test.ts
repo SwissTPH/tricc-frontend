@@ -4,6 +4,7 @@ import type { Project } from '../model/types.js'
 import { elementsOf } from './elements.js'
 import { canonicalJson, elementChanges, hashValue, withoutLayout } from './element-changes.js'
 import { elementKey, entryOf, kindOf, elementOf, isLayoutKey } from './keys.js'
+import { elementKindName, elementLabel } from './labels.js'
 
 const URL = 'http://tricc.org/CodeSystem/tricc'
 const A = 'triage-danger-signs'
@@ -136,5 +137,19 @@ describe('canonicalJson', () => {
   it('ignores key order and undefined members', () => {
     expect(canonicalJson({ b: 1, a: { d: undefined, c: 2 } })).toBe('{"a":{"c":2},"b":1}')
     expect(hashValue({ a: 1, b: 2 })).toBe(hashValue({ b: 2, a: 1 }))
+  })
+})
+
+describe('elementLabel', () => {
+  it('names elements from the project, a removed one from its recorded value', () => {
+    const p = sampleProject()
+    expect(elementLabel(p, elementKey.activity(A), 'en')).toBe('Triage — danger signs')
+    expect(elementKindName(elementKey.node(A, 'n-weight'))).toBe('Node')
+    expect(elementLabel(p, elementKey.concept(URL, 'weight'), 'en')).toMatch(/\(weight\)/)
+    expect(elementLabel(p, elementKey.layout(elementKey.activity(A)), 'en')).toMatch(/\(layout\)$/)
+    expect(elementLabel(p, elementKey.table('gone'), 'en', { title: 'Old doses' })).toBe(
+      'Old doses',
+    )
+    expect(elementLabel(p, elementKey.libraryEntry('Shared', 'Age'), 'en')).toBe('Age — Shared')
   })
 })

@@ -18,6 +18,7 @@ import {
   NODE_GAP_MIN,
   LABEL_LINES_MAX,
   LABEL_LINES_MIN,
+  isAuditPath,
   toArchive,
   writeProject,
   type OpenProject,
@@ -25,9 +26,11 @@ import {
   type DiagramStyle,
 } from '@tricc/core'
 import {
+  AuditProvider,
   Button,
   Dialog,
   DiscussionsButton,
+  HistoryButton,
   Input,
   NotificationBell,
   HistoryButtons,
@@ -36,6 +39,7 @@ import {
   routeToPath,
   Textarea,
   TriccRuntimeProvider,
+  useAudit,
   useSave,
   useThemeMode,
   Icon,
@@ -174,16 +178,24 @@ function AllProjectsBell() {
   )
 }
 
-/** Download the open project as a single file. */
-function ExportButton({ open }: { open: OpenProject }) {
+/** Download the open project as a single file, with its audit log. */
+function ExportButton({ open, local }: { open: OpenProject; local: LocalRuntime }) {
+  const audit = useAudit()
   return (
     <Button
       variant="outline"
       size="sm"
       type="button"
       data-testid="export-archive"
-      onClick={() => {
-        const bytes = toArchive(writeProject(open.document.snapshot()))
+      onClick={async () => {
+        // Pending changes are written to the audit log first, so the export carries them.
+        await audit.record()
+        const files = writeProject(open.document.snapshot())
+        const stored = await local.persistence.read(open.ref).catch(() => ({}))
+        for (const [path, content] of Object.entries(stored)) {
+          if (isAuditPath(path)) files[path] = content
+        }
+        const bytes = toArchive(files)
         // Copy into a plain ArrayBuffer: a Uint8Array may be backed by a SharedArrayBuffer,
         // which Blob does not accept.
         const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/zip' })
@@ -343,44 +355,49 @@ function ProjectPage({
   }
 
   return (
-    <ProjectWorkspace
-      project={open}
-      initialSettingsOpen={settingsOnOpen}
-      route={route}
-      onRouteChange={onRouteChange}
-      onRename={(name) => void local.catalog.rename(open.ref, name)}
-      deleteNote={deleteNote(local, open.ref)}
-      onDelete={() => void deleteProject(local, open.ref, () => navigate('/'))}
-      frame={({ crumbs, body, showDiscussion }) => (
-        <Shell
-          local={local}
-          storageLabel={storageLabel}
-          storageWarning={storageWarning}
-          crumbs={crumbs}
-          bell={
-            <NotificationBell
-              projectId={open.ref.id}
-              onOpen={(n) => n.anchor && n.discussionId && showDiscussion(n.anchor, n.discussionId)}
-            />
-          }
-          tools={
-            <>
-              <SaveIndicator />
-              <HistoryButtons />
-              <DiscussionsButton onShow={showDiscussion} />
-              <ExportButton open={open} />
-              <RepoTools
-                local={local}
-                open={open}
-                onReplace={(fetched) => void replaceWith(open.ref, fetched)}
+    <AuditProvider project={open} store={local.audit} recovery={local.auditRecovery}>
+      <ProjectWorkspace
+        project={open}
+        initialSettingsOpen={settingsOnOpen}
+        route={route}
+        onRouteChange={onRouteChange}
+        onRename={(name) => void local.catalog.rename(open.ref, name)}
+        deleteNote={deleteNote(local, open.ref)}
+        onDelete={() => void deleteProject(local, open.ref, () => navigate('/'))}
+        frame={({ crumbs, body, showDiscussion }) => (
+          <Shell
+            local={local}
+            storageLabel={storageLabel}
+            storageWarning={storageWarning}
+            crumbs={crumbs}
+            bell={
+              <NotificationBell
+                projectId={open.ref.id}
+                onOpen={(n) =>
+                  n.anchor && n.discussionId && showDiscussion(n.anchor, n.discussionId)
+                }
               />
-            </>
-          }
-        >
-          {body}
-        </Shell>
-      )}
-    />
+            }
+            tools={
+              <>
+                <SaveIndicator />
+                <HistoryButtons />
+                <DiscussionsButton onShow={showDiscussion} />
+                <HistoryButton />
+                <ExportButton open={open} local={local} />
+                <RepoTools
+                  local={local}
+                  open={open}
+                  onReplace={(fetched) => void replaceWith(open.ref, fetched)}
+                />
+              </>
+            }
+          >
+            {body}
+          </Shell>
+        )}
+      />
+    </AuditProvider>
   )
 }
 

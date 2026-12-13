@@ -1,4 +1,5 @@
 import {
+  BrowserAuditRecovery,
   BrowserStoragePersistence,
   FileSystemPersistence,
   IndexedDbCollaboration,
@@ -12,6 +13,7 @@ import {
   createNpmRegistry,
   createTriccRuntime,
   DerivedNotifications,
+  FileAuditStore,
   GITHUB_REGISTRY,
   NPM_REGISTRY,
   type CapabilityRegistryFactory,
@@ -35,6 +37,10 @@ export interface LocalRuntime {
   persistence: LocalPersistence
   /** The local editing log, kept per project in IndexedDB. */
   collaboration: IndexedDbCollaboration
+  /** Audit entries, written as project files wherever the project is stored. */
+  audit: FileAuditStore
+  /** The audit recorder's pending state, so a crash loses no entry. */
+  auditRecovery: BrowserAuditRecovery
   /** Whether this browser can bind a project to a folder at all. */
   canUseFolders: boolean
   storeFor(ref: ProjectRef): StorageMode
@@ -87,6 +93,8 @@ export function createLocalRuntime(): LocalRuntime {
     catalog,
     persistence,
     collaboration,
+    audit: new FileAuditStore(persistence),
+    auditRecovery: new BrowserAuditRecovery(),
     canUseFolders: supportsDirectoryAccess(),
     storeFor: (ref) => (persistence.storeFor(ref) === 'folder' ? 'folder' : 'browser'),
   }

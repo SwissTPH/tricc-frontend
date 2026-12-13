@@ -18,6 +18,21 @@ export interface AuditRecorderOptions {
   includeLayout?: boolean
   /** The origin of this author's transactions. Default `LOCAL_ORIGIN`. */
   localOrigin?: unknown
+  /**
+   * Called when what an entry would need after a crash changes: an entry became dirty, or an
+   * entry was written. A shell keeps it (`AuditRecovery`) and hands it to `recover` on the next
+   * open.
+   */
+  onState?: (state: AuditRecorderState) => void
+}
+
+/** What the recorder needs to write pending changes after the editor closed unexpectedly. */
+export interface AuditRecorderState {
+  /** The dirty entries (`activities/<id>`, `meta`…). */
+  dirty: string[]
+  /** The checkpoint values of the elements in the dirty entries. */
+  checkpoint: [ElementKey, ElementValue][]
+  parents: string[]
 }
 
 /** Every entry of the project, as a set of touched entries (`collectChanges` says `all`). */
@@ -43,6 +58,7 @@ export class AuditRecorder {
   private beforeRemote: Map<ElementKey, ElementValue> | undefined
   private parents: string[]
   private closed = false
+  private wrote = false
   private writes: Promise<void> = Promise.resolve()
   private readonly localOrigin: unknown
 
@@ -65,6 +81,35 @@ export class AuditRecorder {
   /** The entries a next entry follows. */
   get heads(): string[] {
     return [...this.parents]
+  }
+
+  /** What `recover` needs on the next open (see `onState`). */
+  state(): AuditRecorderState {
+    const keys = keysIn(this.dirty, this.checkpoint, new Map())
+    return {
+      dirty: [...this.dirty],
+      checkpoint: keys.map((k) => [k, this.checkpoint.get(k)] as [ElementKey, ElementValue]),
+      parents: [...this.parents],
+    }
+  }
+
+  /**
+   * Take back what was pending when the editor last closed unexpectedly: those entries are
+   * dirty again, compared with the checkpoint they had then, and written at the next trigger.
+   */
+  recover(state: AuditRecorderState): void {
+    if (this.closed || state.dirty.length === 0) return
+    const entries = new Set(state.dirty)
+    for (const key of keysIn(entries, this.checkpoint, new Map())) this.checkpoint.delete(key)
+    for (const [key, value] of state.checkpoint) this.checkpoint.set(key, value)
+    for (const e of entries) this.dirty.add(e)
+    if (this.parents.length === 0) this.parents = [...state.parents]
+    this.emitState()
+  }
+
+  /** The entries a first entry follows, once the shell has read them. No-op after an entry. */
+  follow(parents: string[]): void {
+    if (!this.wrote) this.parents = [...parents]
   }
 
   /** Write the author's pending changes as one entry, with a note. */
@@ -104,7 +149,9 @@ export class AuditRecorder {
       return
     }
     if (this.isLocal(tx.origin)) {
+      const size = this.dirty.size
       for (const entry of touched) this.dirty.add(entry)
+      if (this.dirty.size > size) this.emitState()
       return
     }
     const before = this.beforeRemote
@@ -140,7 +187,10 @@ export class AuditRecorder {
     this.refreshCheckpoint(entries, now)
     for (const e of entries) this.dirty.delete(e)
     if (entries.has(ALL)) this.dirty.clear()
-    if (changes.length === 0) return undefined
+    if (changes.length === 0) {
+      this.emitState()
+      return undefined
+    }
     const entry = makeAuditEntry({
       author: this.options.author(),
       ...(note ? { note } : {}),
@@ -148,9 +198,15 @@ export class AuditRecorder {
       changes,
     })
     this.parents = [entry.id]
+    this.wrote = true
     const written = this.options.onEntry(entry)
+    this.emitState()
     this.writes = this.writes.then(() => written)
     return entry
+  }
+
+  private emitState(): void {
+    this.options.onState?.(this.state())
   }
 
   private refreshCheckpoint(entries: Set<string>, now: Map<ElementKey, ElementValue>): void {
@@ -163,7 +219,7 @@ export class AuditRecorder {
 }
 
 function keysIn(
-  entries: Set<string>,
+  entries: ReadonlySet<string>,
   a: Map<ElementKey, ElementValue>,
   b: Map<ElementKey, ElementValue>,
 ): ElementKey[] {
