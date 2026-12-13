@@ -104,6 +104,10 @@ export { Mutations } from './document/mutations/index.js'
 export { UndoController } from './document/undo.js'
 export { LOCAL_ORIGIN } from './document/codec.js'
 
+// Element changes and the audit log (feature/20261213-audit-log.md)
+export * from './changes/index.js'
+export * from './audit/index.js'
+
 // Validation
 export * from './validate/index.js'
 export * from './decision-table/index.js'

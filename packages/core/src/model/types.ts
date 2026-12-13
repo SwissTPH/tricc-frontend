@@ -549,6 +549,11 @@ export interface Project {
   /** Keyed by activity id. */
   activities: Record<string, Activity>
   mediaPath?: string
+  /**
+   * Keep an audit log of changes (`tricc.yaml` `audit`; feature/20261213-audit-log.md). New
+   * projects start with it on; absent means off.
+   */
+  audit?: boolean
   /** The image library, keyed by id. Texts show them as `image` nodes (`Binary/<id>`). */
   images?: Record<string, ProjectImage>
   /** The git repository the project lives in, when it has one. */
@@ -725,6 +730,8 @@ export const PATHS = {
   media: 'media',
   discussions: 'discussions',
   tables: 'tables',
+  /** Audit entries, one file each, append-only (feature/20261213-audit-log.md §3). */
+  audit: 'audit',
 } as const
 
 export function activityPath(id: string): string {

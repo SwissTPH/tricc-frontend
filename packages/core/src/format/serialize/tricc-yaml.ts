@@ -87,6 +87,7 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   if (project.aliases && Object.keys(project.aliases).length > 0)
     o['aliases'] = encodeAliases(project.aliases)
   put(o, 'media_path', project.mediaPath)
+  if (project.audit !== undefined) o['audit'] = project.audit
   if (project.repository) o['repository'] = encodeRepository(project.repository)
   if (project.capabilities?.length) o['capabilities'] = project.capabilities.map(encodeCapability)
   // Building blocks are listed like activities; interventions never list them.
@@ -196,6 +197,7 @@ export interface TriccYamlRead {
   retrieveCodeSystem?: string
   aliases?: Project['aliases']
   mediaPath?: string
+  audit?: boolean
   repository?: ProjectRepository
   labels?: string[]
   capabilities?: CapabilityEntry[]
@@ -303,6 +305,7 @@ export function readTriccYamlMeta(
   if (typeof doc['retrieve_code_system'] === 'string')
     result.retrieveCodeSystem = doc['retrieve_code_system']
   if (typeof doc['media_path'] === 'string') result.mediaPath = doc['media_path']
+  if (typeof doc['audit'] === 'boolean') result.audit = doc['audit']
   const aliases = decodeAliases(doc['aliases'])
   if (aliases) result.aliases = aliases
   const repository = readRepository(doc['repository'])
