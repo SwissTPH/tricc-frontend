@@ -61,7 +61,7 @@ deferred, then `gh issue edit <n> --add-label 'rfc:approved'`.
 
 - runs `.github/scripts/rfc-to-feature.mjs`: writes `feature/<YYYYMMDD>-<slug>.md`, sets Status
   `Approved (<date>, RFC #n)` and an **RFC** row linking the issue, removes an older
-  `feature/*-<slug>.md` (the rename-on-revision rule), and runs prettier;
+  `feature/*-<slug>.md` (the rename-on-revision rule);
 - pushes `rfc/<n>-<slug>` and opens a PR with `Closes #n`, commenting the link on the issue.
 
 To revise after approval, edit the issue, remove and re-add the label: the same PR is refreshed.
@@ -74,6 +74,6 @@ repository's Actions settings. If no PR appears, check `gh run list --workflow r
 
 For a spec the user wants reviewed as a file. Branch `rfc/<slug>` from `origin/develop`, write
 `feature/<today>-<slug>.md` from the same template (no marker line, Status `Draft`), add the
-`feature/README.md` row, `npx prettier --write` both, commit
+`feature/README.md` row (Markdown is not run through Prettier), commit
 `Docs: :memo: RFC <title>`, push, `gh pr create --base develop --label rfc`. Discussion happens
 on the PR; on approval set Status to `Approved (<date>)` in a follow-up commit.
