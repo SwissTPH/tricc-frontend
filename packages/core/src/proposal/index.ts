@@ -20,6 +20,7 @@ export {
   addedIssues,
   applyMerge,
   markMerged,
+  mergeGroups,
   planMerge,
   rebase,
   type MergeChoices,
@@ -39,4 +40,4 @@ export {
   ProposalFormatError,
   proposalPath,
 } from './codec.js'
-export { branchFromSource, ProposalFiles, readProposalFiles } from './files.js'
+export { branchFromSource, ProposalFiles, proposalFromFiles, readProposalFiles } from './files.js'

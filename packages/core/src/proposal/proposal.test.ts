@@ -13,7 +13,7 @@ import {
   proposalChanges,
   withAuthor,
 } from './branch.js'
-import { applyMerge, markMerged, planMerge, rebase } from './merge.js'
+import { applyMerge, markMerged, mergeGroups, planMerge, rebase } from './merge.js'
 import { mergeAllowed } from './policy.js'
 import { MemoryProposals } from './port.js'
 import {
@@ -23,7 +23,8 @@ import {
   proposalPath,
 } from './codec.js'
 import { ALL_CAPABILITIES, READ_ONLY_CAPABILITIES } from '../document/doc.js'
-import { branchFromSource, ProposalFiles, readProposalFiles } from './files.js'
+import { branchFromSource, ProposalFiles, proposalFromFiles, readProposalFiles } from './files.js'
+import { writeProject } from '../format/serialize/index.js'
 import type { PersistencePort, ProjectRef, WriteRequest } from '../ports/persistence.js'
 import type { ProjectFiles } from '../format/serialize/index.js'
 
@@ -395,6 +396,86 @@ describe('branch from a proposal file', () => {
     expect(read.unreadable.map((u) => u.path)).toEqual(['proposals/broken.proposal.json'])
     await files.remove(ref, branch.proposal)
     expect(readProposalFiles(await persistence.read(ref)).proposals).toEqual([])
+  })
+})
+
+describe('partial merge', () => {
+  it('merges the picked items and leaves the rest in the proposal', () => {
+    const { main, branch } = setup()
+    branch.document.transact((tx) => {
+      tx.setActivityTitle(A, { en: 'Danger signs' })
+      tx.setMeta('version', '0.9.0')
+    })
+    const source = branchSource(branch)
+    const result = applyMerge(main, source, {}, { only: [elementKey.project('version')] })
+    expect(result.ok).toBe(true)
+    expect(main.snapshot().version).toBe('0.9.0')
+    expect(main.snapshot().activities[A]!.title).toEqual(sampleProject().activities[A]!.title)
+    // The rest is still to merge; the merged item is now the same as the guideline.
+    const after = planMerge(main, source)
+    const state = (key: string) => after.items.find((i) => i.key === key)?.state
+    expect(state(elementKey.project('version'))).toBe('same')
+    expect(state(elementKey.activity(A))).toBe('take')
+  })
+
+  it('a conflict outside the picked items does not block, and nothing picked does', () => {
+    const { main, branch } = setup()
+    branch.document.transact((tx) => {
+      tx.setActivityTitle(A, { en: 'Proposal' })
+      tx.setMeta('version', '0.9.0')
+    })
+    main.transact((tx) => tx.setActivityTitle(A, { en: 'Guideline' }))
+    const source = branchSource(branch)
+    expect(planMerge(main, source).blocked).toMatch(/1 conflict/)
+    const plan = planMerge(main, source, {}, { only: [elementKey.project('version')] })
+    expect(plan.blocked).toBeUndefined()
+    expect(plan.items.find((i) => i.key === elementKey.activity(A))?.included).toBe(false)
+    expect(planMerge(main, source, {}, { only: [] }).blocked).toMatch(/Pick at least one/)
+  })
+
+  it('takes a new node with the link to it, and a new activity with what it holds', () => {
+    const { main, branch } = setup()
+    const snap = branch.document.snapshot().activities[A]!
+    const from = snap.nodeOrder[0]!
+    const node = { ...structuredClone(snap.nodes['n-weight']!), id: 'n-height', name: 'height' }
+    const page = structuredClone(sampleProject().activities['hp-cough']!)
+    page.id = 'hp-fever'
+    branch.document.transact((tx) => {
+      tx.addNode(A, node)
+      tx.addEdge(A, { id: 'e-height', source: from, target: 'n-height' })
+      tx.addActivity(page)
+    })
+    const source = branchSource(branch)
+    const groups = mergeGroups(source.changes)
+    const withEdge = groups.find((g) => g.includes(elementKey.edge(A, 'e-height')))
+    expect(withEdge).toContain(elementKey.node(A, 'n-height'))
+    const withPage = groups.find((g) => g.includes(elementKey.activity('hp-fever')))
+    expect(withPage!.length).toBeGreaterThan(1)
+
+    expect(applyMerge(main, source, {}, { only: [elementKey.edge(A, 'e-height')] }).ok).toBe(true)
+    expect(main.snapshot().activities[A]!.nodes['n-height']).toBeDefined()
+    expect(main.snapshot().activities[A]!.edges['e-height']).toBeDefined()
+    expect(main.snapshot().activities['hp-fever']).toBeUndefined()
+  })
+})
+
+describe('proposal from files (a git branch)', () => {
+  it('turns two file sets into a proposal that merges', () => {
+    const { main } = setup()
+    const baseFiles = writeProject(main.snapshot())
+    const changed = ProjectDocument.fromProject(main.snapshot())
+    changed.transact((tx) => tx.setActivityTitle(A, { en: 'From the branch' }))
+    const { proposal, source } = proposalFromFiles(baseFiles, writeProject(changed.snapshot()), {
+      tag: 'branch-fix',
+      title: 'Branch fix',
+      authors: [ADA],
+    })
+    expect(proposal.status).toBe('open')
+    expect(source.changes.map((c) => c.key)).toEqual([elementKey.activity(A)])
+    // The file round-trips, and the merge takes the branch's value.
+    const back = decodeProposalFile(encodeProposalFile(proposal, source))
+    expect(applyMerge(main, back.source, {}).ok).toBe(true)
+    expect(main.snapshot().activities[A]!.title).toEqual({ en: 'From the branch' })
   })
 })
 

@@ -57,6 +57,13 @@ function Probe() {
         edit
       </button>
       <p data-testid="proposal-count">{proposals.proposals.length}</p>
+      <button
+        type="button"
+        data-testid="edit-version"
+        onClick={() => mutate((tx) => tx.setMeta('version', '9.9.9'))}
+      >
+        version
+      </button>
     </>
   )
 }
@@ -180,6 +187,34 @@ describe('proposals in the editor', () => {
     await waitFor(() => expect(within(panel).getByTestId('proposal-merge')).toBeEnabled())
     await user.click(within(panel).getByTestId('proposal-merge'))
     await waitFor(() => expect(mainTitle(open)).toBe('Danger signs'))
+  })
+
+  it('merges only the picked items and keeps the proposal open for the rest', async () => {
+    const user = userEvent.setup()
+    const { open } = await setup()
+    await startProposal(user)
+    await user.click(screen.getByTestId('edit-title'))
+    await user.click(screen.getByTestId('edit-version'))
+    await user.click(screen.getByTestId('proposal-band-review'))
+    const panel = await screen.findByTestId('proposal-review-panel')
+    await within(panel).findAllByTestId('review-item')
+
+    await user.click(within(panel).getByTestId('review-pick-items'))
+    expect(within(panel).getByTestId('merge-blocked')).toHaveTextContent('Pick at least one')
+    const titleRow = within(panel)
+      .getAllByTestId('review-item')
+      .find((r) => r.getAttribute('data-key') === elementKey.activity('triage'))!
+    await user.click(within(titleRow).getByTestId('review-pick'))
+    expect(within(panel).getByTestId('proposal-merge')).toHaveTextContent('Merge selected (1)')
+    // The activity item shows its diagram.
+    await user.click(within(titleRow).getByRole('button'))
+    expect(within(panel).getByTestId('activity-diff')).toBeInTheDocument()
+
+    await user.click(within(panel).getByTestId('proposal-merge'))
+    await waitFor(() => expect(mainTitle(open)).toBe('Danger signs'))
+    expect(open.document.snapshot().version).not.toBe('9.9.9')
+    await user.click(screen.getByTestId('proposals-button'))
+    expect(await screen.findByTestId('proposal-row')).toHaveAttribute('data-status', 'open')
   })
 
   it('discards, deletes, and writes and removes the proposal file', async () => {
