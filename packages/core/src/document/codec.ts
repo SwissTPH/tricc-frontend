@@ -569,6 +569,7 @@ export function projectToDoc(project: Project, doc: Y.Doc): void {
     setPlain(meta, 'capabilityFiles', project.capabilityFiles)
     setPlain(meta, 'libraryPaths', project.libraryPaths)
     setPlain(meta, 'aliases', project.aliases)
+    setScalar(meta, 'audit', project.audit)
     const languages = doc.getMap<unknown>('languages')
     languages.set('default', project.languages.default)
     const avail = new Y.Array<string>()
@@ -842,6 +843,8 @@ function readDoc(
   const aliases = meta.get('aliases')
   if (aliases && typeof aliases === 'object')
     project.aliases = structuredClone(aliases) as NonNullable<Project['aliases']>
+  const audit = meta.get('audit')
+  if (typeof audit === 'boolean') project.audit = audit
   if (paramsOnly) return project
   const tablesY = doc.getMap<Y.Map<unknown>>('decisionTables')
   if (tablesY.size > 0) {
