@@ -44,6 +44,8 @@ export interface AuditApi {
   list(query?: AuditQuery): Promise<AuditEntry[]>
   /** Changes whenever an entry is written: a key for reloading lists. */
   version: number
+  /** The running recorder while the log is on: a merge writes its entry through it. */
+  recorder(): AuditRecorder | undefined
 }
 
 const DISABLED: AuditApi = {
@@ -53,6 +55,7 @@ const DISABLED: AuditApi = {
   record: async () => undefined,
   list: async () => [],
   version: 0,
+  recorder: () => undefined,
 }
 
 const AuditContext = createContext<AuditApi>(DISABLED)
@@ -144,6 +147,7 @@ export function AuditProvider({
     return entry
   }, [])
   const list = useCallback((query?: AuditQuery) => store.list(ref, query), [ref, store])
+  const recorder = useCallback(() => recorderRef.current, [])
 
   const api = useMemo<AuditApi>(
     () => ({
@@ -153,8 +157,9 @@ export function AuditProvider({
       record,
       list,
       version,
+      recorder,
     }),
-    [audit, list, pending, record, version],
+    [audit, list, pending, record, recorder, version],
   )
   return <AuditContext.Provider value={api}>{children}</AuditContext.Provider>
 }

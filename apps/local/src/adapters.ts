@@ -1,5 +1,6 @@
 import {
   BrowserAuditRecovery,
+  BrowserProposals,
   BrowserStoragePersistence,
   FileSystemPersistence,
   IndexedDbCollaboration,
@@ -14,6 +15,7 @@ import {
   createTriccRuntime,
   DerivedNotifications,
   FileAuditStore,
+  ProposalFiles,
   GITHUB_REGISTRY,
   NPM_REGISTRY,
   type CapabilityRegistryFactory,
@@ -41,6 +43,10 @@ export interface LocalRuntime {
   audit: FileAuditStore
   /** The audit recorder's pending state, so a crash loses no entry. */
   auditRecovery: BrowserAuditRecovery
+  /** Proposals and their branch documents, in this browser. */
+  proposals: BrowserProposals
+  /** Proposal files (`proposals/`), written with the project's own files. */
+  proposalFiles: ProposalFiles
   /** Whether this browser can bind a project to a folder at all. */
   canUseFolders: boolean
   storeFor(ref: ProjectRef): StorageMode
@@ -95,6 +101,8 @@ export function createLocalRuntime(): LocalRuntime {
     collaboration,
     audit: new FileAuditStore(persistence),
     auditRecovery: new BrowserAuditRecovery(),
+    proposals: new BrowserProposals(),
+    proposalFiles: new ProposalFiles(persistence),
     canUseFolders: supportsDirectoryAccess(),
     storeFor: (ref) => (persistence.storeFor(ref) === 'folder' ? 'folder' : 'browser'),
   }

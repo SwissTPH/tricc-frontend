@@ -1,10 +1,19 @@
-import { createContext, useContext, useCallback, useEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   DEFAULT_PREFERENCES,
   type Capability,
   type EditorPreferences,
   type OpenProject,
   type PreferencesPort,
+  type ProjectDocument,
   type TriccRuntime,
 } from '@tricc/core'
 import { useRegisterCommands } from '../commands/registry.js'
@@ -20,6 +29,12 @@ import { useRegisterCommands } from '../commands/registry.js'
 const RuntimeContext = createContext<TriccRuntime | undefined>(undefined)
 const OpenProjectContext = createContext<OpenProject | undefined>(undefined)
 const PreferencesContext = createContext<PreferencesPort | undefined>(undefined)
+/**
+ * The document the views edit when it is not the project's own: an open proposal's branch
+ * (feature/20261213-proposed-changes.md §5). Set by `ProposalsProvider`.
+ */
+export const ActiveDocumentContext = createContext<ProjectDocument | undefined>(undefined)
+const MainProjectContext = createContext<OpenProject | undefined>(undefined)
 
 export function TriccRuntimeProvider({
   runtime,
@@ -58,16 +73,24 @@ export function OpenProjectProvider({
   children: ReactNode
 }) {
   const runtime = useContext(RuntimeContext)
+  const active = useContext(ActiveDocumentContext)
   // A port that derives notifications from the files reads the open project live.
   useEffect(
     () => runtime?.notifications.attach?.(project.ref.id, project.document),
     [runtime, project],
   )
+  // In propose mode every view edits the proposal's branch; saving stays on the project.
+  const shown = useMemo(
+    () => (active && active !== project.document ? { ...project, document: active } : project),
+    [active, project],
+  )
   return (
-    <OpenProjectContext.Provider value={project}>
-      <UndoKeys />
-      {children}
-    </OpenProjectContext.Provider>
+    <MainProjectContext.Provider value={project}>
+      <OpenProjectContext.Provider value={shown}>
+        <UndoKeys />
+        {children}
+      </OpenProjectContext.Provider>
+    </MainProjectContext.Provider>
   )
 }
 
@@ -75,6 +98,16 @@ export function useRuntime(): TriccRuntime {
   const runtime = useContext(RuntimeContext)
   if (!runtime) throw new Error('useRuntime must be used inside a TriccRuntimeProvider')
   return runtime
+}
+
+/**
+ * The project as opened and saved, also while a proposal is on screen. Saving, the audit log
+ * and merging use it; views use `useOpenProject`.
+ */
+export function useMainProject(): OpenProject {
+  const main = useContext(MainProjectContext)
+  if (!main) throw new Error('useMainProject must be used inside an OpenProjectProvider')
+  return main
 }
 
 export function useOpenProject(): OpenProject {

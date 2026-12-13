@@ -1,5 +1,5 @@
 import * as Y from 'yjs'
-import { ProjectDocument } from '../document/doc.js'
+import { ProjectDocument, type ProjectDocumentOptions } from '../document/doc.js'
 import type { Project } from '../model/types.js'
 import { elementsOf } from '../changes/elements.js'
 import { elementChanges } from '../changes/element-changes.js'
@@ -40,11 +40,18 @@ export interface ProposalBranch {
   base: Project
 }
 
-/** A new document holding the same state as `main`, independent from it (its own undo). */
-export function forkDocument(main: ProjectDocument): ProjectDocument {
+/**
+ * A new document holding the same state as `main`, independent from it (its own undo). An
+ * editor passes the identity's capabilities and `main.discussionDoc`, so the branch is gated
+ * like the guideline and shows its discussions.
+ */
+export function forkDocument(
+  main: ProjectDocument,
+  opts: ProjectDocumentOptions = {},
+): ProjectDocument {
   const doc = new Y.Doc({ gc: false })
   Y.applyUpdate(doc, main.encodeState())
-  return ProjectDocument.fromDoc(doc)
+  return ProjectDocument.fromDoc(doc, opts)
 }
 
 /**
@@ -54,6 +61,7 @@ export function forkDocument(main: ProjectDocument): ProjectDocument {
 export function forkProposal(
   main: ProjectDocument,
   meta: { tag: string; title: string; summary?: string; author: ProposalAuthor },
+  opts: ProjectDocumentOptions = {},
 ): ProposalBranch {
   const now = new Date().toISOString()
   const proposal: Proposal = {
@@ -67,7 +75,7 @@ export function forkProposal(
     base: toBase64(Y.encodeStateVector(main.doc)),
     status: 'open',
   }
-  return { proposal, document: forkDocument(main), base: main.snapshot() }
+  return { proposal, document: forkDocument(main, opts), base: main.snapshot() }
 }
 
 /** Rebuild a branch from stored state: the branch document and the base project's document. */
@@ -75,6 +83,7 @@ export function openBranch(
   proposal: Proposal,
   state: Uint8Array,
   base: Uint8Array,
+  opts: ProjectDocumentOptions = {},
 ): ProposalBranch {
   const doc = new Y.Doc({ gc: false })
   Y.applyUpdate(doc, state)
@@ -82,7 +91,7 @@ export function openBranch(
   Y.applyUpdate(baseDoc, base)
   return {
     proposal,
-    document: ProjectDocument.fromDoc(doc),
+    document: ProjectDocument.fromDoc(doc, opts),
     base: ProjectDocument.fromDoc(baseDoc).snapshot(),
   }
 }
