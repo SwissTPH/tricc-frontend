@@ -17,6 +17,7 @@ import {
 import { Button } from '../components/ui/button.js'
 import { useCanWrite, useCapability, useMainProject, useRuntime } from '../runtime/context.js'
 import { SideBySide } from '../audit/SideBySide.js'
+import { ActivityDiff } from './ActivityDiff.js'
 import { useProposals } from './context.js'
 
 /** Offer a text file to save, as Export does. */
@@ -384,6 +385,8 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const [branch, setBranch] = useState<ProposalBranch | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [choices, setChoices] = useState<MergeChoices>({})
+  /** The items picked for a partial merge; undefined: merge everything. */
+  const [picked, setPicked] = useState<Set<string> | undefined>(undefined)
   const [selected, setSelected] = useState<string | undefined>(undefined)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -405,20 +408,26 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
 
   const proposal = proposals.proposals.find((p) => p.id === id) ?? branch?.proposal
   const plan = useMemo(
-    () => (branch ? planMerge(main, branchSource(branch), choices) : undefined),
+    () =>
+      branch
+        ? planMerge(main, branchSource(branch), choices, picked ? { only: picked } : {})
+        : undefined,
     // The versions stand for edits of either document since the last plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [branch, choices, main, mainVersion, branchVersion],
+    [branch, choices, main, mainVersion, branchVersion, picked],
   )
   const project = main.snapshot()
   const lang = project.languages.default
   const labelsFrom = plan?.preview ?? project
 
   const groups = useMemo(() => {
-    const out = new Map<string, { label: string; items: MergeItem[]; layout: MergeItem[] }>()
+    const out = new Map<
+      string,
+      { id: string; label: string; items: MergeItem[]; layout: MergeItem[] }
+    >()
     for (const item of plan?.items ?? []) {
       const g = groupOf(item.key, labelsFrom, lang)
-      const entry = out.get(g.id) ?? { label: g.label, items: [], layout: [] }
+      const entry = out.get(g.id) ?? { id: g.id, label: g.label, items: [], layout: [] }
       ;(isLayoutKey(item.key) ? entry.layout : entry.items).push(item)
       out.set(g.id, entry)
     }
@@ -431,11 +440,23 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const item = plan?.items.find((i) => i.key === selected)
   const title = proposal ? `Review: ${proposal.title}` : 'Review'
 
+  const togglePick = (key: string) =>
+    setPicked((p) => {
+      const next = new Set(p)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const included = plan?.items.filter((i) => i.included).length ?? 0
+  const activityOf = (key: string) => /^activity:([^/#]+)/.exec(key)?.[1]
+  const elementIdOf = (key: string) => /\/(?:node|edge|group|comment):([^#]+)/.exec(key)?.[1]
+  const branchProject = branch?.document.snapshot()
+
   const merge = async () => {
     setBusy(true)
     setError(undefined)
     try {
-      const result = await proposals.merge(id, choices, note.trim() || undefined)
+      const result = await proposals.merge(id, choices, note.trim() || undefined, picked)
       if (result.ok) onClose()
       else setError(result.plan.blocked ?? 'The proposal cannot be merged.')
     } catch (e) {
@@ -471,8 +492,19 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
       ) : (
         <div className="tricc-proposal-review">
           <div className="tricc-proposal-review__list" data-testid="review-items">
+            {proposal?.status === 'open' && canWrite && (
+              <label className="tricc-proposal-review__picking">
+                <input
+                  type="checkbox"
+                  data-testid="review-pick-items"
+                  checked={picked !== undefined}
+                  onChange={(event) => setPicked(event.target.checked ? new Set() : undefined)}
+                />{' '}
+                Merge only some items
+              </label>
+            )}
             {groups.map((g) => (
-              <section key={g.label}>
+              <section key={g.id}>
                 <h3>{g.label}</h3>
                 <ul>
                   {g.items.map((i) => (
@@ -484,6 +516,9 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
                       selected={selected === i.key}
                       choice={choices[i.key]}
                       onSelect={() => setSelected(i.key)}
+                      picking={picked !== undefined}
+                      checked={picked?.has(i.key) ?? false}
+                      onToggle={() => togglePick(i.key)}
                     />
                   ))}
                 </ul>
@@ -500,6 +535,9 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
                           selected={selected === i.key}
                           choice={choices[i.key]}
                           onSelect={() => setSelected(i.key)}
+                          picking={picked !== undefined}
+                          checked={picked?.has(i.key) ?? false}
+                          onToggle={() => togglePick(i.key)}
                         />
                       ))}
                     </ul>
@@ -545,6 +583,14 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
                       The proposal
                     </label>
                   </fieldset>
+                )}
+                {activityOf(item.key) && (
+                  <ActivityDiff
+                    before={project.activities[activityOf(item.key)!]}
+                    after={branchProject?.activities[activityOf(item.key)!]}
+                    {...(elementIdOf(item.key) ? { focus: elementIdOf(item.key)! } : {})}
+                    lang={lang}
+                  />
                 )}
                 <SideBySide
                   before={item.main}
@@ -592,7 +638,7 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
             disabled={busy || !!plan.blocked || !allowed?.ok || plan.items.length === 0}
             onClick={() => void merge()}
           >
-            Merge
+            {picked ? `Merge selected (${included})` : 'Merge'}
           </Button>
           <Button
             type="button"
@@ -631,6 +677,9 @@ function ReviewRow({
   selected,
   choice,
   onSelect,
+  picking,
+  checked,
+  onToggle,
 }: {
   item: MergeItem
   project: Project
@@ -638,10 +687,30 @@ function ReviewRow({
   selected: boolean
   choice: 'main' | 'proposal' | undefined
   onSelect: () => void
+  /** Partial merge: a box to pick the item; items it needs come along (shown as included). */
+  picking: boolean
+  checked: boolean
+  onToggle: () => void
 }) {
   const c = item.change
   return (
-    <li data-testid="review-item" data-state={item.state} data-key={item.key}>
+    <li
+      data-testid="review-item"
+      data-state={item.state}
+      data-key={item.key}
+      data-included={item.included}
+      className="tricc-proposal-review__row"
+    >
+      {picking && (
+        <input
+          type="checkbox"
+          data-testid="review-pick"
+          aria-label="Merge this item"
+          checked={checked || item.included}
+          title={item.included && !checked ? 'Needed by a picked item' : undefined}
+          onChange={onToggle}
+        />
+      )}
       <button
         type="button"
         className="tricc-proposal-review__item"

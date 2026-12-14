@@ -4,12 +4,14 @@ import {
   repositoryOfTriccYaml,
   setTriccYamlRepository,
   writeProject,
+  encodeProposalFile,
+  proposalFromFiles,
   type OpenProject,
   type ProjectFiles,
   type ProjectRef,
   type ProjectRepository,
 } from '@tricc/core'
-import { Button, Dialog, Input, Textarea, useAudit } from '@tricc/editor'
+import { Button, Dialog, Input, Textarea, useAudit, useProposals } from '@tricc/editor'
 import type { LocalRuntime } from '../adapters.js'
 import {
   asProjectFiles,
@@ -141,9 +143,11 @@ function FileList({
 async function readBranch(
   loc: RepoLocation,
   repository: ProjectRepository,
+  /** A commit to read instead of the branch's head. */
+  at?: string,
 ): Promise<{ head: string; files: ProjectFiles }> {
   const host = hostFor(loc.host, loc.origin)
-  const head = await host.head(loc)
+  const head = at ?? (await host.head(loc))
   const tree = await host.tree(loc, head)
   if (!tree.has('tricc.yaml') && !tree.has('project.json')) {
     throw new Error(
@@ -631,7 +635,8 @@ export function RepoTools({
   const repository = useMemo(() => open.document.snapshot().repository, [open])
   const audit = useAudit()
   const [state, setState] = useState(() => loadRepoState(open.ref.id))
-  const [dialog, setDialog] = useState<'propose' | 'branch' | undefined>(undefined)
+  const [dialog, setDialog] = useState<'propose' | 'branch' | 'as-proposal' | undefined>(undefined)
+  const proposals = useProposals()
   const [check, setCheck] = useState<CopyCheck | undefined>(undefined)
   // Entries saved before RepoState kept the repository: fill it in from tricc.yaml now, so
   // the copy can still be found again if this browser later loses its files.
@@ -686,6 +691,25 @@ export function RepoTools({
             Propose changes…
           </Button>
         </>
+      )}
+      {proposals.available && state && (
+        <Button
+          variant="outline"
+          size="sm"
+          type="button"
+          data-testid="repo-branch-as-proposal"
+          title="Review a branch or pull request of the repository as a proposal"
+          onClick={() => setDialog('as-proposal')}
+        >
+          Branch as proposal…
+        </Button>
+      )}
+      {dialog === 'as-proposal' && state && (
+        <BranchAsProposalDialog
+          repository={repository}
+          state={state}
+          onClose={() => setDialog(undefined)}
+        />
       )}
       {dialog === 'branch' && check && (
         <ChooseCopyDialog
@@ -1030,3 +1054,125 @@ function ProposeDialog({
 }
 
 export { forgetRepoState }
+
+/** A tag for a proposal made from a branch: the branch name, made safe for a file name. */
+export function tagForBranch(branch: string): string {
+  const tag = `git-${branch}`.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/-+/g, '-')
+  return tag.slice(0, 64).replace(/-$/, '')
+}
+
+/**
+ * Open a branch of the repository as a proposal (feature/20261213-proposed-changes.md phase 3):
+ * its files against the commit this copy started from, so it is reviewed and merged here with
+ * the same three-way check, and the merge is audited.
+ */
+function BranchAsProposalDialog({
+  repository,
+  state,
+  onClose,
+}: {
+  repository: ProjectRepository
+  state: RepoState
+  onClose: () => void
+}) {
+  const proposals = useProposals()
+  const baseLoc = locationOf(repository, state.branch)
+  const [branches, setBranches] = useState<string[]>([])
+  const [branch, setBranch] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (!baseLoc) return
+    let cancelled = false
+    hostFor(baseLoc.host, baseLoc.origin)
+      .branches(baseLoc)
+      .then((all) => {
+        if (cancelled) return
+        const others = all.filter((b) => b !== state.branch)
+        setBranches(others)
+        setBranch((b) => b || others[0] || '')
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      cancelled = true
+    }
+    // The list is read once per dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <Dialog
+      testId="branch-as-proposal"
+      titleId="branch-as-proposal-title"
+      title="Review a branch as a proposal"
+      onClose={onClose}
+    >
+      <form
+        className="tricc-repo"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (!baseLoc || !branch) return
+          setBusy(true)
+          setError(undefined)
+          try {
+            const [base, head] = await Promise.all([
+              readBranch(baseLoc, repository, state.baseCommit),
+              fetchBranch(repository, branch),
+            ])
+            const { proposal, source } = proposalFromFiles(base.files, head.files, {
+              tag: tagForBranch(branch),
+              title: `Branch ${branch}`,
+              summary: `Changes on ${branch} since ${state.baseCommit.slice(0, 7)} of ${state.branch}.`,
+              authors: [{ kind: 'person', id: `git:${branch}`, name: branch }],
+            })
+            if (source.changes.length === 0)
+              throw new Error(`${branch} changes nothing in the guideline.`)
+            await proposals.importFile(encodeProposalFile(proposal, source))
+            onClose()
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <p className="tricc-repo__hint">
+          The branch is compared with {state.branch} at {state.baseCommit.slice(0, 7)}, the version
+          this copy started from. Nothing changes until the proposal is merged.
+        </p>
+        <label htmlFor="branch-as-proposal-branch">
+          Branch
+          <select
+            id="branch-as-proposal-branch"
+            data-testid="branch-as-proposal-branch"
+            value={branch}
+            onChange={(e) => setBranch(e.target.value)}
+          >
+            {branches.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && (
+          <p className="tricc-repo__error" data-testid="branch-as-proposal-error">
+            {error}
+          </p>
+        )}
+        <div className="tricc-library-modal__actions">
+          <Button
+            size="sm"
+            type="submit"
+            data-testid="branch-as-proposal-open"
+            disabled={busy || !branch}
+          >
+            Open as proposal
+          </Button>
+          <Button variant="outline" size="sm" type="button" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

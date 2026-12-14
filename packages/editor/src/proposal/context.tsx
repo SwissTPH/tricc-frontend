@@ -20,6 +20,7 @@ import {
   markMerged,
   mergeAllowed,
   openBranch,
+  planMerge,
   withAuthor,
   type MergeChoices,
   type MergeResult,
@@ -66,7 +67,12 @@ export interface ProposalsApi {
   /** The proposal's branch: its document and the guideline it started from. */
   load(id: string): Promise<ProposalBranch>
   /** Merge into the guideline (one undo step, one audit entry). */
-  merge(id: string, choices: MergeChoices, note?: string): Promise<MergeResult>
+  merge(
+    id: string,
+    choices: MergeChoices,
+    note?: string,
+    only?: Iterable<string>,
+  ): Promise<MergeResult>
   /** Close without changes. */
   discard(id: string): Promise<void>
   /** Delete a merged or discarded proposal, or all of them. */
@@ -325,7 +331,7 @@ export function ProposalsProvider({
   )
 
   const merge = useCallback(
-    async (id: string, choices: MergeChoices, note?: string) => {
+    async (id: string, choices: MergeChoices, note?: string, only?: Iterable<string>) => {
       const branch = await load(id)
       const allowed = mergeAllowed(branch.proposal, {
         capabilities: runtime.identity.capabilities(),
@@ -336,9 +342,19 @@ export function ProposalsProvider({
         proposal: branch.proposal,
         ...(note ? { note } : {}),
         ...(recorder ? { recorder } : {}),
+        ...(only ? { only } : {}),
       })
       if (!result.ok) return result
       await recorder?.whenWritten()
+      // A partial merge leaves the proposal open while something in it still differs.
+      const rest = planMerge(main, branchSource(branch)).items.filter(
+        (i) => i.state === 'take' || i.state === 'conflict' || i.state === 'unsupported',
+      )
+      if (rest.length > 0) {
+        await persist({ ...branch.proposal, updatedAt: new Date().toISOString() })
+        await refresh()
+        return result
+      }
       if (active?.branch.proposal.id === id) setActive(undefined)
       await persist(markMerged(branch.proposal, me(), result.entry))
       await refresh()
