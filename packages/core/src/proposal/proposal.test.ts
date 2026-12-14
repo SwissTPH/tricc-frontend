@@ -23,6 +23,27 @@ import {
   proposalPath,
 } from './codec.js'
 import { ALL_CAPABILITIES, READ_ONLY_CAPABILITIES } from '../document/doc.js'
+import { branchFromSource, ProposalFiles, readProposalFiles } from './files.js'
+import type { PersistencePort, ProjectRef, WriteRequest } from '../ports/persistence.js'
+import type { ProjectFiles } from '../format/serialize/index.js'
+
+/** Files in memory, written incrementally (like `MemoryPersistence` in adapters-memory). */
+class MemoryPersistence implements PersistencePort {
+  readonly id = 'memory'
+  private readonly files = new Map<string, ProjectFiles>()
+  capabilities() {
+    return { canWatch: false, canWriteIncrementally: true }
+  }
+  async read(ref: ProjectRef): Promise<ProjectFiles> {
+    return { ...(this.files.get(ref.id) ?? {}) }
+  }
+  async write(ref: ProjectRef, req: WriteRequest): Promise<void> {
+    const store = this.files.get(ref.id) ?? {}
+    for (const path of req.changed) store[path] = req.files[path]!
+    for (const path of req.removed) delete store[path]
+    this.files.set(ref.id, store)
+  }
+}
 
 const A = 'triage-danger-signs'
 const URL = 'http://tricc.org/CodeSystem/tricc'
@@ -315,6 +336,65 @@ describe('proposal files', () => {
     expect(bad({ hello: 1 })).toThrow(/not a TRICC proposal/)
     expect(() => decodeProposalFile('{')).toThrow(/not JSON/)
     expect(bad({ ...good, version: 2 })).toThrow(/version 2/)
+  })
+})
+
+describe('branch from a proposal file', () => {
+  it('rebuilds the branch on the guideline as it is now, with the same changes', () => {
+    const { main, branch } = setup()
+    const concept = branch.document.snapshot().codeSystems[URL]!.concepts['convulsions']!
+    const data = new Uint8Array([137, 80, 78, 71, 9])
+    branch.document.transact((tx) => {
+      tx.setActivityTitle(A, { en: 'Danger signs' })
+      tx.removeConcept(URL, 'convulsions')
+      tx.upsertConcept(URL, { ...concept, code: 'seizures' })
+      tx.addImage({ id: 'logo', contentType: 'image/png', data })
+    })
+    main.transact((tx) => tx.setMeta('version', '9'))
+    const { proposal, source } = decodeProposalFile(
+      encodeProposalFile(branch.proposal, branchSource(branch)),
+    )
+    const rebuilt = branchFromSource(main, proposal, source)
+    const keys = (s: ReturnType<typeof branchSource>) => s.changes.map((c) => c.key).sort()
+    expect(keys(branchSource(rebuilt))).toEqual(keys(branchSource(branch)))
+    // The guideline's own later change is in both base and branch: not a change of the proposal.
+    expect(rebuilt.document.snapshot().version).toBe('9')
+    expect(rebuilt.base.version).toBe('9')
+    expect(rebuilt.document.undo.canUndo).toBe(false)
+    expect(applyMerge(main, branchSource(rebuilt), {}).ok).toBe(true)
+    expect(main.snapshot().codeSystems[URL]!.concepts['seizures']).toBeDefined()
+    expect(main.snapshot().images?.['logo']?.data).toEqual(data)
+  })
+
+  it('shows a later guideline change of the same element as a conflict', () => {
+    const { main, branch } = setup()
+    branch.document.transact((tx) => tx.setActivityTitle(A, { en: 'Proposal' }))
+    const { proposal, source } = decodeProposalFile(
+      encodeProposalFile(branch.proposal, branchSource(branch)),
+    )
+    main.transact((tx) => tx.setActivityTitle(A, { en: 'Guideline' }))
+    const rebuilt = branchFromSource(main, proposal, source)
+    const plan = planMerge(main, branchSource(rebuilt))
+    expect(plan.open.map((i) => i.key)).toEqual([elementKey.activity(A)])
+  })
+
+  it('writes, reads and removes proposal files with the project', async () => {
+    const { branch } = setup()
+    branch.document.transact((tx) => tx.setMeta('version', '0.5.0'))
+    const persistence = new MemoryPersistence()
+    const ref = { id: 'p', name: 'P' }
+    const files = new ProposalFiles(persistence)
+    await files.write(ref, branch.proposal, branchSource(branch))
+    await persistence.write(ref, {
+      files: { 'proposals/broken.proposal.json': '{' },
+      changed: ['proposals/broken.proposal.json'],
+      removed: [],
+    })
+    const read = await files.read(ref)
+    expect(read.proposals.map((p) => p.proposal.id)).toEqual([branch.proposal.id])
+    expect(read.unreadable.map((u) => u.path)).toEqual(['proposals/broken.proposal.json'])
+    await files.remove(ref, branch.proposal)
+    expect(readProposalFiles(await persistence.read(ref)).proposals).toEqual([])
   })
 })
 
