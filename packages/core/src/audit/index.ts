@@ -18,4 +18,4 @@ export {
   type AuditQuery,
   type AuditStore,
 } from './port.js'
-export { AuditRecorder, type AuditRecorderOptions } from './recorder.js'
+export { AuditRecorder, type AuditRecorderOptions, type AuditRecorderState } from './recorder.js'

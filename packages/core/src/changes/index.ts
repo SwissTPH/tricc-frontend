@@ -17,3 +17,5 @@ export {
   type ElementChange,
   type ElementChanges,
 } from './element-changes.js'
+export { lineDiff, sideBySide, type DiffLine, type SideBySideRow } from './line-diff.js'
+export { elementKindName, elementLabel } from './labels.js'

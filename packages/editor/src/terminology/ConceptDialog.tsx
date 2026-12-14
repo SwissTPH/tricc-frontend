@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ElementHistoryButton } from '../audit/History.js'
 import {
   CONCEPT_CODE,
   DATA_TYPES,
@@ -32,6 +33,7 @@ import {
   type DesignationUse,
   type DisplayText,
   type Project,
+  elementKey,
 } from '@tricc/core'
 import {
   useCanWrite,
@@ -416,6 +418,9 @@ export function ConceptDialog({
             </span>
           )}
         </h2>
+        {!isNew && existingCs && existing && (
+          <ElementHistoryButton element={elementKey.concept(existingCs.url, existing.code)} />
+        )}
         {isParam && (
           <p className="tricc-import-note" data-testid="concept-parameter-note">
             A parameter of{' '}

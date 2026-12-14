@@ -274,6 +274,8 @@ export function ProjectOverview({
               tx.setMeta('code', draft.code || undefined)
               tx.setProjectLabels(draft.labels)
               tx.setProjectLanguages(draft.languages)
+              // An existing project that never said stays undecided unless switched on.
+              if (draft.audit !== (project.audit ?? false)) tx.setAudit(draft.audit)
               const ownerName = draft.owner.trim()
               tx.setProjectOwner(
                 ownerName
@@ -607,6 +609,8 @@ interface SettingsDraft {
   owner: string
   /** The project languages; the default is kept first on Save. */
   languages: string[]
+  /** Keep an audit log of changes (feature/20261213-audit-log.md). */
+  audit: boolean
 }
 
 /** Language codes offered in Project settings; any other BCP 47 code can be typed. */
@@ -628,6 +632,7 @@ function ProjectSettings({
   const [labels, setLabels] = useState<string[]>(project.labels ?? [])
   const [owner, setOwner] = useState(project.owner?.name ?? '')
   const [languages, setLanguages] = useState<string[]>(project.languages.available)
+  const [audit, setAudit] = useState(project.audit === true)
   const inputRef = useRef<HTMLInputElement>(null)
   const name = title.trim()
   const suggestions = useMemo(
@@ -663,7 +668,7 @@ function ProjectSettings({
         onSubmit={(event) => {
           event.preventDefault()
           if (name && !readOnly)
-            onSave({ title: name, code: code.trim(), labels, owner, languages })
+            onSave({ title: name, code: code.trim(), labels, owner, languages, audit })
         }}
       >
         <h2 id="project-settings-title">Project settings</h2>
@@ -722,6 +727,20 @@ function ProjectSettings({
         <p>
           Each language gets a tab in the concept texts. The default language ({lang}) stays first;
           removing a language keeps its texts.
+        </p>
+        <label className="tricc-project-settings__check">
+          <input
+            type="checkbox"
+            data-testid="project-audit"
+            checked={audit}
+            disabled={readOnly}
+            onChange={(e) => setAudit(e.target.checked)}
+          />{' '}
+          Keep an audit log of changes
+        </label>
+        <p>
+          Records who changed which question, concept, table or setting, when, and its value before
+          and after, in the project&apos;s audit folder.
         </p>
         <LabelSettings />
         <AliasSettings />

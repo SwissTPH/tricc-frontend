@@ -21,7 +21,7 @@ import {
   readAuditEntries,
 } from './files.js'
 import { FileAuditStore, MemoryAuditStore } from './port.js'
-import { AuditRecorder } from './recorder.js'
+import { AuditRecorder, type AuditRecorderState } from './recorder.js'
 import type { AuditAuthor, AuditEntry } from './types.js'
 
 const A = 'triage-danger-signs'
@@ -297,5 +297,27 @@ describe('AuditRecorder', () => {
     doc.transact((tx) => tx.setMeta('version', '2'))
     expect(rec.record()).toBeUndefined()
     expect(entries).toHaveLength(1)
+  })
+
+  it('recovers changes not written before the editor closed', () => {
+    const doc = ProjectDocument.fromProject(sampleProject())
+    let saved: AuditRecorderState | undefined
+    new AuditRecorder(doc, { author: () => ADA, onEntry: () => {}, onState: (s) => (saved = s) })
+    doc.transact((tx) => tx.setMeta('version', '0.4.0'))
+    expect(saved?.dirty).toEqual(['meta'])
+    // The editor closes without writing; the edit log brings the document back on reopen.
+    const reopened = ProjectDocument.fromDoc(new Y.Doc())
+    Y.applyUpdate(reopened.doc, doc.encodeState())
+    const { rec, entries } = recorder(reopened, ADA)
+    rec.follow(['a-previous'])
+    rec.recover(saved!)
+    expect(rec.record()?.changes).toEqual([
+      expect.objectContaining({
+        key: elementKey.project('version'),
+        before: '0.3.0',
+        after: '0.4.0',
+      }),
+    ])
+    expect(entries[0]!.parents).toEqual(['a-previous'])
   })
 })

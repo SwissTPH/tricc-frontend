@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { ElementHistoryButton } from '../audit/History.js'
 import {
   NODE_TYPE_GROUPS,
   isCapture,
@@ -38,6 +39,7 @@ import {
   effectiveParams,
   paramLabel,
   UCUM_SYSTEM,
+  elementKey,
 } from '@tricc/core'
 import { UnitInput } from '../components/UnitInput.js'
 import {
@@ -1524,6 +1526,7 @@ export function NodeProperties({
         />
       )}
 
+      <ElementHistoryButton element={elementKey.node(activityId, node.id)} />
       {!readOnly && onDelete && (
         <Button
           variant="destructive"

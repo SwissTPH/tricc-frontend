@@ -1,5 +1,6 @@
 export { FileSystemPersistence, DownloadPersistence } from './persistence.js'
 export { BrowserStoragePersistence, LocalPersistence } from './browser-storage.js'
+export { BrowserAuditRecovery } from './audit-recovery.js'
 export { LocalProjectCatalog } from './catalog.js'
 export {
   LocalIdentity,
