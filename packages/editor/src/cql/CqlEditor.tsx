@@ -8,6 +8,7 @@ import type { ExpressionName } from './names.js'
 import type { CallableFunction } from './project-functions.js'
 import type { ReadableCql } from './readable.js'
 import { Button } from '../components/ui/button.js'
+import { useEditorPreferences } from '../runtime/context.js'
 
 /**
  * Editor width from which both sides are shown (feature/20261128-cql-editor-and-readable-view.md
@@ -80,9 +81,12 @@ export function CqlEditor({
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const sourceRef = useRef<CqlSourceHandle>(null)
+  const { cqlView } = useEditorPreferences()
   const [width, setWidth] = useState(0)
-  const [folded, setFolded] = useState<CqlPane | null>(mode === 'read' ? 'source' : null)
-  const [pane, setPane] = useState<CqlPane>(mode === 'read' ? 'readable' : 'source')
+  // Read mode keeps the code folded; otherwise the viewer's preference decides how it opens.
+  const readableFirst = mode === 'read' || cqlView === 'readable'
+  const [folded, setFolded] = useState<CqlPane | null>(readableFirst ? 'source' : null)
+  const [pane, setPane] = useState<CqlPane>(readableFirst ? 'readable' : 'source')
   const [fromSource, setFromSource] = useState<[number, number] | null>(null)
   const [fromReadable, setFromReadable] = useState<[number, number] | null>(null)
   const history = useCqlHistory(value, onChange, (at) => sourceRef.current?.select(at))

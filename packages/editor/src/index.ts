@@ -57,3 +57,12 @@ export { TERMS } from './blocks/terms.js'
 export { NotificationBell } from './notifications/NotificationBell.js'
 export { LabelsField } from './components/LabelsField.js'
 export { InspectorPanel, type InspectorTab } from './components/InspectorPanel.js'
+export { SharingSettings } from './project/SharingSettings.js'
+export {
+  AddPersonDialog,
+  AssigneeControl,
+  mentionAt,
+  tagFor,
+  usePeopleSource,
+} from './discussion/People.js'
+export { ProfileFields } from './preferences/ProfileFields.js'

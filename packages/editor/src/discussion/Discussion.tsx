@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   attentionFor,
   anchorKindName,
@@ -25,6 +25,7 @@ import { discussionsAbout } from './marks.js'
 import { Button } from '../components/ui/button.js'
 import { Textarea } from '../components/ui/textarea.js'
 import { errorMessage } from '../lib/error-message.js'
+import { AssigneeControl, useMentions } from './People.js'
 
 const STATUS_NAME: Record<DiscussionStatus, string> = {
   open: 'Open',
@@ -79,6 +80,13 @@ function Thread({ discussion, highlight }: { discussion: Discussion; highlight?:
         {category && <CategoryName label={category} />}
       </header>
       {removed && <p className="tricc-discussion__removed">Element removed · {discussion.label}</p>}
+      {canWrite ? (
+        <AssigneeControl discussionId={discussion.id} assignee={discussion.assignee} />
+      ) : (
+        discussion.assignee && (
+          <p className="tricc-discussion__assignee">Assigned to {discussion.assignee.name}</p>
+        )
+      )}
       <ol>
         {merged(discussion).map((item) =>
           item.kind === 'comment' ? (
@@ -331,6 +339,24 @@ function Composer({ anchor, discussionId }: { anchor?: Anchor; discussionId?: st
   const [picked, setPicked] = useState(labels[0]?.id ?? 'question')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | undefined>()
+  const [caret, setCaret] = useState(0)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const moveCaret = useRef<number | undefined>(undefined)
+  const mentions = useMentions({
+    text,
+    caret,
+    onInsert: (next, at) => {
+      moveCaret.current = at
+      setText(next)
+      setCaret(at)
+    },
+  })
+  useLayoutEffect(() => {
+    if (moveCaret.current === undefined || !field.current) return
+    field.current.focus()
+    field.current.setSelectionRange(moveCaret.current, moveCaret.current)
+    moveCaret.current = undefined
+  }, [text])
   const current = runtime.identity.current()
   const needsName = current.displayName === 'Local author' && Boolean(runtime.identity.update)
   if (!canWrite) return null
@@ -371,17 +397,25 @@ function Composer({ anchor, discussionId }: { anchor?: Anchor; discussionId?: st
         </label>
       )}
       <Textarea
+        ref={field}
         data-testid="discussion-text"
         value={text}
         placeholder={discussionId ? 'Reply' : 'Write the question…'}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value)
+          setCaret(event.target.selectionStart)
+        }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={(event) => {
+          if (mentions.onKeyDown(event)) return
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault()
             void send()
           }
         }}
       />
+      {mentions.list}
+      {mentions.dialog}
       {!discussionId && <CategoryChoices labels={labels} picked={picked} onPick={setPicked} />}
       <Button type="button" size="sm" data-testid="discussion-send" onClick={() => void send()}>
         {discussionId ? 'Reply' : 'Start discussion'}

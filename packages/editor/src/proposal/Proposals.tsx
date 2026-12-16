@@ -15,7 +15,7 @@ import {
   type ProposalBranch,
 } from '@tricc/core'
 import { Button } from '../components/ui/button.js'
-import { useCanWrite, useCapability, useMainProject, useRuntime } from '../runtime/context.js'
+import { useCanPropose, useCapability, useMainProject, useRuntime } from '../runtime/context.js'
 import { SideBySide } from '../audit/SideBySide.js'
 import { ActivityDiff } from './ActivityDiff.js'
 import { useProposals } from './context.js'
@@ -153,7 +153,7 @@ export function ProposalsDialog({
   onReview: (id: string) => void
 }) {
   const proposals = useProposals()
-  const canWrite = useCanWrite()
+  const canPropose = useCanPropose()
   const [creating, setCreating] = useState(false)
   const [tag, setTag] = useState('')
   const [title, setTitle] = useState('')
@@ -181,7 +181,7 @@ export function ProposalsDialog({
           {error}
         </p>
       )}
-      {canWrite && (
+      {canPropose && (
         <div className="tricc-proposal-panel__tools">
           <Button
             type="button"
@@ -284,7 +284,7 @@ export function ProposalsDialog({
                 {authorsText(p)} · {new Date(p.updatedAt).toLocaleString()}
               </p>
               <div className="tricc-proposal-list__actions">
-                {p.status === 'open' && canWrite && proposals.active?.id !== p.id && (
+                {p.status === 'open' && canPropose && proposals.active?.id !== p.id && (
                   <Button
                     type="button"
                     size="sm"
@@ -322,7 +322,7 @@ export function ProposalsDialog({
                 >
                   Download
                 </Button>
-                {p.status !== 'open' && canWrite && (
+                {p.status !== 'open' && canPropose && (
                   <Button
                     type="button"
                     size="sm"
@@ -381,7 +381,7 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const proposals = useProposals()
   const runtime = useRuntime()
   const main = useMainProject().document
-  const canWrite = useCanWrite()
+  const canMerge = useCapability('project.write')
   const [branch, setBranch] = useState<ProposalBranch | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [choices, setChoices] = useState<MergeChoices>({})
@@ -492,7 +492,7 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
       ) : (
         <div className="tricc-proposal-review">
           <div className="tricc-proposal-review__list" data-testid="review-items">
-            {proposal?.status === 'open' && canWrite && (
+            {proposal?.status === 'open' && canMerge && (
               <label className="tricc-proposal-review__picking">
                 <input
                   type="checkbox"
@@ -617,7 +617,7 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
           </ul>
         </div>
       )}
-      {proposal?.status === 'open' && canWrite && plan && (
+      {proposal?.status === 'open' && canMerge && plan && (
         <footer className="tricc-proposal-review__actions">
           <textarea
             data-testid="merge-note"
