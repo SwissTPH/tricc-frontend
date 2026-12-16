@@ -359,6 +359,10 @@ than in this tool.
 A `linguist` role is deliberately **not** added: translation happens elsewhere, by people who will
 never open this tool.
 
+2026-12-16: still no `linguist` role. On the platform, a translator who fixes translations in
+TRICC itself is a **contributor**: they edit a proposal (`proposal.write`) and an editor merges it
+(`20261216-organisations-sharing.md`). Large translation work keeps going through `.po`.
+
 ### 10. Code checklist
 
 | Path                                         | Purpose                                            |
