@@ -6,6 +6,13 @@
  * badge, never colour alone — colour is already spoken for here.
  */
 
+:root {
+  /* Shared dialog widths: twice the old 22rem / 28rem, never wider than the screen minus a
+     16px gutter on each side. Dialogs are portalled to <body>, so these live on :root. */
+  --tricc-modal-width: min(44rem, calc(100vw - 32px));
+  --tricc-modal-width-wide: min(56rem, calc(100vw - 32px));
+}
+
 .tricc-editor {
   /* Colours: the --tricc-* tokens on :root (editor src/theme/tokens.ts). */
   display: flex;
@@ -177,7 +184,7 @@
 }
 
 .tricc-branch-modal__card {
-  width: min(22rem, calc(100% - 32px));
+  width: var(--tricc-modal-width);
   padding: 16px;
   border-radius: 10px;
   background: var(--tricc-surface);
@@ -245,7 +252,7 @@
 }
 
 .tricc-library-modal__card {
-  width: min(22rem, calc(100% - 32px));
+  width: var(--tricc-modal-width);
   /* A long dialog (settings with parameters) scrolls inside; its header stays in reach. */
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -256,7 +263,7 @@
 }
 
 .tricc-library-modal__card--wide {
-  width: min(28rem, calc(100% - 32px));
+  width: var(--tricc-modal-width-wide);
 }
 
 /* ------------------------------------------------- project overview (layer -1) */
