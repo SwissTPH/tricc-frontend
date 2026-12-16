@@ -19,6 +19,7 @@ import {
   LABEL_LINES_MAX,
   LABEL_LINES_MIN,
   isAuditPath,
+  isProposalPath,
   toArchive,
   writeProject,
   type OpenProject,
@@ -33,6 +34,8 @@ import {
   HistoryButton,
   Input,
   NotificationBell,
+  ProposalsButton,
+  ProposalsProvider,
   HistoryButtons,
   ProjectWorkspace,
   routeFromPath,
@@ -178,7 +181,7 @@ function AllProjectsBell() {
   )
 }
 
-/** Download the open project as a single file, with its audit log. */
+/** Download the open project as a single file, with its audit log and proposals. */
 function ExportButton({ open, local }: { open: OpenProject; local: LocalRuntime }) {
   const audit = useAudit()
   return (
@@ -193,7 +196,7 @@ function ExportButton({ open, local }: { open: OpenProject; local: LocalRuntime 
         const files = writeProject(open.document.snapshot())
         const stored = await local.persistence.read(open.ref).catch(() => ({}))
         for (const [path, content] of Object.entries(stored)) {
-          if (isAuditPath(path)) files[path] = content
+          if (isAuditPath(path) || isProposalPath(path)) files[path] = content
         }
         const bytes = toArchive(files)
         // Copy into a plain ArrayBuffer: a Uint8Array may be backed by a SharedArrayBuffer,
@@ -356,47 +359,50 @@ function ProjectPage({
 
   return (
     <AuditProvider project={open} store={local.audit} recovery={local.auditRecovery}>
-      <ProjectWorkspace
-        project={open}
-        initialSettingsOpen={settingsOnOpen}
-        route={route}
-        onRouteChange={onRouteChange}
-        onRename={(name) => void local.catalog.rename(open.ref, name)}
-        deleteNote={deleteNote(local, open.ref)}
-        onDelete={() => void deleteProject(local, open.ref, () => navigate('/'))}
-        frame={({ crumbs, body, showDiscussion }) => (
-          <Shell
-            local={local}
-            storageLabel={storageLabel}
-            storageWarning={storageWarning}
-            crumbs={crumbs}
-            bell={
-              <NotificationBell
-                projectId={open.ref.id}
-                onOpen={(n) =>
-                  n.anchor && n.discussionId && showDiscussion(n.anchor, n.discussionId)
-                }
-              />
-            }
-            tools={
-              <>
-                <SaveIndicator />
-                <HistoryButtons />
-                <DiscussionsButton onShow={showDiscussion} />
-                <HistoryButton />
-                <ExportButton open={open} local={local} />
-                <RepoTools
-                  local={local}
-                  open={open}
-                  onReplace={(fetched) => void replaceWith(open.ref, fetched)}
+      <ProposalsProvider project={open} store={local.proposals} files={local.proposalFiles}>
+        <ProjectWorkspace
+          project={open}
+          initialSettingsOpen={settingsOnOpen}
+          route={route}
+          onRouteChange={onRouteChange}
+          onRename={(name) => void local.catalog.rename(open.ref, name)}
+          deleteNote={deleteNote(local, open.ref)}
+          onDelete={() => void deleteProject(local, open.ref, () => navigate('/'))}
+          frame={({ crumbs, body, showDiscussion }) => (
+            <Shell
+              local={local}
+              storageLabel={storageLabel}
+              storageWarning={storageWarning}
+              crumbs={crumbs}
+              bell={
+                <NotificationBell
+                  projectId={open.ref.id}
+                  onOpen={(n) =>
+                    n.anchor && n.discussionId && showDiscussion(n.anchor, n.discussionId)
+                  }
                 />
-              </>
-            }
-          >
-            {body}
-          </Shell>
-        )}
-      />
+              }
+              tools={
+                <>
+                  <SaveIndicator />
+                  <HistoryButtons />
+                  <DiscussionsButton onShow={showDiscussion} />
+                  <HistoryButton />
+                  <ProposalsButton />
+                  <ExportButton open={open} local={local} />
+                  <RepoTools
+                    local={local}
+                    open={open}
+                    onReplace={(fetched) => void replaceWith(open.ref, fetched)}
+                  />
+                </>
+              }
+            >
+              {body}
+            </Shell>
+          )}
+        />
+      </ProposalsProvider>
     </AuditProvider>
   )
 }

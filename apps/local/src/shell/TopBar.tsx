@@ -11,7 +11,13 @@ import MenuItem from '@mui/material/MenuItem'
 import Toolbar from '@mui/material/Toolbar'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import { Icon, useRegisterCommands } from '@tricc/editor'
+import {
+  Icon,
+  ProposalReview,
+  ProposalsDialog,
+  useProposals,
+  useRegisterCommands,
+} from '@tricc/editor'
 import type { LocalRuntime } from '../adapters.js'
 import { usePreferencesPanel } from './preferences-panel.js'
 
@@ -139,15 +145,30 @@ const MODES = {
     label: 'Viewing',
     caption: 'Read without changing; discussions stay open',
   },
+  proposing: {
+    icon: 'rate_review',
+    label: 'Proposing',
+    caption: 'Changes kept aside until someone reviews and merges them',
+  },
 } as const
 
-/** Editing / Viewing, presented like the mode menu of a shared document editor. */
+/**
+ * Editing / Viewing / Proposing, presented like the mode menu of a shared document editor.
+ * Proposing (feature/20261213-proposed-changes.md §5) is offered inside a project: it opens the
+ * proposals, to start one or pick an open one.
+ */
 function ModeMenu({ local }: { local: LocalRuntime }) {
   const [readOnly, setReadOnly] = useState(local.identity.isReadOnly())
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const proposals = useProposals()
+  const [picking, setPicking] = useState(false)
+  const [reviewing, setReviewing] = useState<string | undefined>(undefined)
   useEffect(() => local.identity.onChange(() => setReadOnly(local.identity.isReadOnly())), [local])
-  const current = readOnly ? MODES.viewing : MODES.editing
+  const proposing = proposals.active !== undefined
+  const mode = proposing ? 'proposing' : readOnly ? 'viewing' : 'editing'
+  const current = MODES[mode]
   const choose = (viewing: boolean) => {
+    if (proposing) void proposals.leave()
     local.identity.setReadOnly(viewing)
     setReadOnly(viewing)
     setAnchor(null)
@@ -177,7 +198,7 @@ function ModeMenu({ local }: { local: LocalRuntime }) {
         color="inherit"
         data-testid="mode-menu"
         aria-label={`Mode: ${current.label}`}
-        data-mode={readOnly ? 'viewing' : 'editing'}
+        data-mode={mode}
         aria-haspopup="menu"
         aria-expanded={anchor ? 'true' : undefined}
         startIcon={<Icon name={current.icon} />}
@@ -198,7 +219,7 @@ function ModeMenu({ local }: { local: LocalRuntime }) {
       >
         {(['editing', 'viewing'] as const).map((key) => {
           const m = MODES[key]
-          const selected = (key === 'viewing') === readOnly
+          const selected = key === mode
           return (
             <MenuItem
               key={key}
@@ -214,13 +235,41 @@ function ModeMenu({ local }: { local: LocalRuntime }) {
             </MenuItem>
           )
         })}
-        <MenuItem disabled data-testid="mode-suggesting">
+        <MenuItem
+          data-testid="mode-proposing"
+          selected={proposing}
+          disabled={!proposals.available || readOnly}
+          onClick={() => {
+            setAnchor(null)
+            setPicking(true)
+          }}
+        >
           <ListItemIcon>
-            <Icon name="rate_review" />
+            <Icon name={MODES.proposing.icon} />
           </ListItemIcon>
-          <ListItemText primary="Suggesting" secondary="Available on the platform" />
+          <ListItemText
+            primary={MODES.proposing.label}
+            secondary={
+              proposals.available
+                ? readOnly
+                  ? 'Switch to Editing first'
+                  : MODES.proposing.caption
+                : 'Inside a project'
+            }
+          />
+          {proposing && <Icon name="check" style={{ marginLeft: 12 }} />}
         </MenuItem>
       </Menu>
+      {picking && (
+        <ProposalsDialog
+          onClose={() => setPicking(false)}
+          onReview={(id) => {
+            setPicking(false)
+            setReviewing(id)
+          }}
+        />
+      )}
+      {reviewing && <ProposalReview id={reviewing} onClose={() => setReviewing(undefined)} />}
     </>
   )
 }

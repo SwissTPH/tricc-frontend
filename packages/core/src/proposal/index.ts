@@ -39,3 +39,4 @@ export {
   ProposalFormatError,
   proposalPath,
 } from './codec.js'
+export { branchFromSource, ProposalFiles, readProposalFiles } from './files.js'

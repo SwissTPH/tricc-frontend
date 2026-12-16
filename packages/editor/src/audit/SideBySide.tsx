@@ -17,10 +17,13 @@ export function SideBySide({
   before,
   after,
   testId = 'side-by-side',
+  labels = ['Before', 'After'],
 }: {
   before: unknown
   after: unknown
   testId?: string
+  /** Column headings: what the left and right values are. */
+  labels?: [string, string]
 }) {
   const rows = useMemo(
     () => sideBySide(lineDiff(valueText(before), valueText(after))),
@@ -30,8 +33,8 @@ export function SideBySide({
     <table className="tricc-side-by-side" data-testid={testId}>
       <thead>
         <tr>
-          <th colSpan={2}>Before</th>
-          <th colSpan={2}>After</th>
+          <th colSpan={2}>{labels[0]}</th>
+          <th colSpan={2}>{labels[1]}</th>
         </tr>
       </thead>
       <tbody>

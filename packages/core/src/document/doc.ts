@@ -24,6 +24,11 @@ export { CapabilityError }
 export interface ProjectDocumentOptions {
   /** Consulted on every mutation. Defaults to full access. */
   capabilities?: () => CapabilitySet
+  /**
+   * Another document's discussions, shared rather than owned: a proposal's branch keeps the
+   * guideline's discussions (feature/20261213-proposed-changes.md §5). `destroy` leaves it open.
+   */
+  discussionDoc?: Y.Doc
 }
 
 export type Unsubscribe = () => void
@@ -47,10 +52,13 @@ export class ProjectDocument {
   private changes: DocChanges = noChanges()
   private version = 0
   private readonly listeners = new Set<() => void>()
+  private readonly ownsDiscussions: boolean
+  private readonly onDiscussion: () => void
 
   private constructor(doc: Y.Doc, discussionDoc: Y.Doc, opts: ProjectDocumentOptions) {
     this.doc = doc
     this.discussionDoc = discussionDoc
+    this.ownsDiscussions = opts.discussionDoc === undefined
     this.caps = opts.capabilities ?? (() => ALL_CAPABILITIES)
     this.undo = new UndoController(doc, LOCAL_ORIGIN)
     const bump = () => {
@@ -62,6 +70,7 @@ export class ProjectDocument {
       collectChanges(this.doc, tx, this.changes)
       bump()
     })
+    this.onDiscussion = bump
     this.discussionDoc.on('afterTransaction', bump)
   }
 
@@ -74,7 +83,7 @@ export class ProjectDocument {
   }
 
   static fromDoc(doc: Y.Doc, opts: ProjectDocumentOptions = {}): ProjectDocument {
-    return new ProjectDocument(doc, new Y.Doc(), opts)
+    return new ProjectDocument(doc, opts.discussionDoc ?? new Y.Doc(), opts)
   }
 
   /**
@@ -175,7 +184,8 @@ export class ProjectDocument {
     this.undo.destroy()
     this.listeners.clear()
     this.doc.destroy()
-    this.discussionDoc.destroy()
+    this.discussionDoc.off('afterTransaction', this.onDiscussion)
+    if (this.ownsDiscussions) this.discussionDoc.destroy()
   }
 }
 

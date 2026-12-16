@@ -3757,3 +3757,185 @@ ul.tricc-aliases {
 .tricc-side-by-side__text--empty {
   background: var(--tricc-subtle);
 }
+
+/* Proposals (feature/20261213-proposed-changes.md §5) */
+.tricc-proposal-panel {
+  width: min(720px, 96vw);
+}
+.tricc-proposal-panel--wide {
+  width: min(1200px, 96vw);
+}
+.tricc-proposal-panel__hint,
+.tricc-proposal-list__meta {
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+  margin: 2px 0;
+}
+.tricc-proposal-panel__error {
+  color: var(--tricc-error);
+  font-size: 13px;
+}
+.tricc-proposal-panel__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tricc-proposal-panel__import {
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  color: var(--tricc-primary);
+}
+.tricc-proposal-panel__import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.tricc-proposal-panel__new {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.tricc-proposal-panel__new label {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.tricc-proposal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+.tricc-proposal-list > li {
+  border-bottom: 1px solid var(--tricc-border);
+  padding: 8px 0;
+}
+.tricc-proposal-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tricc-proposal-status,
+.tricc-proposal-state {
+  font-size: 11px;
+  border-radius: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--tricc-border);
+  white-space: nowrap;
+}
+.tricc-proposal-status--open,
+.tricc-proposal-state--take {
+  border-color: var(--tricc-primary);
+  color: var(--tricc-primary);
+}
+.tricc-proposal-status--merged,
+.tricc-proposal-state--same {
+  border-color: var(--tricc-success);
+  color: var(--tricc-success-text);
+}
+.tricc-proposal-state--conflict,
+.tricc-proposal-state--unsupported {
+  border-color: var(--tricc-warning);
+  color: var(--tricc-warning-text);
+}
+.tricc-proposal-band {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--tricc-warning);
+  color: var(--tricc-warning-text);
+  max-width: 40vw;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tricc-proposal-band strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tricc-proposal-band button {
+  border: 0;
+  background: none;
+  color: var(--tricc-primary);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+.tricc-proposal-review {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-width: 720px) {
+  .tricc-proposal-review {
+    grid-template-columns: 1fr;
+  }
+}
+.tricc-proposal-review__list,
+.tricc-proposal-review__detail {
+  overflow: auto;
+  min-width: 0;
+}
+.tricc-proposal-review__list h3 {
+  font-size: 13px;
+  margin: 8px 0 2px;
+}
+.tricc-proposal-review__list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tricc-proposal-review__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+}
+.tricc-proposal-review__item[aria-pressed='true'] {
+  background: var(--tricc-surface);
+  outline: 1px solid var(--tricc-primary);
+}
+.tricc-proposal-review__pick {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--tricc-warning);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.tricc-proposal-review__issues {
+  font-size: 13px;
+}
+.tricc-proposal-review__issues h3 {
+  font-size: 13px;
+  margin: 8px 0 2px;
+}
+.tricc-proposal-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.tricc-proposal-review__actions textarea {
+  flex: 1 1 260px;
+}

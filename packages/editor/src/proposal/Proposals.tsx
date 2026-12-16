@@ -1,0 +1,668 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  branchSource,
+  elementKindName,
+  elementLabel,
+  elementOf,
+  isLayoutKey,
+  mergeAllowed,
+  planMerge,
+  type MergeChoices,
+  type MergeItem,
+  type Project,
+  type Proposal,
+  type ProposalBranch,
+} from '@tricc/core'
+import { Button } from '../components/ui/button.js'
+import { useCanWrite, useCapability, useMainProject, useRuntime } from '../runtime/context.js'
+import { SideBySide } from '../audit/SideBySide.js'
+import { useProposals } from './context.js'
+
+/** Offer a text file to save, as Export does. */
+function downloadText(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** A picked file's text (`Blob.text` where there is one, else a FileReader). */
+function readText(file: Blob): Promise<string> {
+  if (typeof file.text === 'function') return file.text()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(reader.error ?? new Error('The file cannot be read.'))
+    reader.readAsText(file)
+  })
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+function Modal({
+  label,
+  testId,
+  wide,
+  onClose,
+  children,
+}: {
+  label: string
+  testId: string
+  wide?: boolean
+  onClose: () => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return createPortal(
+    <div
+      className="tricc-library-modal"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div
+        className={`tricc-discussion-panel tricc-proposal-panel${wide ? ' tricc-proposal-panel--wide' : ''}`}
+        data-testid={testId}
+        role="dialog"
+        aria-label={label}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+const STATUS_WORD = { open: 'Open', merged: 'Merged', discarded: 'Discarded' } as const
+
+function authorsText(p: Proposal): string {
+  return p.authors.map((a) => (a.model ? `${a.name} (${a.model})` : a.name)).join(', ')
+}
+
+/**
+ * The top-bar Proposals button (open count), and while a proposal is open the band that says so,
+ * with Review and the way back to the guideline (feature/20261213-proposed-changes.md §5).
+ */
+export function ProposalsButton() {
+  const proposals = useProposals()
+  const canRead = useCapability('project.read')
+  const [listOpen, setListOpen] = useState(false)
+  const [reviewing, setReviewing] = useState<string | undefined>(undefined)
+  if (!proposals.available || !canRead) return null
+  const openCount = proposals.proposals.filter((p) => p.status === 'open').length
+  const active = proposals.active
+  return (
+    <>
+      {active && (
+        <span className="tricc-proposal-band" data-testid="proposal-band" role="status">
+          Proposing: <strong>{active.title}</strong>
+          <button
+            type="button"
+            data-testid="proposal-band-review"
+            onClick={() => setReviewing(active.id)}
+          >
+            Review
+          </button>
+          <button
+            type="button"
+            data-testid="proposal-band-leave"
+            onClick={() => void proposals.leave()}
+          >
+            Back to the guideline
+          </button>
+        </span>
+      )}
+      <button
+        type="button"
+        className="tricc-discuss-button"
+        data-testid="proposals-button"
+        onClick={() => setListOpen(true)}
+      >
+        Proposals{openCount > 0 ? ` (${openCount})` : ''}
+      </button>
+      {listOpen && (
+        <ProposalsDialog
+          onClose={() => setListOpen(false)}
+          onReview={(id) => {
+            setListOpen(false)
+            setReviewing(id)
+          }}
+        />
+      )}
+      {reviewing && <ProposalReview id={reviewing} onClose={() => setReviewing(undefined)} />}
+    </>
+  )
+}
+
+/** Every proposal of the project, New proposal and Import. */
+export function ProposalsDialog({
+  onClose,
+  onReview,
+}: {
+  onClose: () => void
+  onReview: (id: string) => void
+}) {
+  const proposals = useProposals()
+  const canWrite = useCanWrite()
+  const [creating, setCreating] = useState(false)
+  const [tag, setTag] = useState('')
+  const [title, setTitle] = useState('')
+  const [summary, setSummary] = useState('')
+  const [error, setError] = useState<string | undefined>(undefined)
+  const run = (fn: () => Promise<unknown>) => {
+    setError(undefined)
+    fn().catch((e) => setError(errorText(e)))
+  }
+  const closed = proposals.proposals.filter((p) => p.status !== 'open')
+  return (
+    <Modal label="Proposals" testId="proposals-dialog" onClose={onClose}>
+      <header>
+        <h2>Proposals</h2>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          Close
+        </Button>
+      </header>
+      <p className="tricc-proposal-panel__hint">
+        A proposal is a set of changes kept aside: the guideline does not change until someone
+        merges it.
+      </p>
+      {error && (
+        <p className="tricc-proposal-panel__error" role="alert" data-testid="proposals-error">
+          {error}
+        </p>
+      )}
+      {canWrite && (
+        <div className="tricc-proposal-panel__tools">
+          <Button
+            type="button"
+            size="sm"
+            data-testid="proposal-new"
+            onClick={() => setCreating((c) => !c)}
+          >
+            New proposal
+          </Button>
+          <label className="tricc-proposal-panel__import">
+            Import…
+            <input
+              type="file"
+              accept=".json,application/json"
+              data-testid="proposal-import"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) run(async () => proposals.importFile(await readText(file)))
+              }}
+            />
+          </label>
+          {closed.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="proposal-remove-closed"
+              onClick={() => run(proposals.removeClosed)}
+            >
+              Delete closed ({closed.length})
+            </Button>
+          )}
+        </div>
+      )}
+      {creating && (
+        <form
+          className="tricc-proposal-panel__new"
+          data-testid="proposal-new-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            run(async () => {
+              await proposals.start({ tag, title, summary })
+              onClose()
+            })
+          }}
+        >
+          <label>
+            Tag
+            <input
+              autoFocus
+              data-testid="proposal-tag"
+              value={tag}
+              placeholder="weight-in-kg"
+              onChange={(event) => setTag(event.target.value)}
+            />
+          </label>
+          <label>
+            Title
+            <input
+              data-testid="proposal-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <label>
+            Explanation
+            <textarea
+              data-testid="proposal-summary"
+              rows={2}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+            />
+          </label>
+          <Button type="submit" size="sm" data-testid="proposal-start">
+            Start proposing
+          </Button>
+        </form>
+      )}
+      {proposals.unreadable.map((u) => (
+        <p key={u.path} className="tricc-proposal-panel__error" data-testid="proposal-unreadable">
+          {u.path} cannot be read: {u.reason}
+        </p>
+      ))}
+      {proposals.proposals.length === 0 ? (
+        <p data-testid="proposals-empty">No proposals yet.</p>
+      ) : (
+        <ul className="tricc-proposal-list">
+          {proposals.proposals.map((p) => (
+            <li key={p.id} data-testid="proposal-row" data-status={p.status}>
+              <div className="tricc-proposal-list__head">
+                <strong>{p.title}</strong> <code>{p.tag}</code>{' '}
+                <span className={`tricc-proposal-status tricc-proposal-status--${p.status}`}>
+                  {STATUS_WORD[p.status]}
+                </span>
+                {proposals.active?.id === p.id && <em> (editing)</em>}
+              </div>
+              {p.summary && <p>{p.summary}</p>}
+              <p className="tricc-proposal-list__meta">
+                {authorsText(p)} · {new Date(p.updatedAt).toLocaleString()}
+              </p>
+              <div className="tricc-proposal-list__actions">
+                {p.status === 'open' && canWrite && proposals.active?.id !== p.id && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-testid="proposal-open"
+                    onClick={() =>
+                      run(async () => {
+                        await proposals.open(p.id)
+                        onClose()
+                      })
+                    }
+                  >
+                    Edit proposal
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="proposal-review"
+                  onClick={() => onReview(p.id)}
+                >
+                  Review
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="proposal-download"
+                  onClick={() =>
+                    run(async () => {
+                      const file = await proposals.fileOf(p.id)
+                      downloadText(file.name, file.text)
+                    })
+                  }
+                >
+                  Download
+                </Button>
+                {p.status !== 'open' && canWrite && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="proposal-delete"
+                    onClick={() => run(() => proposals.remove(p.id))}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  )
+}
+
+const STATE_WORD: Record<MergeItem['state'], string> = {
+  take: 'will be merged',
+  same: 'already in the guideline',
+  kept: 'guideline layout kept',
+  conflict: 'conflict',
+  unsupported: 'cannot be merged yet',
+}
+
+/** Which part of the guideline an element belongs to, for grouping the review. */
+function groupOf(key: string, project: Project, lang: string): { id: string; label: string } {
+  const k = elementOf(key)
+  const activity = /^activity:([^/]+)/.exec(k)?.[1]
+  if (activity)
+    return {
+      id: `activity:${activity}`,
+      label: elementLabel(project, `activity:${activity}`, lang),
+    }
+  const system = /^(?:codesystem:|concept:)([^#]+)/.exec(k)?.[1]
+  if (system) {
+    const title = project.codeSystems[system]?.title
+    return { id: `codesystem:${system}`, label: `Dictionary ${title ?? system}` }
+  }
+  if (k.startsWith('table:')) return { id: 'tables', label: 'Decision tables' }
+  const library = /^library:([^#]+)/.exec(k)?.[1]
+  if (library) return { id: `library:${library}`, label: `Library ${library}` }
+  if (k.startsWith('image:')) return { id: 'images', label: 'Pictures' }
+  if (k.startsWith('intervention:')) return { id: 'interventions', label: 'Interventions' }
+  return { id: 'project', label: 'Project' }
+}
+
+/**
+ * Review a proposal against the guideline as it is now (§3, §5): what it adds, changes and
+ * removes, grouped; each item side by side; conflicts with a pick; the problems the merge would
+ * add; Merge with a note, Discard, Download.
+ */
+export function ProposalReview({ id, onClose }: { id: string; onClose: () => void }) {
+  const proposals = useProposals()
+  const runtime = useRuntime()
+  const main = useMainProject().document
+  const canWrite = useCanWrite()
+  const [branch, setBranch] = useState<ProposalBranch | undefined>(undefined)
+  const [error, setError] = useState<string | undefined>(undefined)
+  const [choices, setChoices] = useState<MergeChoices>({})
+  const [selected, setSelected] = useState<string | undefined>(undefined)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [mainVersion, setMainVersion] = useState(0)
+  const [branchVersion, setBranchVersion] = useState(0)
+
+  useEffect(() => {
+    let live = true
+    proposals.load(id).then(
+      (b) => live && setBranch(b),
+      (e) => live && setError(errorText(e)),
+    )
+    return () => {
+      live = false
+    }
+  }, [id, proposals])
+  useEffect(() => main.subscribe(() => setMainVersion((v) => v + 1)), [main])
+  useEffect(() => branch?.document.subscribe(() => setBranchVersion((v) => v + 1)), [branch])
+
+  const proposal = proposals.proposals.find((p) => p.id === id) ?? branch?.proposal
+  const plan = useMemo(
+    () => (branch ? planMerge(main, branchSource(branch), choices) : undefined),
+    // The versions stand for edits of either document since the last plan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [branch, choices, main, mainVersion, branchVersion],
+  )
+  const project = main.snapshot()
+  const lang = project.languages.default
+  const labelsFrom = plan?.preview ?? project
+
+  const groups = useMemo(() => {
+    const out = new Map<string, { label: string; items: MergeItem[]; layout: MergeItem[] }>()
+    for (const item of plan?.items ?? []) {
+      const g = groupOf(item.key, labelsFrom, lang)
+      const entry = out.get(g.id) ?? { label: g.label, items: [], layout: [] }
+      ;(isLayoutKey(item.key) ? entry.layout : entry.items).push(item)
+      out.set(g.id, entry)
+    }
+    return [...out.values()]
+  }, [labelsFrom, lang, plan])
+
+  const allowed = proposal
+    ? mergeAllowed(proposal, { capabilities: runtime.identity.capabilities() })
+    : undefined
+  const item = plan?.items.find((i) => i.key === selected)
+  const title = proposal ? `Review: ${proposal.title}` : 'Review'
+
+  const merge = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      const result = await proposals.merge(id, choices, note.trim() || undefined)
+      if (result.ok) onClose()
+      else setError(result.plan.blocked ?? 'The proposal cannot be merged.')
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal label={title} testId="proposal-review-panel" wide onClose={onClose}>
+      <header>
+        <h2>{title}</h2>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          Close
+        </Button>
+      </header>
+      {proposal && (
+        <p className="tricc-proposal-list__meta">
+          {authorsText(proposal)} · {STATUS_WORD[proposal.status]}
+          {proposal.summary ? ` · ${proposal.summary}` : ''}
+        </p>
+      )}
+      {error && (
+        <p className="tricc-proposal-panel__error" role="alert" data-testid="review-error">
+          {error}
+        </p>
+      )}
+      {!plan ? (
+        !error && <p>Loading…</p>
+      ) : plan.items.length === 0 ? (
+        <p data-testid="review-empty">The proposal changes nothing yet.</p>
+      ) : (
+        <div className="tricc-proposal-review">
+          <div className="tricc-proposal-review__list" data-testid="review-items">
+            {groups.map((g) => (
+              <section key={g.label}>
+                <h3>{g.label}</h3>
+                <ul>
+                  {g.items.map((i) => (
+                    <ReviewRow
+                      key={i.key}
+                      item={i}
+                      project={labelsFrom}
+                      lang={lang}
+                      selected={selected === i.key}
+                      choice={choices[i.key]}
+                      onSelect={() => setSelected(i.key)}
+                    />
+                  ))}
+                </ul>
+                {g.layout.length > 0 && (
+                  <details>
+                    <summary>Layout changes ({g.layout.length})</summary>
+                    <ul>
+                      {g.layout.map((i) => (
+                        <ReviewRow
+                          key={i.key}
+                          item={i}
+                          project={labelsFrom}
+                          lang={lang}
+                          selected={selected === i.key}
+                          choice={choices[i.key]}
+                          onSelect={() => setSelected(i.key)}
+                        />
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </section>
+            ))}
+          </div>
+          <div className="tricc-proposal-review__detail" data-testid="review-detail">
+            {item ? (
+              <>
+                <h3>
+                  {elementKindName(item.key)}{' '}
+                  {elementLabel(
+                    labelsFrom,
+                    item.key,
+                    lang,
+                    item.change.after ?? item.change.before,
+                  )}
+                </h3>
+                {item.reason && <p className="tricc-proposal-panel__error">{item.reason}</p>}
+                {item.state === 'conflict' && (
+                  <fieldset className="tricc-proposal-review__pick" data-testid="conflict-pick">
+                    <legend>Someone changed this in the guideline too. Keep which?</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name={`pick-${item.key}`}
+                        data-testid="pick-main"
+                        checked={choices[item.key] === 'main'}
+                        onChange={() => setChoices({ ...choices, [item.key]: 'main' })}
+                      />{' '}
+                      The guideline as it is now
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name={`pick-${item.key}`}
+                        data-testid="pick-proposal"
+                        checked={choices[item.key] === 'proposal'}
+                        onChange={() => setChoices({ ...choices, [item.key]: 'proposal' })}
+                      />{' '}
+                      The proposal
+                    </label>
+                  </fieldset>
+                )}
+                <SideBySide
+                  before={item.main}
+                  after={item.change.after}
+                  labels={['Guideline now', 'With the proposal']}
+                  testId="review-side-by-side"
+                />
+              </>
+            ) : (
+              <p>Pick an item to see it side by side.</p>
+            )}
+          </div>
+        </div>
+      )}
+      {plan && plan.addedIssues.length > 0 && (
+        <div className="tricc-proposal-review__issues" data-testid="review-issues">
+          <h3>Problems the merge would add</h3>
+          <ul>
+            {plan.addedIssues.map((issue, i) => (
+              <li key={i} data-severity={issue.severity}>
+                {issue.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {proposal?.status === 'open' && canWrite && plan && (
+        <footer className="tricc-proposal-review__actions">
+          <textarea
+            data-testid="merge-note"
+            rows={2}
+            placeholder="Note for the audit log (optional)"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          {(plan.blocked || (allowed && !allowed.ok)) && (
+            <p data-testid="merge-blocked">
+              {plan.blocked ?? (allowed && !allowed.ok ? allowed.reason : '')}
+            </p>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            data-testid="proposal-merge"
+            disabled={busy || !!plan.blocked || !allowed?.ok || plan.items.length === 0}
+            onClick={() => void merge()}
+          >
+            Merge
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="proposal-discard"
+            disabled={busy}
+            onClick={() => void proposals.discard(id).then(onClose, (e) => setError(errorText(e)))}
+          >
+            Discard
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="review-download"
+            onClick={() =>
+              void proposals.fileOf(id).then(
+                (f) => downloadText(f.name, f.text),
+                (e) => setError(errorText(e)),
+              )
+            }
+          >
+            Download
+          </Button>
+        </footer>
+      )}
+    </Modal>
+  )
+}
+
+function ReviewRow({
+  item,
+  project,
+  lang,
+  selected,
+  choice,
+  onSelect,
+}: {
+  item: MergeItem
+  project: Project
+  lang: string
+  selected: boolean
+  choice: 'main' | 'proposal' | undefined
+  onSelect: () => void
+}) {
+  const c = item.change
+  return (
+    <li data-testid="review-item" data-state={item.state} data-key={item.key}>
+      <button
+        type="button"
+        className="tricc-proposal-review__item"
+        aria-pressed={selected}
+        onClick={onSelect}
+      >
+        <span>
+          <strong>{elementKindName(item.key)}</strong>{' '}
+          {elementLabel(project, item.key, lang, c.after ?? c.before)}
+        </span>
+        <span className={`tricc-audit-history__status tricc-audit-history__status--${c.status}`}>
+          {c.status}
+        </span>
+        <span className={`tricc-proposal-state tricc-proposal-state--${item.state}`}>
+          {item.state === 'conflict' && choice
+            ? choice === 'main'
+              ? 'keep the guideline'
+              : 'take the proposal'
+            : STATE_WORD[item.state]}
+        </span>
+      </button>
+    </li>
+  )
+}

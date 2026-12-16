@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useOpenProject, useRuntime } from './context.js'
+import { useMainProject, useRuntime } from './context.js'
 import { errorMessage } from '../lib/error-message.js'
 
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error'
@@ -20,7 +20,8 @@ export interface SaveStatus {
  */
 export function useSave(debounceMs = 2000): SaveStatus {
   const runtime = useRuntime()
-  const open = useOpenProject()
+  // The project's own document, also while a proposal is on screen: a branch saves elsewhere.
+  const open = useMainProject()
   const [state, setState] = useState<SaveState>('saved')
   const [lastSavedAt, setLastSavedAt] = useState<number | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
