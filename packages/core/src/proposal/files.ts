@@ -1,13 +1,13 @@
 import type { ProjectDocument, ProjectDocumentOptions } from '../document/doc.js'
-import type { ProjectFiles } from '../format/serialize/index.js'
+import { readProject, type ProjectFiles } from '../format/serialize/index.js'
 import type { PersistencePort, ProjectRef } from '../ports/persistence.js'
 import { elementsOf } from '../changes/elements.js'
 import { canonicalJson } from '../changes/element-changes.js'
 import { applyElementWrites } from './apply-elements.js'
 import type { ProposalBranch } from './branch.js'
-import { forkDocument } from './branch.js'
+import { forkDocument, proposalChanges, randomProposalId } from './branch.js'
 import { decodeProposalFile, encodeProposalFile, isProposalPath, proposalPath } from './codec.js'
-import type { Proposal, ProposalSource } from './types.js'
+import type { Proposal, ProposalAuthor, ProposalSource } from './types.js'
 import { writeDiff } from './write-diff.js'
 
 /**
@@ -96,5 +96,42 @@ export class ProposalFiles {
 
   async read(ref: ProjectRef): Promise<ReturnType<typeof readProposalFiles>> {
     return readProposalFiles(await this.persistence.read(ref))
+  }
+}
+
+/**
+ * A proposal from two file sets (feature/20261213-proposed-changes.md §4, phase 3): a git branch
+ * or pull request (`branch`) against the commit it started from (`base`). The changes are what
+ * the branch changed; reviewed and merged here with the same three-way check, and audited.
+ */
+export function proposalFromFiles(
+  baseFiles: ProjectFiles,
+  branchFiles: ProjectFiles,
+  meta: { tag: string; title: string; summary?: string; authors: ProposalAuthor[] },
+): { proposal: Proposal; source: ProposalSource } {
+  const base = readProject(baseFiles).project
+  const branch = readProject(branchFiles).project
+  const now = new Date().toISOString()
+  const proposal: Proposal = {
+    id: randomProposalId(),
+    tag: meta.tag,
+    title: meta.title,
+    ...(meta.summary ? { summary: meta.summary } : {}),
+    authors: meta.authors,
+    createdAt: now,
+    updatedAt: now,
+    // No Yjs state behind a git branch: the changes alone carry the proposal.
+    base: '',
+    status: 'open',
+  }
+  return {
+    proposal,
+    source: {
+      changes: proposalChanges(base, branch),
+      blobs: {
+        ...(branch.images ? { images: branch.images } : {}),
+        ...(branch.capabilityFiles ? { capabilityFiles: branch.capabilityFiles } : {}),
+      },
+    },
   }
 }

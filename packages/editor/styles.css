@@ -3939,3 +3939,76 @@ ul.tricc-aliases {
 .tricc-proposal-review__actions textarea {
   flex: 1 1 260px;
 }
+.tricc-proposal-review__picking {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.tricc-proposal-review__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tricc-proposal-review__row[data-included='false'] {
+  opacity: 0.6;
+}
+.tricc-activity-diff {
+  margin: 0 0 8px;
+  border: 1px solid var(--tricc-border);
+  border-radius: 6px;
+  padding: 4px;
+}
+.tricc-activity-diff svg {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+}
+.tricc-activity-diff figcaption {
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+}
+.tricc-activity-diff__node rect {
+  fill: var(--tricc-surface);
+  stroke: var(--tricc-border);
+  stroke-width: 1.5;
+}
+.tricc-activity-diff__node text {
+  font-size: 12px;
+  fill: currentColor;
+}
+.tricc-activity-diff__edge {
+  stroke: var(--tricc-border);
+  stroke-width: 1.5;
+}
+.tricc-activity-diff__arrow {
+  fill: var(--tricc-text-muted);
+}
+.tricc-activity-diff__node.tricc-activity-diff--added rect,
+.tricc-activity-diff__edge.tricc-activity-diff--added {
+  stroke: var(--tricc-success);
+}
+.tricc-activity-diff__node.tricc-activity-diff--changed rect,
+.tricc-activity-diff__edge.tricc-activity-diff--changed {
+  stroke: var(--tricc-warning);
+}
+.tricc-activity-diff__node.tricc-activity-diff--removed rect,
+.tricc-activity-diff__edge.tricc-activity-diff--removed {
+  stroke: var(--tricc-error);
+  stroke-dasharray: 4 3;
+}
+.tricc-activity-diff__node.tricc-activity-diff--moved rect {
+  stroke-dasharray: 2 2;
+}
+.tricc-activity-diff__node.tricc-activity-diff--focus rect,
+.tricc-activity-diff__edge.tricc-activity-diff--focus {
+  stroke-width: 3.5;
+}
+figcaption .tricc-activity-diff--added {
+  color: var(--tricc-success-text);
+}
+figcaption .tricc-activity-diff--changed {
+  color: var(--tricc-warning-text);
+}
+figcaption .tricc-activity-diff--removed {
+  color: var(--tricc-error);
+}

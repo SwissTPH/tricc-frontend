@@ -463,3 +463,42 @@ test('a lost copy can be dismissed', async ({ page }) => {
   await expect(page.getByTestId('lost-project-gone')).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('tricc.repo.gone'))).toBeNull()
 })
+
+test('a branch of the repository is reviewed and merged as a proposal', async ({ page }) => {
+  const repo = new FakeRepo(SOURCE)
+  // A colleague's branch: a new title for the screening activity.
+  repo.branches.set(
+    'fix/screening-title',
+    repo.commitFiles(
+      {
+        'projects/demo/activities/screening.activity.yaml': SCREENING.replace(
+          'title: Screening',
+          'title: Danger-sign screening',
+        ),
+      },
+      repo.branches.get('main')!,
+    ),
+  )
+  await fakeGitHub(page, repo)
+  await importDemo(page)
+
+  await page.getByTestId('repo-branch-as-proposal').click()
+  await expect(page.getByTestId('branch-as-proposal-branch')).toHaveValue('fix/screening-title')
+  await page.getByTestId('branch-as-proposal-open').click()
+  await expect(page.getByTestId('branch-as-proposal')).toHaveCount(0)
+
+  await page.getByTestId('proposals-button').click()
+  const row = page.getByTestId('proposal-row')
+  await expect(row).toContainText('Branch fix/screening-title')
+  await row.getByTestId('proposal-review').click()
+  const review = page.getByTestId('proposal-review-panel')
+  const item = review.getByTestId('review-item').first()
+  await expect(item).toHaveAttribute('data-state', 'take')
+  await item.getByRole('button').click()
+  await expect(review.getByTestId('review-side-by-side')).toContainText('Danger-sign screening')
+  await expect(review.getByTestId('activity-diff')).toBeVisible()
+  await review.getByTestId('proposal-merge').click()
+  await expect(review).toHaveCount(0)
+  await page.getByTestId('tab-activities').click()
+  await expect(page.getByTestId('library-card-screening')).toContainText('Danger-sign screening')
+})

@@ -9,6 +9,7 @@ import {
 } from './changes.js'
 import { GitHubHost } from './github.js'
 import { canRememberTokens, sourceOf, treeLink } from './links.js'
+import { tagForBranch } from './ui.js'
 import { GitLabHost } from './gitlab.js'
 import {
   fromBase64,
@@ -433,5 +434,13 @@ describe('finding a lost copy again', () => {
 
   it('cannot say where a copy without either came from', () => {
     expect(sourceOf({ branch: 'main', baseCommit: 'c1' })).toBeUndefined()
+  })
+})
+
+describe('branch as proposal', () => {
+  it('makes a proposal tag from a branch name', () => {
+    expect(tagForBranch('fix/screening-title')).toBe('git-fix-screening-title')
+    expect(tagForBranch('feature/äü x')).toBe('git-feature-x')
+    expect(tagForBranch('a'.repeat(100))).toHaveLength(64)
   })
 })
