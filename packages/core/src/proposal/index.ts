@@ -28,7 +28,7 @@ export {
   type MergePlan,
   type MergeResult,
 } from './merge.js'
-export { mergeAllowed } from './policy.js'
+export { branchCapabilities, canPropose, mergeAllowed } from './policy.js'
 export { MemoryProposals, type ProposalStore, type StoredProposal } from './port.js'
 export {
   decodeProposalFile,
