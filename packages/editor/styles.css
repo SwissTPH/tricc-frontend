@@ -4012,3 +4012,76 @@ figcaption .tricc-activity-diff--changed {
 figcaption .tricc-activity-diff--removed {
   color: var(--tricc-error);
 }
+
+/* Naming people on the platform: the @ picker, the assignee, sharing (organisations-sharing). */
+.tricc-discussion__composer {
+  position: relative;
+}
+.tricc-people-list {
+  list-style: none;
+  margin: 0.25rem 0;
+  padding: 0.25rem 0;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--tricc-border-strong);
+  border-radius: 0.375rem;
+  background: var(--tricc-surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+}
+.tricc-people-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+}
+.tricc-people-list li small {
+  color: var(--tricc-text-muted);
+}
+.tricc-people-list li[aria-selected='true'],
+.tricc-people-list li:hover {
+  background: var(--tricc-primary-soft);
+}
+.tricc-people-list__add {
+  border-top: 1px solid var(--tricc-border);
+  font-style: italic;
+}
+.tricc-discussion__assignee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+.tricc-discussion__assign-picker {
+  flex-basis: 100%;
+}
+.tricc-add-person__scope {
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.tricc-add-person__scope label,
+.tricc-profile-fields label {
+  display: block;
+}
+.tricc-sharing {
+  margin-top: 1rem;
+}
+.tricc-sharing__people {
+  list-style: none;
+  padding: 0;
+}
+.tricc-sharing__people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.tricc-sharing__people li > span:first-child {
+  flex: 1 1 12rem;
+}
+.tricc-sharing__link code {
+  word-break: break-all;
+}
