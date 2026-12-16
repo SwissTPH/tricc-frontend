@@ -82,8 +82,22 @@ export class ProjectDocument {
     return new ProjectDocument(doc, discussionDoc, opts)
   }
 
-  static fromDoc(doc: Y.Doc, opts: ProjectDocumentOptions = {}): ProjectDocument {
-    return new ProjectDocument(doc, opts.discussionDoc ?? new Y.Doc(), opts)
+  /**
+   * A document the caller already holds, such as one synced from a server. `discussionDoc`
+   * (or `opts.discussionDoc`) is the discussion document synced beside it; without one the
+   * discussions start empty (hosted-platform §7).
+   */
+  static fromDoc(
+    doc: Y.Doc,
+    opts: ProjectDocumentOptions = {},
+    discussionDoc?: Y.Doc,
+  ): ProjectDocument {
+    const shared = discussionDoc ?? opts.discussionDoc
+    return new ProjectDocument(
+      doc,
+      shared ?? new Y.Doc(),
+      shared ? { ...opts, discussionDoc: shared } : opts,
+    )
   }
 
   /**
@@ -200,6 +214,7 @@ export const ALL_CAPABILITIES: CapabilitySet = new Set([
   'comment.read',
   'comment.write',
   'comment.moderate',
+  'proposal.write',
 ]) as CapabilitySet
 
 export const READ_ONLY_CAPABILITIES: CapabilitySet = new Set([

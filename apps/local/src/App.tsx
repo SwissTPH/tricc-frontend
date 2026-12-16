@@ -34,6 +34,7 @@ import {
   HistoryButton,
   Input,
   NotificationBell,
+  ProfileFields,
   ProposalsButton,
   ProposalsProvider,
   HistoryButtons,
@@ -515,6 +516,13 @@ function Preferences({ local, onClose }: { local: LocalRuntime; onClose: () => v
               </label>
             ))}
           </div>
+        </PrefRow>
+        <PrefRow
+          label="Profile"
+          labelId="pref-profile-label"
+          hint="What you do suggests how the editor opens, such as CQL. This is your setting; it is not saved in the project."
+        >
+          <ProfileFields preferences={local.preferences} />
         </PrefRow>
         <PrefRow
           label="Lines of text on a node"

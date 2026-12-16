@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createProject, createTriccRuntime, type Project } from '@tricc/core'
+import {
+  createProject,
+  createTriccRuntime,
+  DEFAULT_PREFERENCES,
+  type PreferencesPort,
+  type Project,
+} from '@tricc/core'
 import {
   MemoryCatalog,
   MemoryIdentity,
@@ -34,7 +40,9 @@ function seed(): Project {
   return project
 }
 
-async function renderField(props: { initial?: string; readOnly?: boolean } = {}) {
+async function renderField(
+  props: { initial?: string; readOnly?: boolean; preferences?: PreferencesPort } = {},
+) {
   const runtime = createTriccRuntime(
     memoryAdapters({
       persistence: new MemoryPersistence(),
@@ -59,7 +67,7 @@ async function renderField(props: { initial?: string; readOnly?: boolean } = {})
     )
   }
   render(
-    <TriccRuntimeProvider runtime={runtime}>
+    <TriccRuntimeProvider runtime={runtime} preferences={props.preferences}>
       <OpenProjectProvider project={open}>
         <Field />
       </OpenProjectProvider>
@@ -110,6 +118,16 @@ describe('editor', () => {
   it('shows both sides when wide and one side below the threshold', () => {
     expect(paneLayout(CQL_DUAL_MIN)).toBe('dual')
     expect(paneLayout(CQL_DUAL_MIN - 1)).toBe('single')
+  })
+
+  it('opens on the readable side with the code folded when cqlView is readable', async () => {
+    const preferences: PreferencesPort = {
+      current: () => ({ ...DEFAULT_PREFERENCES, cqlView: 'readable' }),
+      update: () => undefined,
+      onChange: () => () => undefined,
+    }
+    await renderField({ preferences })
+    expect(screen.getByTestId('f-editor')).toHaveAttribute('data-folded', 'source')
   })
 
   it('folds one side at a time', async () => {

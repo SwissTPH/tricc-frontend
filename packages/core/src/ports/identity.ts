@@ -17,6 +17,11 @@ export const CAPABILITIES = [
   'comment.read',
   'comment.write',
   'comment.moderate',
+  /**
+   * Propose changes: edit a proposal branch and save it, without changing the guideline.
+   * Merging a proposal still needs `project.write` (contributor role on the platform).
+   */
+  'proposal.write',
   /** Hosted only; never granted locally. */
   'project.share',
 ] as const

@@ -17,6 +17,7 @@ import { useCanWrite, useCapability, useMutate, useProjectSnapshot } from '../ru
 import { InterventionTable } from './InterventionTable.js'
 import { BinIcon, ConfirmDelete, GearIcon } from '../components/Dialog.js'
 import { AliasSettings } from '../tables/AliasSettings.js'
+import { SharingSettings } from './SharingSettings.js'
 import { LabelSettings } from '../discussion/LabelSettings.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
@@ -744,6 +745,7 @@ function ProjectSettings({
         </p>
         <LabelSettings />
         <AliasSettings />
+        <SharingSettings />
         <div className="tricc-library-modal__actions">
           {!readOnly && (
             <Button size="sm" type="submit" data-testid="project-settings-save" disabled={!name}>

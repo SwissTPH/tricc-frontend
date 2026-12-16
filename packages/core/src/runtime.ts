@@ -9,6 +9,7 @@ import type {
   ProjectDescription,
   NotificationsPort,
   ProjectRef,
+  SharingPort,
   TelemetryPort,
 } from './ports/index.js'
 import { DerivedNotifications } from './notifications/derived.js'
@@ -45,6 +46,13 @@ export interface TriccRuntimeConfig {
    * token). Without it only a file upload is offered (feature/20261125-output-capabilities.md).
    */
   capabilityRegistry?: CapabilityRegistryFactory
+  /**
+   * Who writes discussions. Without it the runtime edits the discussion document itself
+   * (`LocalDiscussions`); a hosted app sends each change to its server (hosted-platform §7).
+   */
+  discussion?: (runtime: TriccRuntime) => DiscussionPort
+  /** Who has access, and the people a discussion can name. Hosted only. */
+  sharing?: SharingPort
 }
 
 /** A registry for a source; the GitHub Packages token is asked for in the tab, never saved. */
@@ -64,6 +72,7 @@ export class TriccRuntime {
   readonly discussion: DiscussionPort
   readonly notifications: NotificationsPort
   readonly capabilityRegistry: CapabilityRegistryFactory | undefined
+  readonly sharing: SharingPort | undefined
 
   constructor(config: TriccRuntimeConfig) {
     this.persistence = config.persistence
@@ -71,10 +80,11 @@ export class TriccRuntime {
     this.identity = config.identity
     this.collaboration = config.collaboration
     this.telemetry = config.telemetry ?? noopTelemetry
-    this.discussion = new LocalDiscussions(this)
+    this.discussion = config.discussion ? config.discussion(this) : new LocalDiscussions(this)
     this.notifications =
       config.notifications ?? new DerivedNotifications(this.catalog, this.identity)
     this.capabilityRegistry = config.capabilityRegistry
+    this.sharing = config.sharing
   }
 
   async open(ref: ProjectRef): Promise<OpenProject> {

@@ -12,6 +12,7 @@ import {
   PROPOSAL_TAG,
   ProjectDocument,
   applyMerge,
+  branchCapabilities,
   branchFromSource,
   branchSource,
   decodeProposalFile,
@@ -152,7 +153,8 @@ export function ProposalsProvider({
 
   const docOptions = useCallback(
     (): ProjectDocumentOptions => ({
-      capabilities: () => runtime.identity.capabilities(),
+      // A branch never changes the guideline: proposal.write is enough to edit it.
+      capabilities: () => branchCapabilities(runtime.identity.capabilities()),
       discussionDoc: main.discussionDoc,
     }),
     [main, runtime],

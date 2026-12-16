@@ -146,8 +146,21 @@ export function useCapability(capability: Capability): boolean {
   return runtime.identity.capabilities().has(capability)
 }
 
+/**
+ * Whether the views may edit what is on screen. Inside an open proposal's branch,
+ * `proposal.write` is enough: the branch never changes the guideline (a contributor).
+ * Merging into the guideline asks for `project.write` itself.
+ */
 export function useCanWrite(): boolean {
-  return useCapability('project.write')
+  const inBranch = useContext(ActiveDocumentContext) !== undefined
+  const write = useCapability('project.write')
+  const propose = useCapability('proposal.write')
+  return write || (inBranch && propose)
+}
+
+/** Start, edit and save proposals (`proposal.write`). */
+export function useCanPropose(): boolean {
+  return useCapability('proposal.write')
 }
 
 export function RequireCapability({
