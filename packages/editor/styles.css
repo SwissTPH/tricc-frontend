@@ -1060,6 +1060,18 @@ ol.tricc-segment-rows > li::before {
   font-family: ui-monospace, monospace;
 }
 
+/* A bend of the selected link: drag to move, double-click to remove. */
+.tricc-edge__waypoint {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--tricc-primary);
+  background: var(--tricc-surface);
+  cursor: move;
+  pointer-events: all;
+}
+
 /* ---------------------------------------------------------------- inspector */
 
 .tricc-inspector label {
