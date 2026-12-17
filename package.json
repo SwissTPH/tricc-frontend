@@ -25,7 +25,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.49.1",
     "@types/node": "^22.10.2",
-    "@vitest/coverage-v8": "4.1.11",
+    "@vitest/coverage-v8": "4.1.12",
     "antlr4": "4.13.2",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
@@ -35,11 +35,18 @@
     "turbo": "^2.3.3",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "overrides": {
-      "@codemirror/view": "~6.43.15"
+      "@codemirror/view": "~6.43.15",
+      "css-what": "^8.1.0",
+      "source-map-js": "^1.2.2",
+      "vitepress>vite": "^6.4.6",
+      "zod": "^4.6.7",
+      "ws@8": "^8.23.0",
+      "semver@7": "^7.8.6",
+      "semver@6": "^6.3.2"
     }
   }
 }

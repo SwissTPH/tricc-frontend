@@ -116,8 +116,8 @@ const fileSchema = z.object({
       renamedFrom: z.string().optional(),
     }),
   ),
-  images: z.record(z.object({ contentType: z.string(), data: z.string() })).optional(),
-  capabilityFiles: z.record(z.string()).optional(),
+  images: z.record(z.string(), z.object({ contentType: z.string(), data: z.string() })).optional(),
+  capabilityFiles: z.record(z.string(), z.string()).optional(),
 })
 
 /**
