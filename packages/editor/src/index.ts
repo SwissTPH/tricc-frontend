@@ -66,3 +66,10 @@ export {
   usePeopleSource,
 } from './discussion/People.js'
 export { ProfileFields } from './preferences/ProfileFields.js'
+export {
+  PRESENCE_THROTTLE_MS,
+  PresenceProvider,
+  usePeers,
+  usePresenceWriter,
+  type Peer,
+} from './presence/PresenceProvider.js'

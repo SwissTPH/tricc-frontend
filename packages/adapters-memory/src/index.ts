@@ -6,6 +6,8 @@ import type {
   CollaborationSession,
   Identity,
   IdentityPort,
+  Participant,
+  Presence,
   PersistenceCapabilities,
   PersistencePort,
   ProjectCatalogPort,
@@ -15,7 +17,7 @@ import type {
   ProjectSummary,
   WriteRequest,
 } from '@tricc/core'
-import { ALL_CAPABILITIES } from '@tricc/core'
+import { ALL_CAPABILITIES, mergePresence } from '@tricc/core'
 
 /**
  * In-memory adapters.
@@ -155,16 +157,113 @@ export class MemoryIdentity implements IdentityPort {
   }
 }
 
+/** One person connected to a project through {@link MemoryCollaboration}. */
+interface MemoryClient {
+  clientId: number
+  participant: Omit<Participant, 'presence'>
+  presence: Presence | undefined
+}
+
+/**
+ * In-process presence, shared by every {@link MemoryCollaboration} given the same hub: one map
+ * of clients per project. Two runtimes on one hub see each other, which is how the editor's
+ * presence is tested without a server (feature/20261217-live-presence.md §1).
+ */
+export class MemoryPresenceHub {
+  private readonly projects = new Map<string, Map<number, MemoryClient>>()
+  private readonly listeners = new Map<string, Set<() => void>>()
+  private nextClient = 0
+
+  join(projectId: string, participant: Omit<Participant, 'presence'>): MemoryClient {
+    const client: MemoryClient = { clientId: ++this.nextClient, participant, presence: undefined }
+    const clients = this.projects.get(projectId) ?? new Map<number, MemoryClient>()
+    clients.set(client.clientId, client)
+    this.projects.set(projectId, clients)
+    this.notify(projectId)
+    return client
+  }
+
+  leave(projectId: string, clientId: number): void {
+    if (this.projects.get(projectId)?.delete(clientId)) this.notify(projectId)
+  }
+
+  update(projectId: string, client: MemoryClient, patch: Partial<Presence>): void {
+    if (!this.projects.get(projectId)?.has(client.clientId)) return
+    client.presence = mergePresence(client.presence, patch)
+    this.notify(projectId)
+  }
+
+  /** Everyone on the project but `clientId`, each with a copy of their presence. */
+  others(projectId: string, clientId: number): Participant[] {
+    return [...(this.projects.get(projectId)?.values() ?? [])]
+      .filter((c) => c.clientId !== clientId)
+      .map((c) => ({
+        ...c.participant,
+        ...(c.presence ? { presence: structuredClone(c.presence) } : {}),
+      }))
+  }
+
+  subscribe(projectId: string, cb: () => void): () => void {
+    const set = this.listeners.get(projectId) ?? new Set()
+    set.add(cb)
+    this.listeners.set(projectId, set)
+    return () => {
+      set.delete(cb)
+    }
+  }
+
+  private notify(projectId: string): void {
+    for (const cb of [...(this.listeners.get(projectId) ?? [])]) cb()
+  }
+}
+
 export class MemoryCollaboration implements CollaborationPort {
   readonly id = 'memory'
+  private readonly hub: MemoryPresenceHub
+  private readonly who: () => Omit<Participant, 'presence'>
 
-  async connect(_doc: Y.Doc, _ref: ProjectRef): Promise<CollaborationSession> {
+  /**
+   * `hub`: share one between two instances to see each other's presence (a private hub by
+   * default). `participant`: who this client is to the others.
+   */
+  constructor(
+    options: {
+      hub?: MemoryPresenceHub
+      participant?: Omit<Participant, 'presence'> | (() => Omit<Participant, 'presence'>)
+    } = {},
+  ) {
+    this.hub = options.hub ?? new MemoryPresenceHub()
+    const participant = options.participant ?? { id: 'local', displayName: 'Local author' }
+    this.who = typeof participant === 'function' ? participant : () => participant
+  }
+
+  async connect(_doc: Y.Doc, ref: ProjectRef): Promise<CollaborationSession> {
+    const hub = this.hub
+    const client = hub.join(ref.id, this.who())
+    let connected = true
+    const unsubscribes = new Set<() => void>()
     return {
-      connected: true,
-      participants: () => [],
-      onParticipantsChange: () => () => undefined,
+      get connected() {
+        return connected
+      },
+      participants: () => (connected ? hub.others(ref.id, client.clientId) : []),
+      onParticipantsChange: (cb) => {
+        const off = hub.subscribe(ref.id, cb)
+        unsubscribes.add(off)
+        return () => {
+          off()
+          unsubscribes.delete(off)
+        }
+      },
       whenSynced: async () => undefined,
-      disconnect: async () => undefined,
+      disconnect: async () => {
+        if (!connected) return
+        connected = false
+        hub.leave(ref.id, client.clientId)
+        for (const off of unsubscribes) off()
+        unsubscribes.clear()
+      },
+      setPresence: (patch) => hub.update(ref.id, client, patch),
     }
   }
 }
@@ -175,12 +274,21 @@ export function memoryAdapters(
     persistence: MemoryPersistence
     catalog: MemoryCatalog
     identity: MemoryIdentity
+    collaboration: MemoryCollaboration
   }> = {},
 ) {
+  const identity = overrides.identity ?? new MemoryIdentity()
   return {
     persistence: overrides.persistence ?? new MemoryPersistence(),
     catalog: overrides.catalog ?? new MemoryCatalog(),
-    identity: overrides.identity ?? new MemoryIdentity(),
-    collaboration: new MemoryCollaboration(),
+    identity,
+    collaboration:
+      overrides.collaboration ??
+      new MemoryCollaboration({
+        participant: () => {
+          const { id, displayName, colour } = identity.current()
+          return { id, displayName, ...(colour ? { colour } : {}) }
+        },
+      }),
   }
 }
