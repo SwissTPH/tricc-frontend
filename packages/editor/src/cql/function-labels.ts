@@ -15,7 +15,7 @@ export interface FunctionLabel {
 
 const value = ['value']
 const code = ['code']
-const zscore = ['chart', 'sex', 'age', 'value']
+const zscore = ['chart', 'sex', 'x', 'value']
 const table = ['table', 'inputs']
 const history = ['code', 'period', 'reverseOrderPosition', 'repeatIndex']
 const since = ['code', 'since', 'reverseOrderPosition', 'repeatIndex']
