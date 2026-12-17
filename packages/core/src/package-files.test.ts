@@ -38,14 +38,20 @@ describe('the type check (#100)', () => {
 })
 
 /** The tricc packages this repo reads its tricc data from, and how each is depended on. */
-const TRICC_RUNTIME = ['@tricc/lang']
-const TRICC_DEV = [
-  '@tricc/test-data',
+const TRICC_RUNTIME = [
+  '@tricc/lang',
+  // the bundled statements (feature/20261217-output-strategies.md §1.2)
   '@tricc/capabilities-xlsform',
   '@tricc/capabilities-xlsform-cdss',
   '@tricc/capabilities-xlsform-cht',
+  '@tricc/capabilities-xlsform-cht-hf',
   '@tricc/capabilities-fhir',
+  '@tricc/capabilities-opensrp',
+  '@tricc/capabilities-html',
+  '@tricc/capabilities-openmrs',
+  '@tricc/capabilities-dhis2',
 ]
+const TRICC_DEV = ['@tricc/test-data']
 
 /** A file's content, JSON compared without `$schema` and formatting. */
 function content(file: string): string {

@@ -571,6 +571,14 @@ export interface Project {
   capabilities?: CapabilityEntry[]
   /** The statement copies under `capabilities/`, by path, as text: kept byte for byte (sha256). */
   capabilityFiles?: Record<string, string>
+  /**
+   * The outputs ticked under Export to: `tricc.yaml` `output_strategies`
+   * (feature/20261217-output-strategies.md §1.1). Absent: the key stays absent and tricc_oo builds
+   * its default; `[]`: nothing ticked (tricc_oo needs `-O`). A name no statement gives is kept.
+   */
+  outputStrategies?: string[]
+  /** `tricc.yaml` `outputs`: the settings per output, by key, written back unchanged. */
+  outputs?: Record<string, Record<string, unknown>>
 }
 
 /** One loaded capability statement: `tricc.yaml` `capabilities[]`, written back unchanged. */

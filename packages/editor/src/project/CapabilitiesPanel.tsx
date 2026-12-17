@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   diffStatements,
+  exportTargets,
+  outputLabel,
   projectStatements,
   resolveStatement,
   statementProblem,
   statementSet,
-  withActive,
+  tickOutput,
   withStatement,
   withoutStatement,
   type CapabilityPackageInfo,
@@ -29,10 +31,13 @@ interface PendingUpdate {
 }
 
 /**
- * The project's output capability statements (feature/20261125-output-capabilities.md §1.6):
- * the loaded ones (activate, update, remove) and where to add one from: npm, GitHub Packages
- * (with a token, kept only while the tab is open) or a file. A project without any lists the
- * latest published statements.
+ * The outputs of the project and their capability statements (feature/20261125-output-capabilities.md
+ * §1.6, feature/20261217-output-strategies.md §1.2–§1.3): Export to lists every output TRICC
+ * provides (its statements ship with the editor) and those of the statements loaded; ticking one
+ * writes it to `output_strategies` and activates its statements, adding the bundled copy when the
+ * project has none. Each output lists its statements (update, remove). A statement is added from
+ * npm, GitHub Packages (with a token, kept only while the tab is open) or a file; it is active when
+ * its output is ticked.
  */
 export function CapabilitiesPanel() {
   const project = useProjectSnapshot()
@@ -48,11 +53,23 @@ export function CapabilitiesPanel() {
   const [pending, setPending] = useState<PendingUpdate | undefined>()
   const entries = project.capabilities ?? []
   const loaded = useMemo(() => projectStatements(project).loaded, [project])
+  const targets = useMemo(() => exportTargets(project), [project])
+  const ticked = new Set(project.outputStrategies ?? [])
+  /** Entries whose copy cannot be read: listed apart, so they can be removed. */
+  const unreadable = entries.filter((e) => !loaded.has(e.package))
 
   const registry = (): CapabilityRegistry | undefined =>
     factory ? factory(source, source === 'github' ? token || undefined : undefined) : undefined
 
   const save = (set: StatementSet) => mutate((tx) => tx.setCapabilities(set.entries, set.files))
+
+  const tick = (strategy: string, on: boolean) => {
+    const { set, outputStrategies } = tickOutput(project, strategy, on)
+    mutate((tx) => {
+      tx.setCapabilities(set.entries, set.files)
+      tx.setOutputStrategies(outputStrategies)
+    })
+  }
 
   const run = async (what: () => Promise<void>) => {
     setBusy(true)
@@ -105,7 +122,12 @@ export function CapabilitiesPanel() {
         next = { pkg: parent.package, version: latest }
       }
       chain.forEach((statement, i) => {
-        set = withStatement(set, statement, { source: r.source, registry: r.url }, i === 0)
+        set = withStatement(
+          set,
+          statement,
+          { source: r.source, registry: r.url },
+          i === 0 && ticked.has(statement.strategy),
+        )
       })
       save(set)
     })
@@ -123,7 +145,14 @@ export function CapabilitiesPanel() {
       const statement = data as Statement
       const existing = loaded.get(statement.id)
       if (existing) return preview(statement.id, statement)
-      save(withStatement(statementSet(project), statement, { source: 'file' }))
+      save(
+        withStatement(
+          statementSet(project),
+          statement,
+          { source: 'file' },
+          ticked.has(statement.strategy),
+        ),
+      )
       if (statement.extends && !loaded.has(statement.extends.package))
         setMessage(`${statement.id} extends ${statement.extends.package}: load it too.`)
     })
@@ -178,55 +207,96 @@ export function CapabilitiesPanel() {
   return (
     <section className="tricc-capabilities" data-testid="capabilities">
       <p className="tricc-overview__about">
-        What each output can write. The build and the problems list check the drawing against the
-        active statements; a copy of each is kept in the project.
+        Tick the outputs the project is exported to. The build and the problems list check the
+        drawing against the statements of the outputs ticked; a copy of each is kept in the project.
       </p>
-      {entries.length === 0 ? (
-        <p data-testid="capabilities-empty">No statement is loaded: nothing is checked.</p>
-      ) : (
-        <ul className="tricc-capabilities__list">
-          {entries.map((e) => (
+      <h3>Export to</h3>
+      {ticked.size === 0 && (
+        <p data-testid="capabilities-empty">
+          No output is ticked: nothing is checked
+          {project.outputStrategies ? ', and the build needs an output (-O).' : '.'}
+        </p>
+      )}
+      <ul className="tricc-capabilities__list" data-testid="export-targets">
+        {targets.map((t) => (
+          <li key={t.strategy} data-testid={`output-${t.strategy}`}>
+            <label>
+              <input
+                type="checkbox"
+                checked={t.ticked}
+                disabled={!canWrite}
+                data-testid={`output-tick-${t.strategy}`}
+                onChange={(ev) => tick(t.strategy, ev.target.checked)}
+              />{' '}
+              <strong>{outputLabel(t.strategy)}</strong> <code>{t.strategy}</code>
+              {t.description ? ` — ${t.description}` : ''}
+            </label>
+            {t.statements.length === 0 ? (
+              <p
+                className="tricc-capabilities__source"
+                data-testid={`output-no-statement-${t.strategy}`}
+              >
+                No statement: built unchecked.
+              </p>
+            ) : (
+              <ul>
+                {t.statements.map((s) => (
+                  <li key={s.package} data-testid={`capability-${s.package}`}>
+                    <code>{s.package}</code> {s.version}{' '}
+                    <span className="tricc-capabilities__source">
+                      {s.inProject
+                        ? sourceLabel(entries.find((e) => e.package === s.package)?.source)
+                        : 'shipped with the editor'}
+                      {s.inProject && t.ticked && !s.active ? ' · not active' : ''}
+                    </span>
+                    {canWrite && s.inProject && (
+                      <>
+                        {entries.find((e) => e.package === s.package)?.source !== 'file' &&
+                          factory && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              type="button"
+                              disabled={busy}
+                              data-testid={`capability-update-${s.package}`}
+                              onClick={() => void update(s.package)}
+                            >
+                              Update
+                            </Button>
+                          )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          data-testid={`capability-remove-${s.package}`}
+                          onClick={() => save(withoutStatement(statementSet(project), s.package))}
+                        >
+                          Remove
+                        </Button>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+      {unreadable.length > 0 && (
+        <ul className="tricc-capabilities__list" data-testid="capabilities-unreadable">
+          {unreadable.map((e) => (
             <li key={e.package} data-testid={`capability-${e.package}`}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={e.active}
-                  disabled={!canWrite}
-                  data-testid={`capability-active-${e.package}`}
-                  onChange={(ev) =>
-                    save(withActive(statementSet(project), e.package, ev.target.checked))
-                  }
-                />{' '}
-                <code>{e.package}</code> {e.version}
-              </label>{' '}
-              <span className="tricc-capabilities__source">
-                {e.source === 'file' ? 'file' : e.source === 'github' ? 'GitHub Packages' : 'npm'}
-                {loaded.get(e.package)?.strategy ? ` · ${loaded.get(e.package)!.strategy}` : ''}
-              </span>
+              <code>{e.package}</code> {e.version} — its copy cannot be read (see Validation).{' '}
               {canWrite && (
-                <>
-                  {e.source !== 'file' && factory && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      type="button"
-                      disabled={busy}
-                      data-testid={`capability-update-${e.package}`}
-                      onClick={() => void update(e.package)}
-                    >
-                      Update
-                    </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    data-testid={`capability-remove-${e.package}`}
-                    onClick={() => save(withoutStatement(statementSet(project), e.package))}
-                  >
-                    Remove
-                  </Button>
-                </>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  data-testid={`capability-remove-${e.package}`}
+                  onClick={() => save(withoutStatement(statementSet(project), e.package))}
+                >
+                  Remove
+                </Button>
               )}
             </li>
           ))}
@@ -362,6 +432,8 @@ function Changes({ changes }: { changes: StatementChanges }) {
   )
 }
 
-/** How many active statements, for the tab badge. */
-export const activeStatements = (project: Project) =>
-  (project.capabilities ?? []).filter((c) => c.active).length
+const sourceLabel = (source: string | undefined) =>
+  source === 'file' ? 'file' : source === 'github' ? 'GitHub Packages' : 'npm'
+
+/** How many outputs are ticked, for the tab badge. */
+export const tickedOutputs = (project: Project) => (project.outputStrategies ?? []).length

@@ -289,7 +289,15 @@ function writeOne(p: Project, { key, value }: ElementWrite, blobs: ProposalBlobs
     return
   }
   if (k === 'capabilities') {
-    const c = v as { entries: Project['capabilities'] } | undefined
+    const c = v as
+      | {
+          entries: Project['capabilities']
+          outputStrategies?: Project['outputStrategies']
+          outputs?: Project['outputs']
+        }
+      | undefined
+    delete p.outputStrategies
+    delete p.outputs
     if (!c) {
       delete p.capabilities
       delete p.capabilityFiles
@@ -297,6 +305,8 @@ function writeOne(p: Project, { key, value }: ElementWrite, blobs: ProposalBlobs
     }
     p.capabilities = structuredClone(c.entries)
     p.capabilityFiles = structuredClone(blobs.capabilityFiles ?? {})
+    if (c.outputStrategies) p.outputStrategies = [...c.outputStrategies]
+    if (c.outputs) p.outputs = structuredClone(c.outputs)
     return
   }
   if (k === 'aliases') {

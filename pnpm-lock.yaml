@@ -176,6 +176,33 @@ importers:
       '@lhncbc/ucum-lhc':
         specifier: 8.0.1
         version: 8.0.1
+      '@tricc/capabilities-dhis2':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-fhir':
+        specifier: 1.0.1
+        version: 1.0.1
+      '@tricc/capabilities-html':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-openmrs':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-opensrp':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-xlsform':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-xlsform-cdss':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-xlsform-cht':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@tricc/capabilities-xlsform-cht-hf':
+        specifier: 1.0.0
+        version: 1.0.0
       '@tricc/lang':
         specifier: 1.2.0
         version: 1.2.0
@@ -204,18 +231,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@tricc/capabilities-fhir':
-        specifier: 1.0.1
-        version: 1.0.1
-      '@tricc/capabilities-xlsform':
-        specifier: 1.0.0
-        version: 1.0.0
-      '@tricc/capabilities-xlsform-cdss':
-        specifier: 1.0.0
-        version: 1.0.0
-      '@tricc/capabilities-xlsform-cht':
-        specifier: 1.0.0
-        version: 1.0.0
       '@tricc/test-data':
         specifier: 1.0.0
         version: 1.0.0
@@ -2005,11 +2020,26 @@ packages:
   '@tiptap/starter-kit@3.31.4':
     resolution: {integrity: sha512-u7HIJ9vK6kFe4S4J2CIcDLrhRZzoTMSyU0XxjQ6lUNF7pWW3rMi//pvi8RcsZmxGjyb8CpXAqYgNl7f9WyaUeA==}
 
+  '@tricc/capabilities-dhis2@1.0.0':
+    resolution: {integrity: sha512-zvwlNOwdWrnAicayVcE1duwEYvHwxRphYJBr+smz7SCo51jqzsMeoA5Guihe99erCwIaHM2WpBGpQIVaVfKlMA==}
+
   '@tricc/capabilities-fhir@1.0.1':
     resolution: {integrity: sha512-MFhcP9CZlJywOLHfcSQbKMwnLGzEoz0AO5Q1ioxiIY/qM2c8F5V5T/Wk9yhIZ/5pFb5/8xAjxeI4e6JMilixFw==}
 
+  '@tricc/capabilities-html@1.0.0':
+    resolution: {integrity: sha512-gVzFtA3K+wEAGpQRi8dRC7BjD0deElr/CNbk25YITBOKl1YVvHQaqgnJWk7CG/PA2o00ebcad5zw8p+7zOLPkQ==}
+
+  '@tricc/capabilities-openmrs@1.0.0':
+    resolution: {integrity: sha512-cQ3r3y1iW4IRyOPc7W7IFG6MJwRc80IfD83SBMbbprLhU9eONuQIQNcXGmgWYHa2MwgfKjeKHVruoSaD8JygOA==}
+
+  '@tricc/capabilities-opensrp@1.0.0':
+    resolution: {integrity: sha512-F3Y9zWzYR8fbVX/un5fypbgdmAzRJinaB1ELjmLRQAskcQGeIti/F3mM5aeilP1y01hw7ZU3xqiMlsYM9pE9yA==}
+
   '@tricc/capabilities-xlsform-cdss@1.0.0':
     resolution: {integrity: sha512-JtiPXFhHYMvozHE4TeiiB6BnAcgw6nBB2H3mlN868flRvRRXg4sXKl3FFV6VgFvglRjhUGCV/o+VoRHn/8uzoQ==}
+
+  '@tricc/capabilities-xlsform-cht-hf@1.0.0':
+    resolution: {integrity: sha512-FGmaqJCqtbA9s9Fqg9dD7DMDgcsNf6EyLQTGR0fFvNuYAJrIbQ9nr+HyXd2fsuk3+jlZTdyfBrbblAAO6NCuMw==}
 
   '@tricc/capabilities-xlsform-cht@1.0.0':
     resolution: {integrity: sha512-3XnWLE8GXqW5qh+BIcJIRHo6uD332oeHVUOkR2RbTK9VLdxBHmuowBHveX4Ai8lcsM3TrEH9SzvbY6fWKOahww==}
@@ -5663,11 +5693,25 @@ snapshots:
       '@tiptap/extensions': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
       '@tiptap/pm': 3.31.4
 
+  '@tricc/capabilities-dhis2@1.0.0': {}
+
   '@tricc/capabilities-fhir@1.0.1': {}
+
+  '@tricc/capabilities-html@1.0.0': {}
+
+  '@tricc/capabilities-openmrs@1.0.0': {}
+
+  '@tricc/capabilities-opensrp@1.0.0':
+    dependencies:
+      '@tricc/capabilities-fhir': 1.0.1
 
   '@tricc/capabilities-xlsform-cdss@1.0.0':
     dependencies:
       '@tricc/capabilities-xlsform': 1.0.0
+
+  '@tricc/capabilities-xlsform-cht-hf@1.0.0':
+    dependencies:
+      '@tricc/capabilities-xlsform-cht': 1.0.0
 
   '@tricc/capabilities-xlsform-cht@1.0.0':
     dependencies:

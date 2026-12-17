@@ -40,7 +40,7 @@ export {
   type CellValue,
 } from './feel.js'
 export { nodeExpressions, validateExpressions } from './validate.js'
-export { BUILT_OUTPUTS, checkCapabilities } from './capabilities.js'
+export { checkCapabilities } from './capabilities.js'
 export { parseTableCell } from './table-cell.js'
 
 export { LANG_VERSION } from './version.js'

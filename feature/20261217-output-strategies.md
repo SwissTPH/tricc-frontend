@@ -2,7 +2,7 @@
 
 | Field             | Value |
 | ----------------- | ----- |
-| **Status** | Approved (2026-12-17, RFC #159) |
+| **Status** | Approved (2026-12-17, RFC #159); phase 1 implemented (2026-12-17) |
 | **RFC** | [#159](https://github.com/SwissTPH/tricc-frontend/issues/159) |
 | **Branch target** | `feature/output-strategies` → `develop` |
 | **Scope**         | `@tricc/core` (project format `output_strategies` / `outputs`, check, bundled statements), `@tricc/editor` (Outputs tab), `tricc_oo` (cross-repo) |
@@ -173,6 +173,20 @@ their output.
   - A new project has no output ticked.
   - The options' description and JSON Schema live in the capability statement (tricc RFC).
   - Validation uses a JSON Schema validator (`ajv`), not a hand-written subset.
+
+- 2026-12-17 (phase 1 implementation, spec edits):
+  - Export to lists the bundled statements and those loaded in the project; a registry's newer
+    version is reached through the statement's Update button (and "Add a statement"), not listed
+    in Export to: the registry lists package names, not statements. `exportTargets` takes extra
+    statements for when it does.
+  - A statement added from a registry or a file is active only when its output is ticked.
+  - `output.no-statement` is a warning for every ticked name with no active statement, also when
+    the project has no active statement at all.
+  - `output_strategies` / `outputs` change with the statements, in the `capabilities` change
+    element (proposals, history).
+  - `outputs`: an empty block (`opensrp:`) is read as `{}`, as tricc_oo does; a block that is not
+    a mapping is dropped (tricc_oo rejects it).
+  - The tab badge counts the outputs ticked.
 
 ## Open questions
 
