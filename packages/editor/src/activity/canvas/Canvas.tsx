@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { BranchChoiceDialog, type BranchChoiceValue } from './BranchChoice.js'
 import {
   Background,
@@ -39,6 +39,7 @@ import {
   optionIdFromHandle,
 } from './answer.js'
 import { autoLayout } from './layout.js'
+import { EdgeWaypointsContext, insertWaypoint, withWaypoints, type Point } from './waypoints.js'
 import { dragSelection, edgePan, pointerPastMarquee, rectContains, screenRect } from './marquee.js'
 import { draggingFiles, imageFiles } from '../../media/images.js'
 import { useThemeMode } from '../../theme/ThemeProvider.js'
@@ -396,6 +397,8 @@ function CanvasInner({
               height: 16,
             },
             deletable: canWrite,
+            // A double-click adds a bend; it must not zoom the canvas as well.
+            className: 'nopan',
             selected:
               boxSelection.length > 0
                 ? nodeInBox(e.source, boxSelection, activity) &&
@@ -405,6 +408,7 @@ function CanvasInner({
               ...(e.value !== undefined ? { value: e.value } : {}),
               ...(display ? { display } : {}),
               ...(answer ? { title: answer.title } : {}),
+              ...(e.ui?.waypoints?.length ? { waypoints: e.ui.waypoints } : {}),
               kind,
             },
           }
@@ -586,6 +590,41 @@ function CanvasInner({
       }
     },
     [activityId, canWrite, mutate, onSelect, onSelectEdge, selectedEdgeId],
+  )
+
+  /** Bends of a link (`ui.waypoints`); none removes them all. */
+  const setWaypoints = useCallback(
+    (edgeId: string, points: Point[] | undefined) => {
+      const edge = activity.edges[edgeId]
+      if (!canWrite || !edge) return
+      mutate((tx) => tx.updateEdge(activityId, withWaypoints(edge, points)))
+    },
+    [activity, activityId, canWrite, mutate],
+  )
+
+  /** Double-clicking a link adds a bend there, between the bends it lies between. */
+  const onEdgeDoubleClick = useCallback(
+    (event: MouseEvent, flowEdge: TriccFlowEdge) => {
+      const edge = activity.edges[flowEdge.id]
+      const flow = instance.current
+      if (!canWrite || !edge || !flow) return
+      const center = (id: string): Point | undefined => {
+        const node = flow.getInternalNode(id)
+        if (!node) return undefined
+        const { x, y } = node.internals.positionAbsolute
+        return { x: x + (node.measured.width ?? 0) / 2, y: y + (node.measured.height ?? 0) / 2 }
+      }
+      const source = center(edge.source)
+      const target = center(edge.target)
+      if (!source || !target) return
+      const at = flow.screenToFlowPosition(
+        { x: event.clientX, y: event.clientY },
+        { snapToGrid: true },
+      )
+      setWaypoints(edge.id, insertWaypoint(edge.ui?.waypoints ?? [], source, target, at))
+      onSelectEdge(edge.id)
+    },
+    [activity, canWrite, onSelectEdge, setWaypoints],
   )
 
   const commitEdge = useCallback(
@@ -899,49 +938,52 @@ function CanvasInner({
     >
       <FollowContext.Provider value={onOpenActivity ? follow : undefined}>
         <RemoteSelectionContext.Provider value={remote}>
-          <ReactFlow<FlowNode, TriccFlowEdge>
-            colorMode={colorMode}
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            onInit={(i) => {
-              instance.current = i
-              if (pendingReveal.current) fitTo(pendingReveal.current)
-              pendingReveal.current = null
-            }}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeDragStop={onNodeDragStop}
-            panOnDrag={[0]}
-            onPaneClick={() => {
-              if (justBoxed.current) return
-              onSelect(undefined)
-              onSelectEdge(undefined)
-            }}
-            nodesDraggable={canWrite}
-            nodesConnectable={canWrite}
-            elementsSelectable
-            // Selecting draws an outline only. Raising the selected element would lift a group frame
-            // over the comments and loose nodes lying on it, hiding them under its tint.
-            elevateNodesOnSelect={false}
-            deleteKeyCode={canWrite ? DELETE_KEYS : null}
-            snapToGrid
-            snapGrid={[8, 8]}
-            fitView
-            // The start of a new activity at 100 %, the same cap as a reveal; not React Flow's 200 %.
-            fitViewOptions={FIT_VIEW_OPTIONS}
-            proOptions={{ hideAttribution: true }}
-            // Past this many nodes the cost of rendering off-screen elements shows up in
-            // interaction latency.
-            onlyRenderVisibleElements={nodes.length > 150}
-          >
-            <Background gap={16} />
-            <Controls showInteractive={false} />
-            <MiniMap pannable zoomable />
-            <RemoteCursors activityId={activityId} />
-          </ReactFlow>
+          <EdgeWaypointsContext.Provider value={canWrite ? setWaypoints : undefined}>
+            <ReactFlow<FlowNode, TriccFlowEdge>
+              colorMode={colorMode}
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              onInit={(i) => {
+                instance.current = i
+                if (pendingReveal.current) fitTo(pendingReveal.current)
+                pendingReveal.current = null
+              }}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onEdgeDoubleClick={onEdgeDoubleClick}
+              onNodeDragStop={onNodeDragStop}
+              panOnDrag={[0]}
+              onPaneClick={() => {
+                if (justBoxed.current) return
+                onSelect(undefined)
+                onSelectEdge(undefined)
+              }}
+              nodesDraggable={canWrite}
+              nodesConnectable={canWrite}
+              elementsSelectable
+              // Selecting draws an outline only. Raising the selected element would lift a group frame
+              // over the comments and loose nodes lying on it, hiding them under its tint.
+              elevateNodesOnSelect={false}
+              deleteKeyCode={canWrite ? DELETE_KEYS : null}
+              snapToGrid
+              snapGrid={[8, 8]}
+              fitView
+              // The start of a new activity at 100 %, the same cap as a reveal; not React Flow's 200 %.
+              fitViewOptions={FIT_VIEW_OPTIONS}
+              proOptions={{ hideAttribution: true }}
+              // Past this many nodes the cost of rendering off-screen elements shows up in
+              // interaction latency.
+              onlyRenderVisibleElements={nodes.length > 150}
+            >
+              <Background gap={16} />
+              <Controls showInteractive={false} />
+              <MiniMap pannable zoomable />
+              <RemoteCursors activityId={activityId} />
+            </ReactFlow>
+          </EdgeWaypointsContext.Provider>
         </RemoteSelectionContext.Provider>
         {marquee && (
           <div

@@ -57,6 +57,7 @@ import { CqlExpressionField } from '../cql/CqlExpressionField.js'
 import { expressionNames, renderCqlLabels } from '../cql/names.js'
 import { ActivityCanvas, type CanvasPlacement } from './canvas/Canvas.js'
 import { autoLayout, renderedNodeSize } from './canvas/layout.js'
+import { withWaypoints } from './canvas/waypoints.js'
 import { useRegisterCommands } from '../commands/registry.js'
 import {
   applyCut,
@@ -143,6 +144,11 @@ export function ActivityEditor({
       // Nodes in a group keep their place inside it.
       for (const [id, pos] of positions) {
         if (!activity.nodes[id]?.group) tx.moveNode(activityId, id, pos.x, pos.y)
+      }
+      // Bends placed by hand fit the old layout, not the new one: tidy removes them all.
+      for (const id of activity.edgeOrder) {
+        const edge = activity.edges[id]
+        if (edge?.ui?.waypoints) tx.updateEdge(activityId, withWaypoints(edge))
       }
     })
   }

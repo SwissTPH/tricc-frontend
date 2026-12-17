@@ -21,12 +21,17 @@ export function answerExpression(code: string): string {
   return `Answer('${code.replace(/'/g, "''")}')`
 }
 
-/** The code inside `Answer('code')`, or undefined when the edge is some other condition. */
+/**
+ * The code inside `Answer('code')` or `Answer("code")`, or undefined when the edge is some
+ * other condition. Projects may quote the option code either way (`global.tricc` writes it in
+ * double quotes, as an identifier); a doubled quote inside is the quote itself.
+ */
 export function answerCode(value: string | undefined): string | undefined {
   if (!value) return undefined
-  const match = /^Answer\('((?:[^']|'')*)'\)$/.exec(value.trim())
+  const match = /^Answer\s*\(\s*(?:'((?:[^']|'')*)'|"((?:[^"]|"")*)")\s*\)$/.exec(value.trim())
   if (!match) return undefined
-  return (match[1] ?? '').replace(/''/g, "'")
+  if (match[1] !== undefined) return match[1].replace(/''/g, "'")
+  return (match[2] ?? '').replace(/""/g, '"')
 }
 
 /** The node's own output, under the answer rows. It is not an answer. */

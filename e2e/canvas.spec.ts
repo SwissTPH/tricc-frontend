@@ -675,6 +675,64 @@ test('tidy layout repositions nodes and is undoable in one step', async ({ page 
   expect(after!.x !== before!.x || after!.y !== before!.y).toBe(true)
 })
 
+/** The middle of a link, in page coordinates. */
+async function edgeMiddle(page: Page, edgeId: string): Promise<{ x: number; y: number }> {
+  const middle = await page.evaluate((id) => {
+    const path = document.querySelector(`[data-id="${id}"] path.react-flow__edge-path`)
+    if (!(path instanceof SVGPathElement)) return null
+    const at = path.getPointAtLength(path.getTotalLength() / 2)
+    const point = new DOMPoint(at.x, at.y).matrixTransform(path.getScreenCTM()!)
+    return { x: point.x, y: point.y }
+  }, edgeId)
+  if (!middle) throw new Error(`edge ${edgeId} not rendered`)
+  return middle
+}
+
+test('double-clicking a link adds a bend; it drags, double-click removes it, tidy clears them', async ({
+  page,
+}) => {
+  await newActivity(page, 'Bends')
+  await placeNode(page, 'note')
+  await connectNodes(page, 'node-start', 'node-n-note')
+  const edgeId = 'e-start-n-note'
+  const bend = page.getByTestId(`edge-${edgeId}-waypoint-0`)
+  const zoom = () =>
+    page.evaluate(
+      () => document.querySelector('.react-flow__viewport')?.getAttribute('style') ?? '',
+    )
+
+  // Opened at the largest zoom, a double-click could not zoom in further: zoom out first.
+  await page.locator('.react-flow__controls-zoomout').click()
+  const viewport = await zoom()
+  const middle = await edgeMiddle(page, edgeId)
+  await page.mouse.dblclick(middle.x + 4, middle.y)
+  // A link has a wide hit area. Double-clicking it adds a bend and does not zoom the canvas.
+  await expect(bend).toBeVisible()
+  expect(await zoom()).toBe(viewport)
+
+  // Dragging the bend moves the link through it.
+  const before = await bend.boundingBox()
+  if (!before) throw new Error('bend not rendered')
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(before.x + 120, before.y + 20, { steps: 8 })
+  await page.mouse.up()
+  const after = await bend.boundingBox()
+  expect(after!.x - before.x).toBeGreaterThan(80)
+  expect(await zoom()).toBe(viewport)
+
+  // Double-clicking the bend removes it.
+  await bend.dblclick()
+  await expect(bend).toHaveCount(0)
+
+  // Tidy removes every bend.
+  const again = await edgeMiddle(page, edgeId)
+  await page.mouse.dblclick(again.x, again.y)
+  await expect(bend).toBeVisible()
+  await page.getByTestId('tidy-layout').click()
+  await expect(bend).toHaveCount(0)
+})
+
 test('tidy layout runs from Ctrl+K, and Ctrl+Z undoes it in one step', async ({ page }) => {
   await newActivity(page, 'Layout from the palette')
   await placeNode(page, 'note')
