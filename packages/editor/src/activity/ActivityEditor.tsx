@@ -991,6 +991,7 @@ export function NodeProperties({
       {(node.type === 'calculate' || node.type === 'count' || node.type === 'add') && (
         <CqlExpressionField
           id="node-calculate"
+          presenceField={`${activityId}/${node.id}/calculate`}
           testId="field-calculate"
           label="Calculation — CQL"
           value={node.calculate?.expression ?? ''}
@@ -1004,6 +1005,7 @@ export function NodeProperties({
       {NODE_TYPE_SPECS[node.type]?.cqlReference && typeof node.reference !== 'object' && (
         <CqlExpressionField
           id="node-reference"
+          presenceField={`${activityId}/${node.id}/reference`}
           testId="field-reference"
           label={node.type === 'rhombus' ? 'Decision — CQL' : 'Applies when — CQL'}
           value={typeof node.reference === 'string' ? node.reference : ''}
@@ -1101,6 +1103,7 @@ export function NodeProperties({
         <>
           <CqlExpressionField
             id="node-constraint"
+            presenceField={`${activityId}/${node.id}/constraint`}
             testId="field-constraint"
             label="Constraint — CQL"
             value={node.constraint?.expression ?? ''}
@@ -1491,6 +1494,7 @@ export function NodeProperties({
 
       <CqlExpressionField
         id="node-expression"
+        presenceField={`${activityId}/${node.id}/relevance`}
         testId="field-relevance-expression"
         label="Relevance — CQL"
         rows={2}
@@ -1628,6 +1632,7 @@ export function EdgeProperties({
       {kind === 'condition' && (
         <CqlExpressionField
           id="edge-condition"
+          presenceField={`${activityId}/${edge.id}/condition`}
           testId="field-branch-condition"
           label="Condition — CQL"
           rows={2}

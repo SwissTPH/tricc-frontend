@@ -4150,3 +4150,24 @@ figcaption .tricc-activity-diff--removed {
   stroke-linecap: round;
   pointer-events: none;
 }
+.tricc-remote-caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 2px solid;
+  pointer-events: none;
+}
+.tricc-remote-caret__name {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 0 4px;
+  border-radius: 3px 3px 3px 0;
+  color: #fff;
+  font-family: var(--tricc-font-sans, sans-serif);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  user-select: none;
+}
