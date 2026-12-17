@@ -44,6 +44,22 @@ export function setCapabilities(
   setPlain(meta, 'capabilityFiles', Object.keys(files).length ? files : undefined)
 }
 
+/**
+ * The outputs ticked (`tricc.yaml` `output_strategies`; feature/20261217-output-strategies.md).
+ * `undefined` removes the key; `[]` keeps it, empty.
+ */
+export function setOutputStrategies(doc: Y.Doc, names: readonly string[] | undefined): void {
+  setPlain(doc.getMap<unknown>('meta'), 'outputStrategies', names ? [...names] : undefined)
+}
+
+/** `tricc.yaml` `outputs`, the settings per output; `undefined` removes the key. */
+export function setOutputs(
+  doc: Y.Doc,
+  outputs: Record<string, Record<string, unknown>> | undefined,
+): void {
+  setPlain(doc.getMap<unknown>('meta'), 'outputs', outputs)
+}
+
 export function setProjectLabels(doc: Y.Doc, labels: readonly string[] | undefined): void {
   const clean = normalizeLabels(labels ?? [])
   setPlain(doc.getMap<unknown>('meta'), 'labels', clean.length ? clean : undefined)

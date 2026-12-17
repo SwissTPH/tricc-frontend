@@ -1,7 +1,8 @@
 /**
  * The project checked against its active capability statements while drawing
  * (feature/20261125-output-capabilities.md §1.5): the same rules as tricc_oo's load-time check,
- * on the shared parser's reading of each expression.
+ * on the shared parser's reading of each expression. Only the outputs ticked under Export to
+ * (`Project.outputStrategies`) are checked (feature/20261217-output-strategies.md §1.5).
  */
 import type { Project, TriccNode } from '../model/types.js'
 import type { ExpressionSite } from '../terminology/retrieval.js'
@@ -16,9 +17,6 @@ import { projectRetrievals } from '../terminology/retrieval-library.js'
 import { FUNCTIONS, cqlUses, type CqlUse } from './cql.js'
 import { cqlSites, siteLocation } from './validate.js'
 import { LANG_VERSION } from './version.js'
-
-/** The outputs the editor writes into `tricc.yaml` `output_strategies`. */
-export const BUILT_OUTPUTS = ['XLSFormCHTStrategy']
 
 const CATALOGUE = new Set(FUNCTIONS.map((f) => f.name))
 
@@ -83,19 +81,22 @@ const siteKey = (site: ExpressionSite) =>
 
 /** `output.unsupported`, `output.limit`, `output.no-statement` and the statements' own issues. */
 export function checkCapabilities(project: Project): Issue[] {
-  const { active, issues } = projectStatements(project, LANG_VERSION)
-  if (active.length === 0) return issues
+  const { active: loadedActive, issues } = projectStatements(project, LANG_VERSION)
+  // the active statements of the outputs ticked; an active one whose output is not ticked is not built
+  const ticked = project.outputStrategies ?? []
+  const active = loadedActive.filter((s) => ticked.includes(s.strategy))
   const covered = new Set(active.map((s) => s.strategy))
-  for (const output of BUILT_OUTPUTS)
+  for (const output of ticked)
     if (!covered.has(output))
       issues.push(
         issue(
           'output.no-statement',
-          'info',
-          `${output} has no active capability statement: it is built unchecked.`,
+          'warning',
+          `${output} is ticked but has no active capability statement: it is built unchecked.`,
           { field: 'capabilities' },
         ),
       )
+  if (active.length === 0) return issues
   const all = uses(project)
   const retrievals = new Map(projectRetrievals(project).map((r) => [r.code, r.retrieval]))
   for (const statement of active) {

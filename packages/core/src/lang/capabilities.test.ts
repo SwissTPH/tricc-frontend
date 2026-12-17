@@ -11,8 +11,11 @@ const fixture = (name: string): Statement =>
   name === 'fhir-strict' ? fhirStrictStatement<Statement>() : triccStatement<Statement>(name)
 const ALL = ['xlsform', 'xlsform-cdss', 'xlsform-cht', 'fhir', 'fhir-strict'].map(fixture)
 
-/** tricc's fixture tests/data/projects/capabilities, drawn in the editor. */
-function project(active: string[]): Project {
+/**
+ * tricc's fixture tests/data/projects/capabilities, drawn in the editor. `ticked` (Export to)
+ * defaults to the strategies of the active statements.
+ */
+function project(active: string[], ticked?: string[]): Project {
   const p = createProject({ id: 'p', title: 'P' })
   const check = createActivity({ id: 'check', title: 'Check' })
   const nodes: TriccNode[] = [
@@ -64,6 +67,9 @@ function project(active: string[]): Project {
   for (const s of ALL) set = withStatement(set, s, { source: 'npm' }, active.includes(s.id))
   p.capabilities = set.entries
   p.capabilityFiles = set.files
+  p.outputStrategies = ticked ?? [
+    ...new Set(ALL.filter((s) => active.includes(s.id)).map((s) => s.strategy)),
+  ]
   return p
 }
 
@@ -71,18 +77,22 @@ const by = (issues: ReturnType<typeof checkCapabilities>, rule: string) =>
   issues.filter((i) => i.rule === rule).map((i) => i.message)
 
 describe('the drawing checked against its active statements', () => {
-  it('FHIR: Max in a condition (inline), once per active statement; the calculation is fine; the strict one warns about the table', () => {
+  it('FHIR: Max in a condition (inline), once per active statement; the calculation is fine; FHIR 1.0.1 reads tables (decision_table_calls), so no table limit', () => {
     const issues = checkCapabilities(
-      project(['@tricc/capabilities-fhir', '@acme/capabilities-fhir-strict']),
+      project(
+        ['@tricc/capabilities-fhir', '@acme/capabilities-fhir-strict'],
+        ['FHIRStrategy', 'XLSFormCHTStrategy'],
+      ),
     )
     expect(by(issues, 'output.unsupported')).toEqual([
-      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.0.0).",
+      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.0.1).",
       "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@acme/capabilities-fhir-strict@1.0.0).",
     ])
-    expect(by(issues, 'output.limit')).toHaveLength(2)
+    expect(by(issues, 'output.limit')).toEqual([])
     expect(by(issues, 'output.no-statement')).toEqual([
-      'XLSFormCHTStrategy has no active capability statement: it is built unchecked.',
+      'XLSFormCHTStrategy is ticked but has no active capability statement: it is built unchecked.',
     ])
+    expect(issues.find((i) => i.rule === 'output.no-statement')?.severity).toBe('warning')
   })
 
   it('plain XLSForm: the patient retrieval and the history prefill', () => {
@@ -102,6 +112,40 @@ describe('the drawing checked against its active statements', () => {
 
   it('no active statement, no check', () => {
     expect(checkCapabilities(project([]))).toEqual([])
+  })
+
+  it('only the ticked outputs are checked (feature/20261217-output-strategies.md §1.5)', () => {
+    // FHIR's statement is active but FHIR is not ticked: not built, not checked
+    const issues = checkCapabilities(
+      project(
+        ['@tricc/capabilities-fhir', '@tricc/capabilities-xlsform-cht'],
+        ['XLSFormCHTStrategy'],
+      ),
+    )
+    expect(issues).toEqual([])
+  })
+
+  it('a ticked output with no active statement is a warning, its name kept as written', () => {
+    const issues = checkCapabilities(project([], ['XLSFormCHTStrategy', 'AcmeStrategy']))
+    expect(issues.map((i) => [i.rule, i.severity, i.message])).toEqual([
+      [
+        'output.no-statement',
+        'warning',
+        'XLSFormCHTStrategy is ticked but has no active capability statement: it is built unchecked.',
+      ],
+      [
+        'output.no-statement',
+        'warning',
+        'AcmeStrategy is ticked but has no active capability statement: it is built unchecked.',
+      ],
+    ])
+  })
+
+  it('nothing ticked (output_strategies absent or empty): nothing checked', () => {
+    const p = project(['@tricc/capabilities-fhir'])
+    delete p.outputStrategies
+    expect(checkCapabilities(p)).toEqual([])
+    expect(checkCapabilities({ ...p, outputStrategies: [] })).toEqual([])
   })
 
   it('reaches the problems list through validateProject', () => {

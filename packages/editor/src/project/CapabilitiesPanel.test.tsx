@@ -67,7 +67,7 @@ function mockRegistry(calls: string[]): CapabilityRegistryFactory {
 }
 
 async function harness(
-  calls: string[],
+  calls: string[] | undefined,
 ): Promise<{ runtime: ReturnType<typeof createTriccRuntime>; open: OpenProject }> {
   const runtime = createTriccRuntime({
     ...memoryAdapters({
@@ -75,7 +75,8 @@ async function harness(
       catalog: new MemoryCatalog(),
       identity: new MemoryIdentity(),
     }),
-    capabilityRegistry: mockRegistry(calls),
+    // no registry (a deployment without one, dt-test) when calls is undefined
+    ...(calls ? { capabilityRegistry: mockRegistry(calls) } : {}),
   })
   const project = createProject({ id: 'p', title: 'P' })
   const open = await runtime.create('P', project)
@@ -84,8 +85,62 @@ async function harness(
 
 beforeEach(cleanup)
 
+async function openOutputs(calls: string[] | undefined) {
+  const user = userEvent.setup()
+  const h = await harness(calls)
+  render(
+    <TriccRuntimeProvider runtime={h.runtime}>
+      <OpenProjectProvider project={h.open}>
+        <ProjectOverview />
+      </OpenProjectProvider>
+    </TriccRuntimeProvider>,
+  )
+  await user.click(screen.getByTestId('tab-outputs'))
+  return { user, h, project: () => h.open.document.snapshot() }
+}
+
+const activeIds = (p: { capabilities?: { package: string; active: boolean }[] }) =>
+  (p.capabilities ?? []).filter((c) => c.active).map((c) => c.package)
+
+describe('Export to (feature/20261217-output-strategies.md)', () => {
+  it('with no registry, lists the bundled outputs, none ticked', async () => {
+    await openOutputs(undefined)
+    const list = screen.getByTestId('export-targets')
+    for (const strategy of [
+      'FHIRStrategy',
+      'OpenSRPStrategy',
+      'XLSFormCHTStrategy',
+      'XLSFormCHTHFStrategy',
+    ])
+      expect(within(list).getByTestId(`output-tick-${strategy}`)).not.toBeChecked()
+    expect(within(list).getByText('CHT health facility')).toBeInTheDocument()
+    expect(screen.getByTestId('capabilities-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('capability-list')).toBeNull()
+  })
+
+  it('ticking two outputs writes both and activates their statements; unticking deactivates', async () => {
+    const { user, project } = await openOutputs(undefined)
+    await user.click(screen.getByTestId('output-tick-OpenSRPStrategy'))
+    await user.click(screen.getByTestId('output-tick-XLSFormCHTStrategy'))
+    expect(project().outputStrategies).toEqual(['OpenSRPStrategy', 'XLSFormCHTStrategy'])
+    expect(activeIds(project()).sort()).toEqual([
+      '@tricc/capabilities-opensrp',
+      '@tricc/capabilities-xlsform-cht',
+    ])
+    expect(screen.getByTestId('output-tick-OpenSRPStrategy')).toBeChecked()
+    expect(screen.getByTestId('tab-outputs')).toHaveTextContent('2')
+
+    await user.click(screen.getByTestId('output-tick-OpenSRPStrategy'))
+    expect(project().outputStrategies).toEqual(['XLSFormCHTStrategy'])
+    expect(activeIds(project())).toEqual(['@tricc/capabilities-xlsform-cht'])
+    await user.click(screen.getByTestId('output-tick-XLSFormCHTStrategy'))
+    expect(project().outputStrategies).toEqual([])
+    expect(screen.getByTestId('capabilities-empty')).toHaveTextContent('needs an output (-O)')
+  })
+})
+
 describe('the Outputs tab', () => {
-  it('lists the published statements for a new project, adds one with its parent, activates and removes', async () => {
+  it('lists the published statements for a new project, adds one with its parent, activates it by ticking and removes', async () => {
     const user = userEvent.setup()
     const calls: string[] = []
     const h = await harness(calls)
@@ -102,10 +157,11 @@ describe('the Outputs tab', () => {
     expect(within(published).getByText('@tricc/capabilities-fhir')).toBeInTheDocument()
 
     await user.click(screen.getByTestId('capability-add-@tricc/capabilities-xlsform-cdss'))
-    await screen.findByTestId('capability-@tricc/capabilities-xlsform-cdss')
+    await screen.findByTestId('capability-remove-@tricc/capabilities-xlsform-cdss')
     const project = () => h.open.document.snapshot()
+    // not active: its output is not ticked
     expect(project().capabilities!.map((c) => [c.package, c.active, c.source])).toEqual([
-      ['@tricc/capabilities-xlsform-cdss', true, 'npm'],
+      ['@tricc/capabilities-xlsform-cdss', false, 'npm'],
       ['@tricc/capabilities-xlsform', false, 'npm'],
     ])
     expect(Object.keys(project().capabilityFiles!)).toEqual([
@@ -113,10 +169,11 @@ describe('the Outputs tab', () => {
       'capabilities/@tricc/capabilities-xlsform@1.0.0.json',
     ])
 
-    await user.click(screen.getByTestId('capability-active-@tricc/capabilities-xlsform'))
+    await user.click(screen.getByTestId('output-tick-XLSFormStrategy'))
     expect(
       project().capabilities!.find((c) => c.package === '@tricc/capabilities-xlsform')!.active,
     ).toBe(true)
+    expect(project().outputStrategies).toEqual(['XLSFormStrategy'])
 
     await user.click(screen.getByTestId('capability-remove-@tricc/capabilities-xlsform-cdss'))
     expect(project().capabilities!.map((c) => c.package)).toEqual(['@tricc/capabilities-xlsform'])
@@ -134,7 +191,7 @@ describe('the Outputs tab', () => {
       </TriccRuntimeProvider>,
     )
     await user.click(screen.getByTestId('tab-outputs'))
-    await user.click(await screen.findByTestId('capability-add-@tricc/capabilities-fhir'))
+    await user.click(screen.getByTestId('output-tick-FHIRStrategy'))
     await user.click(await screen.findByTestId('capability-update-@tricc/capabilities-fhir'))
     const changes = await screen.findByTestId('capability-changes')
     expect(changes).toHaveTextContent('added: MAX:inline')
@@ -165,9 +222,10 @@ describe('the Outputs tab', () => {
     expect(await screen.findByTestId('capability-message')).toHaveTextContent(
       'extends @tricc/capabilities-xlsform: load it too',
     )
+    // not active: its output (CDSS) is not ticked
     expect(h.open.document.snapshot().capabilities![0]).toMatchObject({
       source: 'file',
-      active: true,
+      active: false,
     })
 
     const bad = new File(['{"id": "x"}'], 'bad.json', { type: 'application/json' })

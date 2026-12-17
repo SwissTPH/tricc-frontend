@@ -567,6 +567,8 @@ export function projectToDoc(project: Project, doc: Y.Doc): void {
     setPlain(meta, 'owner', project.owner)
     setPlain(meta, 'capabilities', project.capabilities?.length ? project.capabilities : undefined)
     setPlain(meta, 'capabilityFiles', project.capabilityFiles)
+    setPlain(meta, 'outputStrategies', project.outputStrategies)
+    setPlain(meta, 'outputs', project.outputs)
     setPlain(meta, 'libraryPaths', project.libraryPaths)
     setPlain(meta, 'aliases', project.aliases)
     setScalar(meta, 'audit', project.audit)
@@ -834,6 +836,12 @@ function readDoc(
   const capabilities = meta.get('capabilities')
   if (Array.isArray(capabilities) && capabilities.length)
     project.capabilities = structuredClone(capabilities) as CapabilityEntry[]
+  const outputStrategies = meta.get('outputStrategies')
+  if (Array.isArray(outputStrategies))
+    project.outputStrategies = [...(outputStrategies as string[])]
+  const outputs = meta.get('outputs')
+  if (outputs && typeof outputs === 'object')
+    project.outputs = structuredClone(outputs) as Project['outputs']
   const libraryPaths = meta.get('libraryPaths')
   if (libraryPaths && typeof libraryPaths === 'object' && Object.keys(libraryPaths).length)
     project.libraryPaths = structuredClone(libraryPaths) as Record<string, string>

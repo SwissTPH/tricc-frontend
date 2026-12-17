@@ -95,12 +95,21 @@ export function elementsOf(project: Project): Map<ElementKey, ElementValue> {
     })
   }
 
-  if (project.capabilities?.length || project.capabilityFiles) {
+  if (
+    project.capabilities?.length ||
+    project.capabilityFiles ||
+    project.outputStrategies ||
+    project.outputs
+  ) {
+    // the outputs ticked and their settings change with the statements they activate
+    // (feature/20261217-output-strategies.md §1.3): one element
     put(elementKey.capabilities(), {
       entries: clone(project.capabilities ?? []),
       files: Object.fromEntries(
         Object.entries(project.capabilityFiles ?? {}).map(([p, text]) => [p, sha256Hex(text)]),
       ),
+      ...(project.outputStrategies ? { outputStrategies: [...project.outputStrategies] } : {}),
+      ...(project.outputs ? { outputs: clone(project.outputs) } : {}),
     })
   }
   if (project.aliases && Object.keys(project.aliases).length > 0) {
