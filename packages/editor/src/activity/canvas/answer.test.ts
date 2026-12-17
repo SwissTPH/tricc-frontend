@@ -32,6 +32,13 @@ describe('answer edges', () => {
     expect(answerCode('true')).toBeUndefined()
   })
 
+  it('reads a double-quoted code, so the edge starts from its answer (global.tricc)', () => {
+    expect(answerCode('Answer("CHE.B12S1.DE05")')).toBe('CHE.B12S1.DE05')
+    expect(answerCode(' Answer( "a""b" ) ')).toBe('a"b')
+    expect(answerCode('Answer("fever") and x')).toBeUndefined()
+    expect(answerEdgeCaption(node, 'Answer("fever")', 'en')?.optionId).toBe('option')
+  })
+
   it('shows the first 20 characters of the label and keeps the full label for hover', () => {
     expect(optionCode(node.options![0]!)).toBe('fever')
     expect(answerEdgeCaption(node, "Answer('fever')", 'en')).toEqual({
