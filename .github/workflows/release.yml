@@ -1,23 +1,104 @@
 name: Release
 
-# Push a tag `v<version>` matching apps/local/package.json to publish @tricc/core,
-# @tricc/adapters-local, @tricc/editor and @tricc/app-local (all at that version) and make the
-# GitHub release. npm trusted publishing (OIDC, no token): each package trusts this repo and file
-# (`npm trust github <pkg> --repo SwissTPH/tricc-frontend --file release.yml`). A version already
-# on npm is skipped, so a release whose packages were published by hand still gets its GitHub release.
+# Publishes @tricc/core, @tricc/adapters-local, @tricc/editor and @tricc/app-local (all at one
+# version) to npm and makes the GitHub release.
+#
+# Start it from Actions → Release → Run workflow, or `gh workflow run release.yml -f version=0.2.0`.
+# The run sets that version in the four package.json files, runs the checks, then commits
+# "Chore: :bookmark: release v<version>" on the branch and tags that commit v<version>, so the tag
+# always points at a commit whose packages carry its version. Re-running a run whose tag already
+# exists builds that tag again (no new commit), which finishes a release whose publish failed.
+#
+# A tag v<version> pushed by hand also releases, after checking it matches the package versions.
+#
+# npm trusted publishing (OIDC, no token): each package trusts this repo and file, once:
+#   npm trust github <pkg> --repo SwissTPH/tricc-frontend --file release.yml --allow-publish
+# A version already on npm is skipped, so a release whose packages were published by hand still
+# gets its GitHub release.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 0.2.0 (no leading v)'
+        required: true
+        type: string
 
 permissions:
   contents: write
   id-token: write # npm trusted publishing and provenance
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PACKAGES: packages/core packages/adapters-local packages/editor apps/local
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version and tag
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="${INPUT_VERSION#v}"
+            if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+              echo "::error::'$INPUT_VERSION' is not a version like 0.2.0"; exit 1
+            fi
+            case "$GITHUB_REF" in
+              refs/heads/*) ;;
+              *) echo "::error::Run the release from a branch, not $GITHUB_REF"; exit 1 ;;
+            esac
+            if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+              echo "Tag v$version already exists: releasing it again without a new commit"
+              git fetch --force origin "refs/tags/v$version:refs/tags/v$version"
+              git checkout -q "v$version"
+              echo "bump=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "bump=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            version="${GITHUB_REF_NAME#v}"
+            echo "bump=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set the package versions
+        if: steps.v.outputs.bump == 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          for dir in $PACKAGES; do
+            node -e '
+              const fs = require("fs"), f = process.argv[1] + "/package.json"
+              const p = JSON.parse(fs.readFileSync(f, "utf8"))
+              p.version = process.env.VERSION
+              fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n")
+            ' "$dir"
+          done
+          git diff --stat
+
+      - name: Tag matches the package versions
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          for dir in $PACKAGES; do
+            version=$(node -p "require('./$dir/package.json').version")
+            test "v$version" = "$TAG" || {
+              echo "::error::Tag $TAG does not match $dir version $version"; exit 1; }
+          done
+
       - uses: pnpm/action-setup@v4
         with: { version: 9.15.0 }
       - uses: actions/setup-node@v4
@@ -26,17 +107,30 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - name: Tag matches the package versions
-        run: |
-          for dir in packages/core packages/adapters-local packages/editor apps/local; do
-            version=$(node -p "require('./$dir/package.json').version")
-            test "v$version" = "$GITHUB_REF_NAME" || {
-              echo "Tag $GITHUB_REF_NAME does not match $dir version $version"; exit 1; }
-          done
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
+
+      # Only after every check passed: the version commit and its tag go up together.
+      - name: Commit and tag the release
+        if: steps.v.outputs.bump == 'true'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for dir in $PACKAGES; do git add "$dir/package.json"; done
+          if git diff --cached --quiet; then
+            echo "The packages already carry ${TAG#v}: tagging the current commit"
+          else
+            git commit -q -m "Chore: :bookmark: release $TAG"
+          fi
+          git tag -a "$TAG" -m "Release $TAG"
+          # The token's push does not start this workflow again for the tag.
+          git push --atomic origin "HEAD:$GITHUB_REF" "refs/tags/$TAG"
+
       - name: Pack
         run: |
           mkdir -p out
@@ -51,7 +145,7 @@ jobs:
       - name: Publish to npm
         run: |
           set -euo pipefail
-          for dir in packages/core packages/adapters-local packages/editor apps/local; do
+          for dir in $PACKAGES; do
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")
             if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
@@ -62,6 +156,12 @@ jobs:
             (cd "$dir" && pnpm publish --access public --no-git-checks --provenance)
           done
       - name: GitHub release
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --title "$TAG" --generate-notes --verify-tag
+          fi
