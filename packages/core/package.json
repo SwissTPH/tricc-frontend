@@ -47,7 +47,7 @@
   },
   "dependencies": {
     "@lhncbc/ucum-lhc": "8.0.1",
-    "@tricc/lang": "1.1.0",
+    "@tricc/lang": "1.2.0",
     "antlr4": "4.13.2",
     "fflate": "^0.8.2",
     "linkedom": "^0.18.12",

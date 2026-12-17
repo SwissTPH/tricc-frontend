@@ -170,8 +170,8 @@ importers:
         specifier: 8.0.1
         version: 8.0.1
       '@tricc/lang':
-        specifier: 1.1.0
-        version: 1.1.0
+        specifier: 1.2.0
+        version: 1.2.0
       antlr4:
         specifier: 4.13.2
         version: 4.13.2
@@ -2152,8 +2152,8 @@ packages:
   '@tricc/capabilities-xlsform@1.0.0':
     resolution: {integrity: sha512-7x1lDMf+AMVOCy5CdLXrgFHyhepJHoNOBNyFqH5s/QjXs+fDQiw2/OaHpjc8B5TadXUvlFy8+c6wNXKI8mYOYw==}
 
-  '@tricc/lang@1.1.0':
-    resolution: {integrity: sha512-ExCdQW743FoDQT5SX7uoaZfiXQCJY8/jg1p4471vc6W9D7bwKwLi18FpALitZF72eZgQfuaH3S8J/8te+xI1Ug==}
+  '@tricc/lang@1.2.0':
+    resolution: {integrity: sha512-ZKSCH1tKdKrmlwypwjxLjyMGLZpBCORzgSnEa+Y+UMc2oXlHUgOpy4GxO4uwKI9TaKckW0iKTFJZ6UyJhkGjww==}
 
   '@tricc/test-data@1.0.0':
     resolution: {integrity: sha512-eVPXlujGKTZWp46eONS14p5NQTAe2zvfcODFLmEr1gHJUNmewOJeRi0QHbr4nVjph0ezTx5iMk68k1UBBddPxg==}
@@ -5919,7 +5919,7 @@ snapshots:
 
   '@tricc/capabilities-xlsform@1.0.0': {}
 
-  '@tricc/lang@1.1.0': {}
+  '@tricc/lang@1.2.0': {}
 
   '@tricc/test-data@1.0.0': {}
 
