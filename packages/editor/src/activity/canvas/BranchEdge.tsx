@@ -9,6 +9,7 @@ import { useProjectSnapshot } from '../../runtime/context.js'
 import { useDiagramDiscuss } from '../../discussion/context.js'
 import { ElementMark } from '../../discussion/ElementMark.js'
 import { discussCounts } from '../../discussion/marks.js'
+import { selectorsLabel, useRemoteSelectors } from './RemoteCursors.js'
 
 export type BranchKind = 'unconditional' | 'yes' | 'no' | 'continue' | 'score' | 'condition'
 
@@ -85,9 +86,21 @@ export function TriccEdgeView({
   const project = useProjectSnapshot()
   const discussed =
     diagram && discussCounts(project, { kind: 'edge', activityId: diagram.activityId, edgeId: id })
+  // Someone else has this link selected: a wide line in their colour under it, and their name.
+  const selectors = useRemoteSelectors(id, 'edge')
+  const remote = selectors[0]
 
   return (
     <>
+      {remote && (
+        <path
+          d={path}
+          className="tricc-edge-remote"
+          data-testid={`remote-selection-${id}`}
+          data-peer={remote.id}
+          style={{ stroke: remote.colour }}
+        />
+      )}
       <BaseEdge
         id={id}
         path={path}
@@ -105,6 +118,20 @@ export function TriccEdgeView({
             {label}
             <ElementMark kind="edge" id={id} />
           </div>
+        </EdgeLabelRenderer>
+      )}
+      {remote && (
+        <EdgeLabelRenderer>
+          <span
+            className="tricc-remote-tag tricc-remote-tag--edge"
+            style={{
+              background: remote.colour,
+              transform: `translate(-50%, -150%) translate(${labelX}px, ${labelY - 12}px)`,
+            }}
+            title={`Selected by ${selectors.map((p) => p.displayName).join(', ')}`}
+          >
+            {selectorsLabel(selectors)}
+          </span>
         </EdgeLabelRenderer>
       )}
     </>

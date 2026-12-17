@@ -17,6 +17,7 @@ import { useImageUrl } from '../../media/images.js'
 import { FollowIcon } from '../../components/Dialog.js'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../components/ui/hover-card.js'
 import { ElementMark } from '../../discussion/ElementMark.js'
+import { RemoteSelectionMark } from './RemoteCursors.js'
 
 /**
  * Opens the activity a goto goes to. Provided by the canvas, so the node data stays plain
@@ -290,6 +291,7 @@ export function TriccNodeView({ data, selected }: NodeProps<TriccFlowNode>) {
           )}
 
           <ElementMark kind="node" id={model.id} />
+          <RemoteSelectionMark id={model.id} />
 
           {visual.sources && (
             <Handle

@@ -1,6 +1,7 @@
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react'
 import { SHOW_AS_LABEL, showAsOf, type CanvasGroup } from '@tricc/core'
 import { ElementMark } from '../../discussion/ElementMark.js'
+import { RemoteSelectionMark } from './RemoteCursors.js'
 
 export type GroupFlowNode = Node<
   { group: CanvasGroup; title: string; canWrite: boolean },
@@ -40,6 +41,7 @@ export function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
         )}
       </div>
       <ElementMark kind="group" id={group.id} />
+      <RemoteSelectionMark id={groupFlowId(group.id)} />
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import type { CanvasComment } from '@tricc/core'
 import { ElementMark } from '../../discussion/ElementMark.js'
+import { RemoteSelectionMark } from './RemoteCursors.js'
 
 export type CommentFlowNode = Node<{ comment: CanvasComment }, 'comment'>
 
@@ -30,6 +31,7 @@ export function CommentNodeView({ data, selected }: NodeProps<CommentFlowNode>) 
     >
       <span className="tricc-comment__text">{comment.text || 'Sticky note'}</span>
       <ElementMark kind="comment" id={comment.id} />
+      <RemoteSelectionMark id={commentFlowId(comment.id)} />
       <Handle
         type="source"
         position={Position.Right}

@@ -42,6 +42,8 @@ import { autoLayout } from './layout.js'
 import { dragSelection, edgePan, pointerPastMarquee, rectContains, screenRect } from './marquee.js'
 import { draggingFiles, imageFiles } from '../../media/images.js'
 import { useThemeMode } from '../../theme/ThemeProvider.js'
+import { usePeers, usePresenceWriter } from '../../presence/PresenceProvider.js'
+import { RemoteCursors, RemoteSelectionContext, remoteSelections } from './RemoteCursors.js'
 
 const nodeTypes = { tricc: TriccNodeView, comment: CommentNodeView, 'group-frame': GroupNodeView }
 const edgeTypes = { branch: TriccEdgeView }
@@ -162,6 +164,33 @@ function CanvasInner({
   const names = useMemo(
     () => expressionNames(project, lang, activityId),
     [project, lang, activityId],
+  )
+  // Live presence: where this person points and what they select, for the others to see.
+  const writePresence = usePresenceWriter()
+  const peers = usePeers()
+  const remote = useMemo(() => remoteSelections(peers, activityId), [peers, activityId])
+  useEffect(() => {
+    writePresence({ activityId })
+    return () => writePresence({ activityId: undefined, pointer: undefined, selection: undefined })
+  }, [activityId, writePresence])
+  useEffect(() => {
+    const nodeIds = boxSelection.length > 0 ? [...boxSelection] : selectedId ? [selectedId] : []
+    const edgeIds = selectedEdgeId ? [selectedEdgeId] : []
+    writePresence({
+      selection: nodeIds.length || edgeIds.length ? { nodeIds, edgeIds } : undefined,
+    })
+  }, [activityId, selectedId, selectedEdgeId, boxSelection, writePresence])
+  const onPresencePointer = useCallback(
+    (event: { clientX: number; clientY: number }) => {
+      const flow = instance.current
+      if (!flow) return
+      const at = flow.screenToFlowPosition(
+        { x: event.clientX, y: event.clientY },
+        { snapToGrid: false },
+      )
+      writePresence({ activityId, pointer: { x: Math.round(at.x), y: Math.round(at.y) } })
+    },
+    [activityId, writePresence],
   )
   // The follow button on a goto opens its target.
   const follow = useCallback(
@@ -841,6 +870,8 @@ function CanvasInner({
       data-testid="activity-canvas"
       data-dropping={dropping ? 'true' : undefined}
       ref={frameRef}
+      onPointerMove={onPresencePointer}
+      onPointerLeave={() => writePresence({ pointer: undefined })}
       onDragOver={(event) => {
         if (!canWrite || !onDropPictures || !draggingFiles(event)) return
         const at = pictureTarget(event.target)
@@ -867,48 +898,51 @@ function CanvasInner({
       }}
     >
       <FollowContext.Provider value={onOpenActivity ? follow : undefined}>
-        <ReactFlow<FlowNode, TriccFlowEdge>
-          colorMode={colorMode}
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onInit={(i) => {
-            instance.current = i
-            if (pendingReveal.current) fitTo(pendingReveal.current)
-            pendingReveal.current = null
-          }}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          onNodeDragStop={onNodeDragStop}
-          panOnDrag={[0]}
-          onPaneClick={() => {
-            if (justBoxed.current) return
-            onSelect(undefined)
-            onSelectEdge(undefined)
-          }}
-          nodesDraggable={canWrite}
-          nodesConnectable={canWrite}
-          elementsSelectable
-          // Selecting draws an outline only. Raising the selected element would lift a group frame
-          // over the comments and loose nodes lying on it, hiding them under its tint.
-          elevateNodesOnSelect={false}
-          deleteKeyCode={canWrite ? DELETE_KEYS : null}
-          snapToGrid
-          snapGrid={[8, 8]}
-          fitView
-          // The start of a new activity at 100 %, the same cap as a reveal; not React Flow's 200 %.
-          fitViewOptions={FIT_VIEW_OPTIONS}
-          proOptions={{ hideAttribution: true }}
-          // Past this many nodes the cost of rendering off-screen elements shows up in
-          // interaction latency.
-          onlyRenderVisibleElements={nodes.length > 150}
-        >
-          <Background gap={16} />
-          <Controls showInteractive={false} />
-          <MiniMap pannable zoomable />
-        </ReactFlow>
+        <RemoteSelectionContext.Provider value={remote}>
+          <ReactFlow<FlowNode, TriccFlowEdge>
+            colorMode={colorMode}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onInit={(i) => {
+              instance.current = i
+              if (pendingReveal.current) fitTo(pendingReveal.current)
+              pendingReveal.current = null
+            }}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onNodeDragStop={onNodeDragStop}
+            panOnDrag={[0]}
+            onPaneClick={() => {
+              if (justBoxed.current) return
+              onSelect(undefined)
+              onSelectEdge(undefined)
+            }}
+            nodesDraggable={canWrite}
+            nodesConnectable={canWrite}
+            elementsSelectable
+            // Selecting draws an outline only. Raising the selected element would lift a group frame
+            // over the comments and loose nodes lying on it, hiding them under its tint.
+            elevateNodesOnSelect={false}
+            deleteKeyCode={canWrite ? DELETE_KEYS : null}
+            snapToGrid
+            snapGrid={[8, 8]}
+            fitView
+            // The start of a new activity at 100 %, the same cap as a reveal; not React Flow's 200 %.
+            fitViewOptions={FIT_VIEW_OPTIONS}
+            proOptions={{ hideAttribution: true }}
+            // Past this many nodes the cost of rendering off-screen elements shows up in
+            // interaction latency.
+            onlyRenderVisibleElements={nodes.length > 150}
+          >
+            <Background gap={16} />
+            <Controls showInteractive={false} />
+            <MiniMap pannable zoomable />
+            <RemoteCursors activityId={activityId} />
+          </ReactFlow>
+        </RemoteSelectionContext.Provider>
         {marquee && (
           <div
             className="tricc-marquee"
