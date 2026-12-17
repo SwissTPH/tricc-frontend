@@ -69,9 +69,9 @@ describe('statements', () => {
   it('resolves extends: a child adds and removes', () => {
     const cht = resolveStatement('@tricc/capabilities-xlsform-cht', byId)
     expect(cht.chain).toEqual([
-      '@tricc/capabilities-xlsform-cht@1.0.0',
-      '@tricc/capabilities-xlsform-cdss@1.0.0',
-      '@tricc/capabilities-xlsform@1.0.0',
+      '@tricc/capabilities-xlsform-cht@1.1.0',
+      '@tricc/capabilities-xlsform-cdss@1.1.0',
+      '@tricc/capabilities-xlsform@1.1.0',
     ])
     expect(statementWrites(cht, 'AGE_DAY', 'form')).toBe(true)
     expect(statementWrites(resolveStatement('@tricc/capabilities-xlsform', byId), 'AGE_DAY')).toBe(
