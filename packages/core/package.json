@@ -1,6 +1,6 @@
 {
   "name": "@tricc/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TRICC core: the document model, formats (activity YAML, CodeSystem, tricc.yaml), CQL language services and capability checks behind DrawTricc.",
   "license": "Apache-2.0",
   "repository": {
@@ -47,6 +47,15 @@
   },
   "dependencies": {
     "@lhncbc/ucum-lhc": "8.0.1",
+    "@tricc/capabilities-dhis2": "1.0.0",
+    "@tricc/capabilities-fhir": "1.0.1",
+    "@tricc/capabilities-html": "1.0.0",
+    "@tricc/capabilities-openmrs": "1.0.0",
+    "@tricc/capabilities-opensrp": "1.0.0",
+    "@tricc/capabilities-xlsform": "1.0.0",
+    "@tricc/capabilities-xlsform-cdss": "1.0.0",
+    "@tricc/capabilities-xlsform-cht": "1.0.0",
+    "@tricc/capabilities-xlsform-cht-hf": "1.0.0",
     "@tricc/lang": "1.2.0",
     "antlr4": "4.13.2",
     "fflate": "^0.8.2",
@@ -58,10 +67,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tricc/capabilities-fhir": "1.0.0",
-    "@tricc/capabilities-xlsform": "1.0.0",
-    "@tricc/capabilities-xlsform-cdss": "1.0.0",
-    "@tricc/capabilities-xlsform-cht": "1.0.0",
     "@tricc/test-data": "1.0.0",
     "@types/markdown-it": "^14.1.2",
     "typescript": "^5.7.2",

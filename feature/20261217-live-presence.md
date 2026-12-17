@@ -2,11 +2,11 @@
 
 | Field             | Value                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------- |
-| **Status** | Approved (2026-12-17, RFC #157) |
+| **Status** | Implemented (not merged) — approved 2026-12-17, RFC #157; phases 1–4 on `feature/live-presence` here and in `tricc_platform` |
 | **RFC** | [#157](https://github.com/SwissTPH/tricc-frontend/issues/157) |
 | **Branch target** | `feature/live-presence` → `develop`                                                            |
 | **Scope**         | `@tricc/core` (collaboration port), `@tricc/editor` (canvas, CQL editor), adapters; `tricc_platform` `apps/web` (cross-repo) |
-| **Related**       | `20261021-hosted-platform.md` (live collaboration through Hocuspocus); mirror the `apps/web` part into `tricc_platform/feature/` on approval |
+| **Related**       | `20261021-hosted-platform.md` (live collaboration through Hocuspocus); mirror: `tricc_platform/feature/20261217-live-presence.md` (`apps/web`) |
 
 ---
 
@@ -148,3 +148,32 @@ None.
 - 2026-12-17: No badge on other activities; only the header shows which activity each person is on.
 - 2026-12-17: No "hide my pointer" toggle for now; presence is limited to people with access to the project.
 - 2026-12-17: Everyone connected is shown, read-only people included.
+- 2026-12-17 (implementation): `@tricc/core` also exports `readPresence` (keeps only well-formed
+  fields of untrusted presence, offsets made whole numbers ≥ 0), `mergePresence` (the
+  `setPresence` merge/clear rule) and `participantColour` (the identity's colour when it is a
+  plain `#rgb` / `#rrggbb`, else one picked from a hash of the id), so the editor and the
+  platform read presence the same way.
+- 2026-12-17 (implementation): the memory adapter's shared map is a `MemoryPresenceHub` given to
+  several `MemoryCollaboration`s (a private hub by default); `memoryAdapters()` names the client
+  after its identity.
+- 2026-12-17 (implementation): `selection.nodeIds` holds canvas flow ids, so a selected comment
+  or group is sent as `comment:<id>` / `group:<id>`; a box selection sends the swept ids, and the
+  links it covers are not sent. Leaving the canvas clears `activityId` as well as `pointer` and
+  `selection`, so the header shows no activity for someone on another screen.
+- 2026-12-17 (implementation): the 50 ms throttle covers every presence write, merged (the
+  trailing call is kept), and a patch that changes nothing is not sent again.
+- 2026-12-17 (implementation): remote selections reach the renderers through a
+  `RemoteSelectionContext` the canvas fills per activity (`useRemoteSelectors(id)` reads it);
+  nodes, comments and groups draw `RemoteSelectionMark`, a link draws a wide line in the colour
+  under itself with the name at its label.
+- 2026-12-17 (implementation): `presenceField` is passed by the callers, not derived in
+  `CqlExpressionField`, because the field ids (`node-calculate`, …) are not unique per node.
+  Set for the activity editor's calculation, decision / applies-when, constraint, relevance,
+  link condition and wait condition; the other CQL fields (functions, interventions, activity
+  settings) show no presence yet.
+- 2026-12-17 (implementation): the platform's awareness `user` field also carries the person's
+  id, so `Participant.id` is the account id (`client-<n>` for an older client without it).
+- 2026-12-17 (implementation): `PresenceProvider` listens to the session while
+  `useSyncExternalStore` subscribes, not for the store's lifetime: under React StrictMode the
+  provider's effect cleanup ran between its two mounts and froze the peers (found by the
+  two-browser test).

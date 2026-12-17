@@ -422,3 +422,107 @@ function subscribeScheme(onChange: () => void): () => void {
   })
   return () => observer.disconnect()
 }
+
+/**
+ * Another person's cursor and selection in the same expression (feature/20261217-live-presence.md
+ * §1). The text is a string bound to the document, not a shared Y.Text, so the positions come
+ * from presence and are only clamped to this editor's text.
+ */
+export interface RemoteCaret {
+  /** Key for the widget: the person's id and their place in the list. */
+  key: string
+  name: string
+  /** A plain hex colour (`participantColour`). */
+  colour: string
+  anchor: number
+  head: number
+}
+
+/** The carets to show, set from props. */
+export const setRemoteCarets = StateEffect.define<RemoteCaret[]>()
+
+class RemoteCaretWidget extends WidgetType {
+  constructor(
+    readonly caret: RemoteCaret,
+    readonly testId: string,
+  ) {
+    super()
+  }
+
+  override eq(other: RemoteCaretWidget): boolean {
+    return (
+      other.caret.key === this.caret.key &&
+      other.caret.name === this.caret.name &&
+      other.caret.colour === this.caret.colour &&
+      other.testId === this.testId
+    )
+  }
+
+  toDOM(): HTMLElement {
+    // Built from text nodes: a name from another client is never read as HTML.
+    const caret = document.createElement('span')
+    caret.className = 'tricc-remote-caret'
+    caret.style.borderLeftColor = this.caret.colour
+    caret.dataset.testid = this.testId
+    caret.setAttribute('aria-hidden', 'true')
+    const name = document.createElement('span')
+    name.className = 'tricc-remote-caret__name'
+    name.style.background = this.caret.colour
+    name.textContent = this.caret.name
+    caret.appendChild(name)
+    return caret
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
+}
+
+const clamp = (n: number, length: number) => Math.min(Math.max(0, Math.floor(n)), length)
+
+function remoteDecorations(state: EditorState, carets: RemoteCaret[]): DecorationSet {
+  const length = state.doc.length
+  const ranges: Range<Decoration>[] = []
+  for (const caret of carets) {
+    const anchor = clamp(caret.anchor, length)
+    const head = clamp(caret.head, length)
+    const from = Math.min(anchor, head)
+    const to = Math.max(anchor, head)
+    if (from < to) {
+      ranges.push(
+        Decoration.mark({
+          class: 'tricc-remote-text-selection',
+          attributes: {
+            style: `background-color: color-mix(in srgb, ${caret.colour} 25%, transparent)`,
+          },
+        }).range(from, to),
+      )
+    }
+    ranges.push(
+      Decoration.widget({
+        widget: new RemoteCaretWidget(caret, `remote-caret-${caret.key}`),
+        side: 1,
+      }).range(head),
+    )
+  }
+  return Decoration.set(ranges, true)
+}
+
+/** The other people's carets and selections; they follow local edits until the next update. */
+export const remoteCursors = StateField.define<{ carets: RemoteCaret[]; deco: DecorationSet }>({
+  create: () => ({ carets: [], deco: Decoration.none }),
+  update(value, tr) {
+    let carets = value.carets
+    if (tr.docChanged && carets.length) {
+      carets = carets.map((c) => ({
+        ...c,
+        anchor: tr.changes.mapPos(clamp(c.anchor, tr.startState.doc.length)),
+        head: tr.changes.mapPos(clamp(c.head, tr.startState.doc.length)),
+      }))
+    }
+    for (const e of tr.effects) if (e.is(setRemoteCarets)) carets = e.value
+    if (carets === value.carets) return value
+    return { carets, deco: remoteDecorations(tr.state, carets) }
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
+})

@@ -62,6 +62,8 @@ function project(): Project {
   const set = withStatement(statementSet(p), xlsform, { source: 'npm' }, true)
   p.capabilities = set.entries
   p.capabilityFiles = set.files
+  // only the outputs ticked are checked (feature/20261217-output-strategies.md §1.5)
+  p.outputStrategies = [xlsform.strategy]
   return p
 }
 

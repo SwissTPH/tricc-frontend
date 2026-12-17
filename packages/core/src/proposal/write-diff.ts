@@ -179,8 +179,11 @@ function writeChange(
     else tx.addIntervention(iv)
     return
   }
-  if (key === 'capabilities')
-    return tx.setCapabilities(to.capabilities ?? [], to.capabilityFiles ?? {})
+  if (key === 'capabilities') {
+    tx.setCapabilities(to.capabilities ?? [], to.capabilityFiles ?? {})
+    tx.setOutputStrategies(to.outputStrategies)
+    return tx.setOutputs(to.outputs)
+  }
   if (key === 'aliases') return tx.setAliases(to.aliases)
   if ((m = /^project:(.+)$/.exec(key))) return writeProjectField(tx, c.key, m[1]!, from, to)
   throw new UnsupportedElementChange(c.key, `Unknown element ${c.key}.`)

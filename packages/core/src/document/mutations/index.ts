@@ -379,6 +379,16 @@ export class Mutations {
     projectOps.setCapabilities(this.doc, entries, files)
   }
 
+  /** The outputs ticked (`output_strategies`); `undefined` removes the key, `[]` keeps it. */
+  setOutputStrategies(names: readonly string[] | undefined): void {
+    projectOps.setOutputStrategies(this.doc, names)
+  }
+
+  /** `tricc.yaml` `outputs`, the settings per output; `undefined` removes the key. */
+  setOutputs(outputs: Record<string, Record<string, unknown>> | undefined): void {
+    projectOps.setOutputs(this.doc, outputs)
+  }
+
   setProjectLabels(labels: readonly string[] | undefined): void {
     projectOps.setProjectLabels(this.doc, labels)
   }

@@ -60,7 +60,8 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   if (project.labels?.length) o['labels'] = [...project.labels]
   if (project.owner) o['owner'] = { id: project.owner.id, name: project.owner.name }
   o['input_strategy'] = 'YamlStrategy'
-  o['output_strategies'] = ['XLSFormCHTStrategy']
+  // absent stays absent: tricc_oo builds its default (feature/20261217-output-strategies.md §1.1)
+  if (project.outputStrategies) o['output_strategies'] = [...project.outputStrategies]
   o['parameters'] = {
     languages: {
       default: project.languages.default,
@@ -90,6 +91,7 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   if (project.audit !== undefined) o['audit'] = project.audit
   if (project.repository) o['repository'] = encodeRepository(project.repository)
   if (project.capabilities?.length) o['capabilities'] = project.capabilities.map(encodeCapability)
+  if (project.outputs) o['outputs'] = structuredClone(project.outputs)
   // Building blocks are listed like activities; interventions never list them.
   const blocks = Object.keys(project.activities)
     .sort()
@@ -201,6 +203,8 @@ export interface TriccYamlRead {
   repository?: ProjectRepository
   labels?: string[]
   capabilities?: CapabilityEntry[]
+  outputStrategies?: string[]
+  outputs?: Project['outputs']
   owner?: ProjectOwner
   /**
    * Interventions whose `start` says `on: follow_up`, the name of `on: event` before 2026-12-07
@@ -316,7 +320,37 @@ export function readTriccYamlMeta(
   if (owner) result.owner = owner
   const capabilities = readCapabilities(doc['capabilities'])
   if (capabilities) result.capabilities = capabilities
+  const outputStrategies = readOutputStrategies(doc['output_strategies'])
+  if (outputStrategies) result.outputStrategies = outputStrategies
+  const outputs = readOutputs(doc['outputs'])
+  if (outputs) result.outputs = outputs
   return result
+}
+
+/**
+ * `tricc.yaml` `output_strategies`: the names as written, an unknown one included; `[]` is kept
+ * (nothing ticked). Not a list: absent.
+ */
+export function readOutputStrategies(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return raw
+    .filter((s): s is string => typeof s === 'string' && s.trim() !== '')
+    .map((s) => s.trim())
+}
+
+/**
+ * `tricc.yaml` `outputs`: the settings per output, written back unchanged, unknown keys included.
+ * A block left empty (`opensrp:`) is read as `{}`, as tricc_oo does.
+ */
+export function readOutputs(raw: unknown): Record<string, Record<string, unknown>> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, Record<string, unknown>> = {}
+  for (const [key, block] of Object.entries(raw as Record<string, unknown>)) {
+    if (block === null || block === undefined) out[key] = {}
+    else if (typeof block === 'object' && !Array.isArray(block))
+      out[key] = structuredClone(block) as Record<string, unknown>
+  }
+  return out
 }
 
 /**

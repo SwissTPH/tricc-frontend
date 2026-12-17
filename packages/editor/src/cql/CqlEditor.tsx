@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { DecisionTable, Project } from '@tricc/core'
 import { CqlReadable } from './CqlReadable.js'
 import { CqlSource, type CqlIssue, type CqlSourceHandle } from './CqlSource.js'
@@ -9,6 +9,8 @@ import type { CallableFunction } from './project-functions.js'
 import type { ReadableCql } from './readable.js'
 import { Button } from '../components/ui/button.js'
 import { useEditorPreferences } from '../runtime/context.js'
+import { usePeers, usePresenceWriter } from '../presence/PresenceProvider.js'
+import type { RemoteCaret } from './codemirror.js'
 
 /**
  * Editor width from which both sides are shown (feature/20261128-cql-editor-and-readable-view.md
@@ -59,6 +61,7 @@ export function CqlEditor({
   actions,
   onChange,
   onCancel,
+  presenceField,
 }: {
   id: string
   testId: string
@@ -78,6 +81,11 @@ export function CqlEditor({
   onChange: (value: string) => void
   /** Cancel: the text goes back to what it was when the editor opened, then this runs. */
   onCancel?: () => void
+  /**
+   * Live presence: a key naming this expression the same way for everyone
+   * (`<activityId>/<nodeId>/<property>`). Others with it open see this person's cursor here.
+   */
+  presenceField?: string
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const sourceRef = useRef<CqlSourceHandle>(null)
@@ -90,6 +98,24 @@ export function CqlEditor({
   const [fromSource, setFromSource] = useState<[number, number] | null>(null)
   const [fromReadable, setFromReadable] = useState<[number, number] | null>(null)
   const history = useCqlHistory(value, onChange, (at) => sourceRef.current?.select(at))
+  const remote = useRemoteCarets(presenceField)
+  const writePresence = usePresenceWriter()
+  // The cursor is put at the end of the text when the editor opens.
+  const [openedAt] = useState(value.length)
+  // Open: the others see the cursor (at the end until it moves); closed: it goes away.
+  useEffect(() => {
+    if (!presenceField) return
+    writePresence({ text: { field: presenceField, anchor: openedAt, head: openedAt } })
+    return () => writePresence({ text: undefined })
+  }, [presenceField, writePresence, openedAt])
+  const onSelection = useMemo(
+    () =>
+      presenceField
+        ? (anchor: number, head: number) =>
+            writePresence({ text: { field: presenceField, anchor, head } })
+        : undefined,
+    [presenceField, writePresence],
+  )
 
   useLayoutEffect(() => {
     const el = boxRef.current
@@ -133,6 +159,8 @@ export function CqlEditor({
       onUndo={history.undo}
       onRedo={history.redo}
       fill={fill}
+      remote={remote}
+      onSelection={onSelection}
     />
   )
   const read = (
@@ -280,6 +308,30 @@ export function CqlEditor({
       </div>
     </div>
   )
+}
+
+const NO_CARETS: RemoteCaret[] = []
+
+/** The carets of the other people who have this expression open. */
+function useRemoteCarets(field: string | undefined): RemoteCaret[] {
+  const peers = usePeers()
+  return useMemo(() => {
+    if (!field) return NO_CARETS
+    const carets = peers.flatMap((p, index) => {
+      const text = p.presence?.text
+      if (text?.field !== field) return []
+      return [
+        {
+          key: `${p.id}-${index}`,
+          name: p.displayName,
+          colour: p.colour,
+          anchor: text.anchor,
+          head: text.head,
+        },
+      ]
+    })
+    return carets.length ? carets : NO_CARETS
+  }, [peers, field])
 }
 
 /** Shown for the read view's Edit action and the toolbar. */

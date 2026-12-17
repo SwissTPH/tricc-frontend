@@ -1,6 +1,6 @@
 {
   "name": "@tricc/editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TRICC editor: the React components of DrawTricc (flow canvas, node panels, CQL editor) on top of @tricc/core.",
   "license": "Apache-2.0",
   "repository": {
@@ -75,7 +75,7 @@
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.5.2",
     "@tricc/adapters-memory": "workspace:*",
-    "@tricc/capabilities-fhir": "1.0.0",
+    "@tricc/capabilities-fhir": "1.0.1",
     "@tricc/capabilities-xlsform": "1.0.0",
     "@tricc/capabilities-xlsform-cdss": "1.0.0",
     "@types/react": "^18.3.17",
