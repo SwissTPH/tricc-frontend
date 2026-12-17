@@ -39,6 +39,7 @@ export function CqlExpressionField({
   excludeFunctions,
   extraIssues,
   onChange,
+  presenceField,
 }: {
   id: string
   testId: string
@@ -59,6 +60,8 @@ export function CqlExpressionField({
   /** Problems the caller found (a function page checks its draft), listed under the field. */
   extraIssues?: { rule: string; severity: string; message: string }[]
   onChange: (value: string) => void
+  /** Live presence: the expression's stable key, `<activityId>/<nodeId>/<property>`. */
+  presenceField?: string
 }) {
   const project = useProjectSnapshot()
   const lang = project.languages.default
@@ -169,6 +172,7 @@ export function CqlExpressionField({
           ctx={ctx}
           onChange={onChange}
           onCancel={() => setEditing(false)}
+          presenceField={presenceField}
           actions={
             <>
               <EditorButton
@@ -228,6 +232,7 @@ export function CqlExpressionField({
           ctx={ctx}
           onChange={onChange}
           onClose={() => setDialog(null)}
+          presenceField={presenceField}
         />
       )}
     </div>

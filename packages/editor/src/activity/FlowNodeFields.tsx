@@ -154,6 +154,7 @@ export function WaitFields({
       {kind === 'condition' && (
         <CqlExpressionField
           id="node-wait-condition"
+          presenceField={`${activityId}/${node.id}/wait`}
           testId="field-wait-condition"
           label="Until — CQL"
           value={

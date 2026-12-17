@@ -36,9 +36,12 @@ import {
   problemFit,
   problemGutter,
   problemTooltip,
+  remoteCursors,
   setRanges,
+  setRemoteCarets,
   useDarkScheme,
   type CqlDiagnostic,
+  type RemoteCaret,
 } from './codemirror.js'
 
 /** A validation problem of the expression (`Issue` of `@tricc/core`, the fields used here). */
@@ -101,6 +104,10 @@ export const CqlSource = forwardRef<
     onUndo?: () => void
     onRedo?: () => void
     fill?: boolean
+    /** Other people's carets and selections in this expression (live presence). */
+    remote?: RemoteCaret[]
+    /** This person's selection moved, in characters: for the others to see. */
+    onSelection?: (anchor: number, head: number) => void
   }
 >(function CqlSource(
   {
@@ -120,6 +127,8 @@ export const CqlSource = forwardRef<
     onUndo,
     onRedo,
     fill,
+    remote,
+    onSelection,
   },
   ref,
 ) {
@@ -204,8 +213,28 @@ export const CqlSource = forwardRef<
   }
 
   // The editor's handlers are made once: they read what they need from here.
-  const live = useRef({ shown, active, key, typing, singleLine, accept, onChange, onPoint })
-  live.current = { shown, active, key, typing, singleLine, accept, onChange, onPoint }
+  const live = useRef({
+    shown,
+    active,
+    key,
+    typing,
+    singleLine,
+    accept,
+    onChange,
+    onPoint,
+    onSelection,
+  })
+  live.current = {
+    shown,
+    active,
+    key,
+    typing,
+    singleLine,
+    accept,
+    onChange,
+    onPoint,
+    onSelection,
+  }
   const history = useRef({ onUndo, onRedo })
   history.current = { onUndo, onRedo }
 
@@ -305,6 +334,7 @@ export const CqlSource = forwardRef<
           compartments.size.of([]),
           EditorState.tabSize.of(2),
           cqlDecorations,
+          remoteCursors,
           problemTooltip,
           problemFit,
           cqlTheme,
@@ -329,6 +359,8 @@ export const CqlSource = forwardRef<
               if (typed) setTyping(true)
             }
             if (u.selectionSet || u.docChanged) {
+              const { anchor, head } = u.state.selection.main
+              live.current.onSelection?.(anchor, head)
               if (u.transactions.some((tr) => tr.isUserEvent('select'))) setTyping(false)
               track(u.view)
             }
@@ -381,6 +413,10 @@ export const CqlSource = forwardRef<
       ]),
     })
   }, [readOnly, compartments])
+
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({ effects: setRemoteCarets.of(remote ?? []) })
+  }, [remote])
 
   useLayoutEffect(() => {
     viewRef.current?.dispatch({
