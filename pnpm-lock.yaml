@@ -205,8 +205,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@tricc/capabilities-fhir':
-        specifier: 1.0.0
-        version: 1.0.0
+        specifier: 1.0.1
+        version: 1.0.1
       '@tricc/capabilities-xlsform':
         specifier: 1.0.0
         version: 1.0.0
@@ -314,8 +314,8 @@ importers:
         specifier: workspace:*
         version: link:../adapters-memory
       '@tricc/capabilities-fhir':
-        specifier: 1.0.0
-        version: 1.0.0
+        specifier: 1.0.1
+        version: 1.0.1
       '@tricc/capabilities-xlsform':
         specifier: 1.0.0
         version: 1.0.0
@@ -2005,8 +2005,8 @@ packages:
   '@tiptap/starter-kit@3.31.4':
     resolution: {integrity: sha512-u7HIJ9vK6kFe4S4J2CIcDLrhRZzoTMSyU0XxjQ6lUNF7pWW3rMi//pvi8RcsZmxGjyb8CpXAqYgNl7f9WyaUeA==}
 
-  '@tricc/capabilities-fhir@1.0.0':
-    resolution: {integrity: sha512-VwI1suq2ng9kdlwIoW9XwcseXyJpb+o29+4NDBqWVirgl7W9XtEZUNaBEwxKMLb5+lRXa9i+OOq1s6vruLqKfQ==}
+  '@tricc/capabilities-fhir@1.0.1':
+    resolution: {integrity: sha512-MFhcP9CZlJywOLHfcSQbKMwnLGzEoz0AO5Q1ioxiIY/qM2c8F5V5T/Wk9yhIZ/5pFb5/8xAjxeI4e6JMilixFw==}
 
   '@tricc/capabilities-xlsform-cdss@1.0.0':
     resolution: {integrity: sha512-JtiPXFhHYMvozHE4TeiiB6BnAcgw6nBB2H3mlN868flRvRRXg4sXKl3FFV6VgFvglRjhUGCV/o+VoRHn/8uzoQ==}
@@ -5663,7 +5663,7 @@ snapshots:
       '@tiptap/extensions': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
       '@tiptap/pm': 3.31.4
 
-  '@tricc/capabilities-fhir@1.0.0': {}
+  '@tricc/capabilities-fhir@1.0.1': {}
 
   '@tricc/capabilities-xlsform-cdss@1.0.0':
     dependencies:

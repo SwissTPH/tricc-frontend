@@ -71,15 +71,15 @@ const by = (issues: ReturnType<typeof checkCapabilities>, rule: string) =>
   issues.filter((i) => i.rule === rule).map((i) => i.message)
 
 describe('the drawing checked against its active statements', () => {
-  it('FHIR: Max in a condition (inline), once per active statement; the calculation is fine; the strict one warns about the table', () => {
+  it('FHIR: Max in a condition (inline), once per active statement; the calculation is fine; FHIR 1.0.1 reads tables (decision_table_calls), so no table limit', () => {
     const issues = checkCapabilities(
       project(['@tricc/capabilities-fhir', '@acme/capabilities-fhir-strict']),
     )
     expect(by(issues, 'output.unsupported')).toEqual([
-      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.0.0).",
+      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.0.1).",
       "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@acme/capabilities-fhir-strict@1.0.0).",
     ])
-    expect(by(issues, 'output.limit')).toHaveLength(2)
+    expect(by(issues, 'output.limit')).toEqual([])
     expect(by(issues, 'output.no-statement')).toEqual([
       'XLSFormCHTStrategy has no active capability statement: it is built unchecked.',
     ])

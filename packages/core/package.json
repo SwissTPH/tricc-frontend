@@ -58,7 +58,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tricc/capabilities-fhir": "1.0.0",
+    "@tricc/capabilities-fhir": "1.0.1",
     "@tricc/capabilities-xlsform": "1.0.0",
     "@tricc/capabilities-xlsform-cdss": "1.0.0",
     "@tricc/capabilities-xlsform-cht": "1.0.0",
