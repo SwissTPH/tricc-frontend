@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useEffect } from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { StrictMode, useEffect } from 'react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import type { CollaborationSession } from '@tricc/core'
 import { MemoryCollaboration, MemoryPresenceHub } from '@tricc/adapters-memory'
 import {
@@ -51,6 +51,8 @@ function Writer({ onWriter }: { onWriter: (w: Write) => void }) {
   useEffect(() => onWriter(w), [w, onWriter])
   return null
 }
+
+afterEach(cleanup)
 
 describe('throttledWriter', () => {
   beforeEach(() => {
@@ -137,6 +139,21 @@ describe('PresenceProvider', () => {
     expect(screen.getByTestId('peer-ana')).toHaveTextContent('Ana a1')
     await act(() => ana.disconnect())
     expect(screen.queryByTestId('peer-ana')).toBeNull()
+  })
+
+  it('keeps following changes under StrictMode (effects run twice)', async () => {
+    const { ana, bo } = await twoSessions()
+    render(
+      <StrictMode>
+        <PresenceProvider session={bo}>
+          <Peers />
+        </PresenceProvider>
+      </StrictMode>,
+    )
+    act(() => ana.setPresence?.({ activityId: 'a1' }))
+    expect(screen.getByTestId('peer-ana')).toHaveTextContent('Ana a1')
+    act(() => ana.setPresence?.({ activityId: 'a2' }))
+    expect(screen.getByTestId('peer-ana')).toHaveTextContent('Ana a2')
   })
 
   it('writes through the session, throttled, to the other person', async () => {

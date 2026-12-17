@@ -101,10 +101,13 @@ export function peersOf(session: CollaborationSession): Peer[] {
 function createStore(session: CollaborationSession): PresenceStore {
   let snapshot = peersOf(session)
   const listeners = new Set<() => void>()
-  const off = session.onParticipantsChange(() => {
+  const changed = () => {
     snapshot = peersOf(session)
     for (const l of [...listeners]) l()
-  })
+  }
+  // Listen to the session while someone listens here, not for the store's whole life: React's
+  // StrictMode runs effects twice, and a store cleaned up in between must still follow changes.
+  let off: (() => void) | undefined
   // What this person last sent, so a patch that changes nothing is not sent again.
   let mine: Presence = {}
   const throttle = session.setPresence
@@ -113,7 +116,18 @@ function createStore(session: CollaborationSession): PresenceStore {
   return {
     subscribe: (cb) => {
       listeners.add(cb)
-      return () => listeners.delete(cb)
+      if (!off) {
+        off = session.onParticipantsChange(changed)
+        // Whatever changed before this subscription is read now.
+        snapshot = peersOf(session)
+      }
+      return () => {
+        listeners.delete(cb)
+        if (listeners.size === 0) {
+          off?.()
+          off = undefined
+        }
+      }
     },
     peers: () => snapshot,
     write: throttle
@@ -124,11 +138,8 @@ function createStore(session: CollaborationSession): PresenceStore {
           throttle.write(patch)
         }
       : noop,
-    dispose: () => {
-      throttle?.flush()
-      off()
-      listeners.clear()
-    },
+    // Sends what is waiting; the store stays usable (StrictMode mounts the provider twice).
+    dispose: () => throttle?.flush(),
   }
 }
 
