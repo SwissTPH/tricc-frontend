@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                         |
 | ----------------- | --------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-18, in conversation)                                                        |
+| **Status**        | Implemented (2026-12-18, in conversation)                                                     |
 | **Branch target** | `fix/173-proposals-not-live` → `develop`                                                      |
 | **Scope**         | `@tricc/editor` (proposal provider, `ProposalFilesPort`), platform `apps/web`, `services/server` (cross-repo) |
 | **Issue**         | #173                                                                                          |
@@ -108,13 +108,13 @@ Rules, for a provider with a `ProposalFilesPort`:
 
 ### 3. Code checklist
 
-- [ ] `context.tsx`: `ProposalFilesPort.subscribe?`; `ProposalsApi.sync`, `changedElsewhere`,
+- [x] `context.tsx`: `ProposalFilesPort.subscribe?`; `ProposalsApi.sync`, `changedElsewhere`,
       `reload`; `sync` / `readFiles` / `replace` / `drop` replace the one-time effect; `dirty`
       and `writing` track unsaved edits (`persist` and `remove` count as writes).
-- [ ] `Proposals.tsx`: the Proposals button calls `sync()` as the list opens; a row in
+- [x] `Proposals.tsx`: the Proposals button calls `sync()` as the list opens; a row in
       `changedElsewhere` shows the note and Reload it (`proposal-changed-elsewhere`,
       `proposal-reload`).
-- [ ] Platform: `apiProposalFiles.subscribe` on the `proposals` event
+- [x] Platform: `apiProposalFiles.subscribe` on the `proposals` event
       (`tricc_platform/fix/20261218-proposals-live.md`).
 
 ### 4. Tests

@@ -129,7 +129,11 @@ export function ProposalsButton() {
         type="button"
         className="tricc-discuss-button"
         data-testid="proposals-button"
-        onClick={() => setListOpen(true)}
+        onClick={() => {
+          setListOpen(true)
+          // What the server has now: someone else (an assistant, a colleague) may have added one.
+          void proposals.sync()
+        }}
       >
         Proposals{openCount > 0 ? ` (${openCount})` : ''}
       </button>
@@ -282,6 +286,20 @@ export function ProposalsDialog({
                 </span>
                 {proposals.active?.id === p.id && <em> (editing)</em>}
               </div>
+              {proposals.changedElsewhere.includes(p.id) && (
+                <p className="tricc-proposal-panel__error" data-testid="proposal-changed-elsewhere">
+                  Changed elsewhere since your last edits here, which are not saved yet.{' '}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="proposal-reload"
+                    onClick={() => run(() => proposals.reload(p.id))}
+                  >
+                    Reload it
+                  </Button>
+                </p>
+              )}
               {p.summary && <p>{p.summary}</p>}
               <p className="tricc-proposal-list__meta">
                 {authorsText(p)} · {new Date(p.updatedAt).toLocaleString()}
