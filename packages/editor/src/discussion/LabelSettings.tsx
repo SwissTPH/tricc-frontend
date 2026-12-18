@@ -74,7 +74,7 @@ export function LabelSettings() {
   return (
     <fieldset className="tricc-label-settings" disabled={!canChange}>
       <legend>Discussion labels</legend>
-      <p>Saved with the project. A new project starts with these five.</p>
+      <p>Saved with the project. A new project starts with these.</p>
       <ul>
         {labels.map((label) => (
           <LabelRow

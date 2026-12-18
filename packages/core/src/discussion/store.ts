@@ -237,7 +237,7 @@ function pushEvent(m: Y.Map<unknown>, event: DiscussionEvent): void {
   ;(m.get('events') as Y.Array<Y.Map<unknown>>).push([eventToY(event)])
 }
 
-/** The five labels are written once, with the first discussion. A later removal stays removed. */
+/** The default labels are written once, with the first discussion. A later removal stays removed. */
 function ensureDefaults(doc: Y.Doc): void {
   const labels = labelArray(doc)
   if (labels.length > 0) return

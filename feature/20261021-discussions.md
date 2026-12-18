@@ -68,8 +68,9 @@ did it and when.
 
 ### Labels
 
-Labels such as _Question_, _Decision_, _Clinical review_, _Translation_ or _Problem_ sort
-discussions. Each project has its own list, in its settings. A new project starts with those five.
+Labels such as _Question_, _Decision_, _Clinical review_, _Translation_, _Problem_, _Comment_ or
+_Note_ sort discussions. _Comment_ and _Note_ are for others to read and need no answer. Each
+project has its own list, in its settings. A new project starts with those seven.
 
 ### Saved with the project
 
@@ -262,6 +263,8 @@ labels:
   - { id: clinical-review, name: Clinical review, color: pink }
   - { id: translation, name: Translation, color: yellow }
   - { id: problem, name: Problem, color: grey }
+  - { id: comment, name: Comment, color: blue }
+  - { id: note, name: Note, color: yellow }
 ```
 
 **Why one file per discussion, and not inside the activity files**
@@ -279,7 +282,7 @@ labels:
   deleted discussion's file is removed on save.
 - A project without discussions writes no `discussions/` folder, so existing projects save
   byte-identically.
-- `labels.yaml` is written once the project has a discussion or a label of its own. The five
+- `labels.yaml` is written once the project has a discussion or a label of its own. The seven
   defaults are added when the first discussion is created.
 - `readProject` reads `discussions/*.discussion.yaml` and `discussions/labels.yaml` with zod schemas
   (`format/schema/discussion.ts`). An unreadable file is reported and left on disk, never deleted.
