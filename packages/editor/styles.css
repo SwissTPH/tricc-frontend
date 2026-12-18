@@ -3151,8 +3151,8 @@ ol.tricc-segment-rows > li::before {
   font-size: 12px;
 }
 .tricc-cql__table {
-  background: var(--tricc-primary-soft);
-  color: var(--tricc-primary-text);
+  background: var(--tricc-syntax-calc-bg);
+  color: var(--tricc-syntax-calc-text);
   padding: 0 6px;
 }
 .tricc-cql__read .is-linked,

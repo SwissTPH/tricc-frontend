@@ -61,6 +61,8 @@ export function tokens(scheme: Scheme): Record<string, string> {
     'syntax-operator': s.textMuted,
     'syntax-name-bg': x.nameBg,
     'syntax-name-text': x.nameText,
+    'syntax-calc-bg': x.calcBg,
+    'syntax-calc-text': x.calcText,
 
     'mark-hint-bg': m.hintBg,
     'mark-hint-text': m.hintText,
