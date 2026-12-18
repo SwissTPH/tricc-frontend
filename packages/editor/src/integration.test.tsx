@@ -469,6 +469,23 @@ describe('project overview', () => {
     expect(screen.getByTestId('unassigned-triage')).toBeInTheDocument()
   })
 
+  it('does not list an activity a segment calls as unassigned', async () => {
+    const project = seed()
+    project.activities['triage-process'] = createProcessActivity({
+      id: 'triage-process',
+      process: 'triage',
+      title: 'Triage',
+      calls: ['triage'],
+    })
+    project.interventions = [
+      { id: 'sick-child', name: 'sick-child', activities: [{ ref: 'triage-process' }] },
+    ]
+    const h = await harness(project)
+    renderWith(h, <ProjectOverview />)
+    expect(screen.queryByTestId('unassigned-triage')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('info-unassigned')).not.toBeInTheDocument()
+  })
+
   it('marks a process shared between two interventions', async () => {
     const project = seed()
     project.activities['triage-process'] = createProcessActivity({

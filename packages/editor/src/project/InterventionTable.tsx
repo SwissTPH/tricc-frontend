@@ -15,7 +15,14 @@ import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import { collectLabels, processOf, resolve, type Intervention, type Project } from '@tricc/core'
+import {
+  collectLabels,
+  processOf,
+  resolve,
+  unassignedActivities,
+  type Intervention,
+  type Project,
+} from '@tricc/core'
 import { ActivityDiscussMarks } from '../discussion/DiscussionMark.js'
 import { Icon } from '../theme/Icon.js'
 import { InterventionDialog, segmentsOf } from './InterventionEditor.js'
@@ -76,13 +83,8 @@ export function InterventionTable({
     () => collectLabels(project.interventions.map((iv) => iv.labels)),
     [project.interventions],
   )
-  const unassigned = useMemo(
-    () =>
-      Object.keys(project.activities)
-        .filter((id) => !usage.has(id))
-        .sort(),
-    [project.activities, usage],
-  )
+  // Activities a segment calls are reached through it, so they are not unassigned.
+  const unassigned = useMemo(() => unassignedActivities(project), [project])
   const rows = project.interventions.filter(matches(query, labels, lang))
   const filtering = query.trim() !== '' || labels.length > 0
   const groupIds = [...project.interventions.map((iv) => iv.id), UNASSIGNED]
