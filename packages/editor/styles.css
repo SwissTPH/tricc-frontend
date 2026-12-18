@@ -7,10 +7,10 @@
  */
 
 :root {
-  /* Shared dialog widths: twice the old 22rem / 28rem, never wider than the screen minus a
-     16px gutter on each side. Dialogs are portalled to <body>, so these live on :root. */
-  --tricc-modal-width: min(44rem, calc(100vw - 32px));
-  --tricc-modal-width-wide: min(56rem, calc(100vw - 32px));
+  /* Shared dialog width: 900px, never wider than the screen minus a 16px gutter on each
+     side. Dialogs are portalled to <body>, so these live on :root. */
+  --tricc-modal-width: min(900px, calc(100vw - 32px));
+  --tricc-modal-width-wide: min(900px, calc(100vw - 32px));
 }
 
 .tricc-editor {

@@ -15,7 +15,7 @@ import {
 } from '@tricc/core'
 import { useCanWrite, useCapability, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { InterventionTable } from './InterventionTable.js'
-import { BinIcon, ConfirmDelete, GearIcon } from '../components/Dialog.js'
+import { BinIcon, CloseIcon, ConfirmDelete, GearIcon } from '../components/Dialog.js'
 import { AliasSettings } from '../tables/AliasSettings.js'
 import { SharingSettings } from './SharingSettings.js'
 import { LabelSettings } from '../discussion/LabelSettings.js'
@@ -672,7 +672,20 @@ function ProjectSettings({
             onSave({ title: name, code: code.trim(), labels, owner, languages, audit })
         }}
       >
-        <h2 id="project-settings-title">Project settings</h2>
+        <div className="tricc-library-modal__header">
+          <h2 id="project-settings-title">Project settings</h2>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            type="button"
+            aria-label="Close"
+            title="Close"
+            data-testid="project-settings-close"
+            onClick={onClose}
+          >
+            <CloseIcon />
+          </Button>
+        </div>
         <label htmlFor="project-title">Name</label>
         <Input
           ref={inputRef}
