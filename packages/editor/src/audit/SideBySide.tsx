@@ -31,6 +31,14 @@ export function SideBySide({
   )
   return (
     <table className="tricc-side-by-side" data-testid={testId}>
+      {/* A fixed layout takes its widths from the first row, the two-column headings: without
+          these the line numbers get as much room as the text. */}
+      <colgroup>
+        <col className="tricc-side-by-side__no-col" />
+        <col />
+        <col className="tricc-side-by-side__no-col" />
+        <col />
+      </colgroup>
       <thead>
         <tr>
           <th colSpan={2}>{labels[0]}</th>
