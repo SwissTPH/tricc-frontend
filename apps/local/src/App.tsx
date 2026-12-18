@@ -163,12 +163,8 @@ function Shell({
       />
       <main>
         {children}
-        {/* Over the page, not in its place: the page keeps its state while they are open. */}
-        {prefs.open && (
-          <div className="tricc-preferences-overlay">
-            <Preferences local={local} onClose={prefs.close} />
-          </div>
-        )}
+        {/* A dialog over the page, not in its place: the page keeps its state while open. */}
+        {prefs.open && <Preferences local={local} onClose={prefs.close} />}
       </main>
     </>
   )
@@ -437,31 +433,14 @@ function Preferences({ local, onClose }: { local: LocalRuntime; onClose: () => v
   const [editingTypes, setEditingTypes] = useState(false)
   const [diagramStyle, setDiagramStyle] = useState(local.preferences.current().diagramStyle)
   const [nodeGap, setNodeGap] = useState(String(local.preferences.current().nodeGap))
-  useEffect(() => {
-    // The concept types dialog handles its own Escape; this one only closes the page.
-    if (editingTypes) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [editingTypes, onClose])
   return (
-    <div data-testid="preferences" role="region" aria-labelledby="preferences-heading">
-      <div className="tricc-preferences__header">
-        <h1 id="preferences-heading">Preferences</h1>
-        <Button
-          variant="outline"
-          size="sm"
-          type="button"
-          data-testid="preferences-close"
-          onClick={onClose}
-        >
-          Close
-        </Button>
-      </div>
+    // While the concept types dialog is open, Escape and its Close are its own: this one stays.
+    <Dialog
+      testId="preferences"
+      titleId="preferences-heading"
+      title="Preferences"
+      onClose={editingTypes ? () => {} : onClose}
+    >
       <div className="tricc-form-grid">
         <h2>You</h2>
         {/* No accounts and no authentication - a display name, used for authorship. */}
@@ -650,7 +629,13 @@ function Preferences({ local, onClose }: { local: LocalRuntime; onClose: () => v
             : 'This browser cannot write to a folder, so projects are kept in browser storage.'}
         </p>
       </div>
-    </div>
+      {/* Every setting is kept as it changes; Done only closes. */}
+      <div className="tricc-library-modal__actions tricc-preferences__actions">
+        <Button size="sm" type="button" data-testid="preferences-done" onClick={onClose}>
+          Done
+        </Button>
+      </div>
+    </Dialog>
   )
 }
 

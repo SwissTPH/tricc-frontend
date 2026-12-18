@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import AppBar from '@mui/material/AppBar'
+import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
+import ListSubheader from '@mui/material/ListSubheader'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Toolbar from '@mui/material/Toolbar'
@@ -25,7 +27,7 @@ export const APP_NAME = 'DrawTricc'
 
 /**
  * The ribbon above every page: the app name (or where the author is), the open project's
- * tools, the editing-mode menu, notifications and preferences.
+ * tools, the editing-mode menu, notifications and the profile menu (with Preferences).
  */
 export function TopBar({
   local,
@@ -123,18 +125,69 @@ export function TopBar({
         <div className="tricc-topbar__project">{tools}</div>
         <ModeMenu local={local} />
         {bell}
-        <Tooltip title={prefs.open ? 'Close preferences' : 'Preferences'}>
-          <IconButton
-            data-testid="nav-preferences"
-            aria-label="Preferences"
-            aria-pressed={prefs.open}
-            onClick={prefs.toggle}
-          >
-            <Icon name="settings" />
-          </IconButton>
-        </Tooltip>
+        <ProfileMenu local={local} onPreferences={prefs.toggle} />
       </Toolbar>
     </AppBar>
+  )
+}
+
+/**
+ * The author's initials (or a person icon before a name is set), opening a menu with who they
+ * are and Preferences. There is no account: the name is the display name from Preferences.
+ */
+function ProfileMenu({ local, onPreferences }: { local: LocalRuntime; onPreferences: () => void }) {
+  const [name, setName] = useState(local.identity.current().displayName)
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  useEffect(
+    () => local.identity.onChange(() => setName(local.identity.current().displayName)),
+    [local],
+  )
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join('')
+  return (
+    <>
+      <Tooltip title={name.trim() || 'Profile'}>
+        <IconButton
+          data-testid="profile-menu"
+          aria-label="Profile and preferences"
+          aria-haspopup="menu"
+          aria-expanded={anchor ? 'true' : undefined}
+          onClick={(e) => setAnchor(e.currentTarget)}
+        >
+          <Avatar sx={{ width: 28, height: 28, fontSize: 13, bgcolor: 'primary.main' }}>
+            {initials || <Icon name="person" size={18} />}
+          </Avatar>
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <ListSubheader data-testid="profile-name" sx={{ lineHeight: '32px' }}>
+          {name.trim() || 'No name set'}
+        </ListSubheader>
+        <MenuItem
+          data-testid="nav-preferences"
+          onClick={() => {
+            setAnchor(null)
+            onPreferences()
+          }}
+        >
+          <ListItemIcon>
+            <Icon name="settings" />
+          </ListItemIcon>
+          <ListItemText primary="Preferences" />
+        </MenuItem>
+      </Menu>
+    </>
   )
 }
 

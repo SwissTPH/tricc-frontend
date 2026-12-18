@@ -27,6 +27,12 @@ test.beforeEach(async ({ page }) => {
   await page.reload()
 })
 
+/** Preferences are in the profile menu of the top bar. */
+async function openPreferences(page: Page): Promise<void> {
+  await page.getByTestId('profile-menu').click()
+  await page.getByTestId('nav-preferences').click()
+}
+
 async function newActivity(page: Page, name: string): Promise<void> {
   await page.getByTestId('new-project').click()
   await page.getByTestId('new-project-name').fill(name)
@@ -968,7 +974,7 @@ test('node text wraps to three lines by default, and the full text is on hover',
 })
 
 test('the lines-per-node preference changes how much text a node shows', async ({ page }) => {
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await page.getByTestId('pref-label-lines').fill('5')
   await page.getByTestId('preferences-close').click()
   await newActivity(page, 'Five lines guideline')
@@ -978,7 +984,7 @@ test('the lines-per-node preference changes how much text a node shows', async (
   expect(await visibleLines(page, 'node-n-integer-label')).toBe(5)
 })
 
-test('Preferences open over the activity and close back to it: button, icon and Escape', async ({
+test('Preferences open over the activity and close back to it: X, Done and Escape', async ({
   page,
 }) => {
   await newActivity(page, 'Close preferences guideline')
@@ -988,10 +994,9 @@ test('Preferences open over the activity and close back to it: button, icon and 
   const crumb = page.getByTestId(`crumb-${FIRST_ACTIVITY}`)
   await expect(crumb).toBeVisible()
 
-  // Button: the change shows on the diagram at once, and the activity and selection stay.
-  await page.getByTestId('nav-preferences').click()
+  // X: the change shows on the diagram at once, and the activity and selection stay.
+  await openPreferences(page)
   await expect(page.getByTestId('preferences')).toBeVisible()
-  await expect(page.getByTestId('nav-preferences')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('pref-label-lines').fill('5')
   await page.getByTestId('preferences-close').click()
   await expect(page.getByTestId('preferences')).toHaveCount(0)
@@ -999,15 +1004,15 @@ test('Preferences open over the activity and close back to it: button, icon and 
   await expect(page.getByTestId('field-label')).toHaveValue(LONG_LABEL)
   expect(await visibleLines(page, 'node-n-integer-label')).toBe(5)
 
-  // The icon toggles.
-  await page.getByTestId('nav-preferences').click()
+  // Done, at the bottom.
+  await openPreferences(page)
   await expect(page.getByTestId('preferences')).toBeVisible()
-  await page.getByTestId('nav-preferences').click()
+  await page.getByTestId('preferences-done').click()
   await expect(page.getByTestId('preferences')).toHaveCount(0)
   await expect(page.getByTestId('field-label')).toHaveValue(LONG_LABEL)
 
   // Escape.
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await expect(page.getByTestId('preferences')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('preferences')).toHaveCount(0)
@@ -1015,17 +1020,21 @@ test('Preferences open over the activity and close back to it: button, icon and 
   await expect(page.getByTestId('field-label')).toHaveValue(LONG_LABEL)
 })
 
-test('Preferences are centred in the area under the top bar', async ({ page }) => {
+test('Preferences are a dialog at most 900px wide: X at the top right, Done at the bottom', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1600, height: 900 })
-  await page.getByTestId('nav-preferences').click()
-  const area = (await page.getByTestId('preferences').boundingBox())!
+  await openPreferences(page)
+  const card = (await page.getByTestId('preferences').boundingBox())!
+  expect(card.width).toBeLessThanOrEqual(900)
+  expect(card.width).toBeGreaterThan(880)
   const close = (await page.getByTestId('preferences-close').boundingBox())!
-  const heading = (await page.locator('#preferences-heading').boundingBox())!
-  // The column is 60rem wide: the space left of the heading matches the space right of Close.
-  const left = heading.x - area.x
-  const right = area.x + area.width - (close.x + close.width)
-  expect(left).toBeGreaterThan(100)
-  expect(Math.abs(left - right)).toBeLessThan(24)
+  const done = (await page.getByTestId('preferences-done').boundingBox())!
+  expect(close.x + close.width).toBeGreaterThan(card.x + card.width - 40)
+  expect(close.y).toBeLessThan(card.y + 40)
+  // Done stays at the bottom of the card even though the settings scroll.
+  expect(done.y + done.height).toBeGreaterThan(card.y + card.height - 40)
+  expect(done.y + done.height).toBeLessThanOrEqual(card.y + card.height + 1)
 })
 
 test('a direct link to Preferences opens them over the home page, and Close goes home', async ({
@@ -1040,7 +1049,7 @@ test('a direct link to Preferences opens them over the home page, and Close goes
 })
 
 test('tidy layout spaces tall nodes without overlap', async ({ page }) => {
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await page.getByTestId('pref-label-lines').fill('6')
   await page.getByTestId('preferences-close').click()
   await newActivity(page, 'Tidy tall guideline')
@@ -1064,7 +1073,7 @@ test('tidy layout spaces tall nodes without overlap', async ({ page }) => {
 test('the node-gap preference sets how far apart tidy layout puts side-by-side nodes', async ({
   page,
 }) => {
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await expect(page.getByTestId('pref-node-gap')).toHaveValue('108')
   // A gap as wide as a node, so the check does not depend on the zoom.
   await page.getByTestId('pref-node-gap').fill('200')
