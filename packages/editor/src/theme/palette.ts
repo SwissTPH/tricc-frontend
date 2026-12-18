@@ -290,6 +290,9 @@ export const syntax: ByScheme<{
   number: string
   nameBg: string
   nameText: string
+  /** Decision tables and calculate functions: teal, so they never read as an error. */
+  calcBg: string
+  calcText: string
 }> = {
   light: {
     keyword: blue[700],
@@ -297,6 +300,8 @@ export const syntax: ByScheme<{
     number: teal[700],
     nameBg: violet[100],
     nameText: violet[900],
+    calcBg: teal[50],
+    calcText: teal[800],
   },
   dark: {
     keyword: blue[400],
@@ -304,6 +309,8 @@ export const syntax: ByScheme<{
     number: teal[300],
     nameBg: violet[950],
     nameText: violet[200],
+    calcBg: teal[950],
+    calcText: teal[300],
   },
 }
 
