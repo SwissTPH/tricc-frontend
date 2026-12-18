@@ -12,6 +12,7 @@ import {
   type Issue,
   type IssueLocation,
   type Project,
+  unassignedActivities,
 } from '@tricc/core'
 import { useCanWrite, useCapability, useMutate, useProjectSnapshot } from '../runtime/context.js'
 import { InterventionTable } from './InterventionTable.js'
@@ -139,7 +140,7 @@ export function ProjectOverview({
     {
       id: 'info',
       label: 'Info',
-      content: <ProjectInfo project={project} usage={usage} onShowView={onShowView} />,
+      content: <ProjectInfo project={project} onShowView={onShowView} />,
     },
     ...(canDiscuss
       ? [
@@ -331,11 +332,9 @@ export type OverviewView =
 /** What the project holds, at a glance; each count opens its view when the host has one. */
 function ProjectInfo({
   project,
-  usage,
   onShowView,
 }: {
   project: Project
-  usage: Map<string, string[]>
   onShowView?: (view: OverviewView) => void
 }) {
   const activities = Object.values(project.activities)
@@ -347,7 +346,7 @@ function ProjectInfo({
     0,
   )
   const images = Object.keys(project.images ?? {}).length
-  const unassigned = activities.filter((a) => !usage.has(a.id)).length
+  const unassigned = unassignedActivities(project).length
   const row = (icon: string, label: string, count: number, testId: string, view?: OverviewView) => (
     <li key={testId} data-testid={`info-${testId}`}>
       <Icon name={icon} size={18} />

@@ -1,4 +1,4 @@
-import type { Activity, TriccNode } from './types.js'
+import type { Activity, Project, TriccNode } from './types.js'
 
 /**
  * Activities come in two kinds, and the difference is structural rather than a flag.
@@ -115,4 +115,20 @@ export function calledActivities(activity: Activity): string[] {
     if ((node?.type === 'goto' || node?.type === 'block') && node.link) out.push(node.link)
   }
   return out
+}
+
+/**
+ * The activities no intervention reaches, sorted by id. An activity counts as used when an
+ * intervention lists it or another activity calls it (a segment's call, a `goto` or a block
+ * node). Building blocks are never listed, so they are left out: an unused one is reported
+ * as such by validation.
+ */
+export function unassignedActivities(project: Project): string[] {
+  const used = new Set<string>()
+  for (const iv of project.interventions) for (const ref of iv.activities) used.add(ref.ref)
+  for (const activity of Object.values(project.activities))
+    for (const id of calledActivities(activity)) used.add(id)
+  return Object.keys(project.activities)
+    .filter((id) => !used.has(id) && activityKind(project.activities[id]!) !== 'block')
+    .sort()
 }

@@ -1,5 +1,5 @@
 import type { Project } from '../model/types.js'
-import { activityKind, calledActivities } from '../model/activity-kind.js'
+import { activityKind, calledActivities, unassignedActivities } from '../model/activity-kind.js'
 import { linkOutTarget } from '../model/links.js'
 import { createTaskPairs } from '../model/create-task.js'
 import { ucumSeconds } from '../model/event-start.js'
@@ -497,18 +497,7 @@ function validateInterventions(project: Project): Issue[] {
   // Orphaned activities are a normal mid-authoring state, so this is information, not a
   // warning - but hiding it is how work gets lost. A normal activity called by a process
   // activity is not orphaned, even though no intervention names it directly.
-  const called = new Set<string>()
-  for (const activity of Object.values(project.activities)) {
-    for (const id of calledActivities(activity)) called.add(id)
-  }
-  for (const id of Object.keys(project.activities).sort()) {
-    // A building block is used, never listed: an unused one is reported as such.
-    if (
-      usedActivities.has(id) ||
-      called.has(id) ||
-      activityKind(project.activities[id]!) === 'block'
-    )
-      continue
+  for (const id of unassignedActivities(project)) {
     issues.push(
       issue(
         'activity.unassigned',
