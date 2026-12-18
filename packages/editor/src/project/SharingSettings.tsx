@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   ORG_ACCESS_ROLES,
   SHARING_ROLES,
@@ -14,9 +14,9 @@ import { errorMessage } from '../lib/error-message.js'
  * Sharing, in Project settings: the organisation-wide role, the people with access, and the
  * pending people waiting for validation (tricc_platform feature/20261216-organisations-sharing.md
  * §6). Rendered only when the runtime has a sharing port (the platform); read-only without
- * `project.share`.
+ * `project.share`. `action` is the host's invite command, shown beside "People with access".
  */
-export function SharingSettings() {
+export function SharingSettings({ action }: { action?: ReactNode } = {}) {
   const runtime = useRuntime()
   const project = useMainProject()
   const sharing = runtime.sharing
@@ -85,7 +85,10 @@ export function SharingSettings() {
               </select>
             </>
           )}
-          <h4>People with access</h4>
+          <div className="tricc-sharing__heading">
+            <h4>People with access</h4>
+            {action}
+          </div>
           <ul className="tricc-sharing__people" data-testid="sharing-members">
             {state.members.map((person) => (
               <li key={person.id} data-testid="sharing-member">

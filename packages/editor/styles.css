@@ -4137,6 +4137,22 @@ figcaption .tricc-activity-diff--removed {
 .tricc-sharing {
   margin-top: 1rem;
 }
+.tricc-sharing__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tricc-sharing__heading h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+.tricc-project-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
 .tricc-sharing__people {
   list-style: none;
   padding: 0;
