@@ -3754,8 +3754,10 @@ ul.tricc-aliases {
   color: var(--tricc-text-muted);
   border-bottom: 1px solid var(--tricc-border);
 }
+.tricc-side-by-side__no-col {
+  width: 3.5em;
+}
 .tricc-side-by-side__no {
-  width: 3em;
   color: var(--tricc-text-faint);
   text-align: right;
   padding-right: 6px;

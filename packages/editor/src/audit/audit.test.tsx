@@ -83,6 +83,14 @@ describe('audit log in the editor', () => {
     const table = within(row).getByTestId('side-by-side')
     expect(table).toHaveTextContent('"en": "Triage"')
     expect(table).toHaveTextContent('"en": "Danger signs"')
+    // Fixed table layout: the widths come from the colgroup, the line numbers stay narrow.
+    const cols = table.querySelectorAll('colgroup > col')
+    expect([...cols].map((c) => c.className)).toEqual([
+      'tricc-side-by-side__no-col',
+      '',
+      'tricc-side-by-side__no-col',
+      '',
+    ])
   })
 
   it('opens the History of one element', async () => {
