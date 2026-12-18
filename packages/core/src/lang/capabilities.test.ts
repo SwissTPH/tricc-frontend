@@ -77,7 +77,7 @@ const by = (issues: ReturnType<typeof checkCapabilities>, rule: string) =>
   issues.filter((i) => i.rule === rule).map((i) => i.message)
 
 describe('the drawing checked against its active statements', () => {
-  it('FHIR: Max in a condition (inline), once per active statement; the calculation is fine; FHIR 1.0.1 reads tables (decision_table_calls), so no table limit', () => {
+  it('FHIR: Max in a condition (inline), once per active statement; the calculation is fine; FHIR 1.1.0 reads tables (decision_table_calls), so no table limit', () => {
     const issues = checkCapabilities(
       project(
         ['@tricc/capabilities-fhir', '@acme/capabilities-fhir-strict'],
@@ -85,7 +85,7 @@ describe('the drawing checked against its active statements', () => {
       ),
     )
     expect(by(issues, 'output.unsupported')).toEqual([
-      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.0.1).",
+      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.1.0).",
       "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@acme/capabilities-fhir-strict@1.0.0).",
     ])
     expect(by(issues, 'output.limit')).toEqual([])
@@ -101,8 +101,8 @@ describe('the drawing checked against its active statements', () => {
       'output.unsupported',
     )
     expect(messages).toEqual([
-      "'young_note' (check) reads #age_months, a retrieval from the patient context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.0.0).",
-      "'prev_weight' (check) is a prefilled value from the history context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.0.0).",
+      "'young_note' (check) reads #age_months, a retrieval from the patient context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.1.0).",
+      "'prev_weight' (check) is a prefilled value from the history context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.1.0).",
     ])
   })
 

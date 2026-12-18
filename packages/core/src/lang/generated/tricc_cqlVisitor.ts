@@ -1,5 +1,5 @@
 // @ts-nocheck
-// tricc-lang 1.2.0 (@tricc/lang)
+// tricc-lang 1.3.0 (@tricc/lang)
 // SPDX-License-Identifier: MPL-2.0
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a
 // copy of the MPL was not distributed with this file, You can obtain one at

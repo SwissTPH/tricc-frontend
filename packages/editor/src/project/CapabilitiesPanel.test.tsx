@@ -29,21 +29,26 @@ const STATEMENTS = {
 }
 const fixture = (name: keyof typeof STATEMENTS): Statement =>
   JSON.parse(fs.readFileSync(STATEMENTS[name], 'utf8'))
+/** A FHIR version newer than the installed statement, whatever that is. */
+const FHIR_NEXT = ((v: string) => {
+  const [major, minor] = v.split('.').map(Number)
+  return `${major}.${minor! + 1}.0`
+})(fixture('fhir').version)
 
 /** A registry in memory: the published statements, by package and version. Never the network. */
 function mockRegistry(calls: string[]): CapabilityRegistryFactory {
   const xlsform = fixture('xlsform')
   const cdss = fixture('xlsform-cdss')
   const fhir = fixture('fhir')
-  const fhir11: Statement = {
+  const fhirNext: Statement = {
     ...fhir,
-    version: '1.1.0',
+    version: FHIR_NEXT,
     operators: { ...fhir.operators, MAX: ['inline', 'library'] },
   }
   const published: Record<string, Statement[]> = {
     [xlsform.id]: [xlsform],
     [cdss.id]: [cdss],
-    [fhir.id]: [fhir, fhir11],
+    [fhir.id]: [fhir, fhirNext],
   }
   return (source, token) => {
     calls.push(`${source}${token ? `:${token}` : ''}`)
@@ -165,8 +170,8 @@ describe('the Outputs tab', () => {
       ['@tricc/capabilities-xlsform', false, 'npm'],
     ])
     expect(Object.keys(project().capabilityFiles!)).toEqual([
-      'capabilities/@tricc/capabilities-xlsform-cdss@1.0.0.json',
-      'capabilities/@tricc/capabilities-xlsform@1.0.0.json',
+      `capabilities/@tricc/capabilities-xlsform-cdss@${fixture('xlsform-cdss').version}.json`,
+      `capabilities/@tricc/capabilities-xlsform@${fixture('xlsform').version}.json`,
     ])
 
     await user.click(screen.getByTestId('output-tick-XLSFormStrategy'))
@@ -198,7 +203,7 @@ describe('the Outputs tab', () => {
     await user.click(screen.getByTestId('capability-apply'))
     await waitFor(() =>
       expect(h.open.document.snapshot().capabilities![0]).toMatchObject({
-        version: '1.1.0',
+        version: FHIR_NEXT,
         active: true,
       }),
     )
