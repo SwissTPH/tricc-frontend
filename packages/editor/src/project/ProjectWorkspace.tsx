@@ -70,6 +70,8 @@ export function ProjectWorkspace({
   deleteNote,
   route,
   onRouteChange,
+  settingsActions,
+  shareAction,
   frame,
 }: {
   project?: OpenProject
@@ -90,6 +92,10 @@ export function ProjectWorkspace({
   route?: WorkspaceRoute
   /** The author moved somewhere else in the project. The host puts it in its URL. */
   onRouteChange?: (route: WorkspaceRoute) => void
+  /** Host commands shown in Project settings (export, versions, assistants), not in its top bar. */
+  settingsActions?: ReactNode
+  /** The host's invite command, shown in Project settings beside the people with access. */
+  shareAction?: ReactNode
   frame: (parts: ProjectWorkspaceFrame) => ReactNode
 }) {
   useEffect(prefetchLang, [])
@@ -500,6 +506,8 @@ export function ProjectWorkspace({
             initialSettingsOpen={initialSettingsOpen}
             deleteNote={deleteNote}
             onDelete={onDelete}
+            settingsActions={settingsActions}
+            shareAction={shareAction}
           />
         )}
       </OpenTableContext.Provider>

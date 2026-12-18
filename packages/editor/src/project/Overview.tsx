@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   activityKind,
@@ -50,6 +50,8 @@ export function ProjectOverview({
   initialSettingsOpen = false,
   focusIntervention,
   onFocusHandled,
+  settingsActions,
+  shareAction,
 }: {
   /** Open the question named by an expression. */
   onOpen?: (activityId: string, nodeId: string) => void
@@ -73,6 +75,10 @@ export function ProjectOverview({
   focusIntervention?: { id: string; seq: number }
   /** The pick `seq` has been revealed: the host may forget it. */
   onFocusHandled?: (seq: number) => void
+  /** Host commands shown in Project settings (export, versions, assistants). */
+  settingsActions?: ReactNode
+  /** The host's invite command, shown beside the people with access. */
+  shareAction?: ReactNode
 } = {}) {
   const project = useProjectSnapshot()
   const canWrite = useCanWrite()
@@ -268,6 +274,8 @@ export function ProjectOverview({
       {settingsOpen && (
         <ProjectSettings
           readOnly={!canWrite}
+          actions={settingsActions}
+          shareAction={shareAction}
           onClose={closeSettings}
           onSave={(draft) => {
             mutate((tx) => {
@@ -619,10 +627,14 @@ const COMMON_LANGUAGES = ['en', 'fr', 'es', 'pt', 'ar', 'sw', 'am', 'ha', 'ln', 
 
 function ProjectSettings({
   readOnly,
+  actions,
+  shareAction,
   onClose,
   onSave,
 }: {
   readOnly: boolean
+  actions?: ReactNode
+  shareAction?: ReactNode
   onClose: () => void
   onSave: (draft: SettingsDraft) => void
 }) {
@@ -667,6 +679,9 @@ function ProjectSettings({
         data-testid="project-settings"
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
+          // A host dialog opened from here (versions, share) is portalled out of this form, but
+          // React still bubbles its submit up here: only this form's own submit saves.
+          if (event.target !== event.currentTarget) return
           event.preventDefault()
           if (name && !readOnly)
             onSave({ title: name, code: code.trim(), labels, owner, languages, audit })
@@ -686,6 +701,16 @@ function ProjectSettings({
             <CloseIcon />
           </Button>
         </div>
+        {actions && (
+          <div
+            className="tricc-project-settings__actions"
+            role="group"
+            aria-label="Project actions"
+            data-testid="project-settings-actions"
+          >
+            {actions}
+          </div>
+        )}
         <label htmlFor="project-title">Name</label>
         <Input
           ref={inputRef}
@@ -758,7 +783,7 @@ function ProjectSettings({
         </p>
         <LabelSettings />
         <AliasSettings />
-        <SharingSettings />
+        <SharingSettings action={shareAction} />
         <div className="tricc-library-modal__actions">
           {!readOnly && (
             <Button size="sm" type="submit" data-testid="project-settings-save" disabled={!name}>

@@ -351,4 +351,40 @@ describe('ProjectWorkspace', () => {
     expect(screen.getByTestId('activity-editor')).toBeInTheDocument()
     expect(screen.getByTestId('crumb-triage')).toBeInTheDocument()
   })
+
+  it('shows the host commands in Project settings, and their dialogs do not save it', async () => {
+    const user = userEvent.setup()
+    const { runtime, open } = await openProject()
+    let submitted = 0
+    render(
+      <TriccRuntimeProvider runtime={runtime}>
+        <ProjectWorkspace
+          project={open}
+          initialSettingsOpen
+          settingsActions={
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                submitted++
+              }}
+            >
+              <button type="submit" data-testid="host-command">
+                Export
+              </button>
+            </form>
+          }
+          frame={({ body }) => <main>{body}</main>}
+        />
+      </TriccRuntimeProvider>,
+    )
+    const settings = screen.getByTestId('project-settings')
+    const actions = within(settings).getByTestId('project-settings-actions')
+    await user.clear(within(settings).getByTestId('project-title'))
+    await user.type(within(settings).getByTestId('project-title'), 'Renamed')
+    await user.click(within(actions).getByTestId('host-command'))
+    expect(submitted).toBe(1)
+    // The host's submit did not save and close the settings.
+    expect(screen.getByTestId('project-settings')).toBeInTheDocument()
+    expect(open.document.snapshot().title).toEqual({ en: 'Test guideline' })
+  })
 })
