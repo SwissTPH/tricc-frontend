@@ -492,6 +492,7 @@ test('a branch of the repository is reviewed and merged as a proposal', async ({
   await expect(row).toContainText('Branch fix/screening-title')
   await row.getByTestId('proposal-review').click()
   const review = page.getByTestId('proposal-review-panel')
+  await review.getByTestId('review-tab-changes').click()
   const item = review.getByTestId('review-item').first()
   await expect(item).toHaveAttribute('data-state', 'take')
   await item.getByRole('button').click()
