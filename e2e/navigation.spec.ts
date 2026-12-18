@@ -133,6 +133,8 @@ test('the project list has a gear and a bin for each project', async ({ page }) 
   await page.getByTestId(`configure-${id}`).click()
   await expect(page.getByTestId('project-settings')).toBeVisible()
   await expect(page).not.toHaveURL(/settings=1/)
+  await page.getByTestId('project-settings-close').click()
+  await expect(page.getByTestId('project-settings')).toHaveCount(0)
 
   await page.goto('/')
   await page.getByTestId(`delete-${id}`).click()

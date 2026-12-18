@@ -26,6 +26,12 @@ test.beforeEach(async ({ page }) => {
   await page.reload()
 })
 
+/** Preferences are in the profile menu of the top bar. */
+async function openPreferences(page: Page): Promise<void> {
+  await page.getByTestId('profile-menu').click()
+  await page.getByTestId('nav-preferences').click()
+}
+
 async function createProject(page: Page, name: string): Promise<void> {
   await page.getByTestId('new-project').click()
   await page.getByTestId('new-project-name').fill(name)
@@ -255,12 +261,12 @@ test('the storage mode is stated persistently, and per project', async ({ page, 
 })
 
 test('preferences set a display name, with no account anywhere', async ({ page }) => {
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await expect(page.getByTestId('preferences')).toBeVisible()
 
   await page.getByTestId('display-name').fill('Dr Adeline')
   await page.reload()
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await expect(page.getByTestId('display-name')).toHaveValue('Dr Adeline')
 
   // No sign-in, password or account surface exists. Whole words, so an icon's ligature name
@@ -420,7 +426,7 @@ test('a questionnaire text gets bold and data from an earlier answer', async ({ 
 })
 
 test('concept types come from the preferences', async ({ page }) => {
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await page.getByTestId('pref-concept-types-edit').click()
   await page.getByTestId('pref-concept-types').fill('Vital\nCounselling')
   await page.getByTestId('pref-concept-types-save').click()
@@ -441,7 +447,7 @@ test('concept types come from the preferences', async ({ page }) => {
 test('concept types are edited in a dialog: Cancel keeps the list, Save keeps it after a reload', async ({
   page,
 }) => {
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   const summary = page.getByTestId('pref-concept-types-summary')
   const before = await summary.textContent()
   // The list is only in the dialog, not on the page.
@@ -466,7 +472,7 @@ test('concept types are edited in a dialog: Cancel keeps the list, Save keeps it
 
   // Preferences open over the page, so a reload closes them.
   await page.reload()
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   await expect(page.getByTestId('pref-concept-types-summary')).toHaveText(
     '4 types: Vital, Counselling, Referral, …',
   )
@@ -478,7 +484,7 @@ test('concept types are edited in a dialog: Cancel keeps the list, Save keeps it
 
 test('preferences stack into one column on a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 })
-  await page.getByTestId('nav-preferences').click()
+  await openPreferences(page)
   const prefs = page.getByTestId('preferences')
   await expect(page.getByTestId('pref-node-gap')).toBeVisible()
   const overflow = await prefs.evaluate((el) => el.scrollWidth - el.clientWidth)
