@@ -69,6 +69,10 @@ test('proposes a question, reviews it and merges it into the guideline', async (
   await expect(row).toContainText('Ask the weight')
   await row.getByTestId('proposal-review').click()
   const review = page.getByTestId('proposal-review-panel')
+  // No conflict: the review opens on the Proposal tab, the changes are one click away.
+  await expect(review.getByTestId('review-tab-proposal')).toHaveAttribute('data-state', 'active')
+  await expect(review.getByTestId('review-count-conflicts')).toHaveText('0')
+  await review.getByTestId('review-tab-changes').click()
   const item = review.getByTestId('review-item').filter({ hasText: 'weight' }).first()
   await expect(item).toHaveAttribute('data-state', 'take')
   await item.getByRole('button').click()

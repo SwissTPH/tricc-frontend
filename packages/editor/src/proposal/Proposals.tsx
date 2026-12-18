@@ -15,6 +15,7 @@ import {
   type ProposalBranch,
 } from '@tricc/core'
 import { Button } from '../components/ui/button.js'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs.js'
 import { useCanPropose, useCapability, useMainProject, useRuntime } from '../runtime/context.js'
 import { SideBySide } from '../audit/SideBySide.js'
 import { ActivityDiff } from './ActivityDiff.js'
@@ -49,12 +50,14 @@ function Modal({
   label,
   testId,
   wide,
+  className,
   onClose,
   children,
 }: {
   label: string
   testId: string
   wide?: boolean
+  className?: string
   onClose: () => void
   children: ReactNode
 }) {
@@ -71,7 +74,7 @@ function Modal({
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
-        className={`tricc-discussion-panel tricc-proposal-panel${wide ? ' tricc-proposal-panel--wide' : ''}`}
+        className={`tricc-discussion-panel tricc-proposal-panel${wide ? ' tricc-proposal-panel--wide' : ''}${className ? ` ${className}` : ''}`}
         data-testid={testId}
         role="dialog"
         aria-label={label}
@@ -372,10 +375,17 @@ function groupOf(key: string, project: Project, lang: string): { id: string; lab
   return { id: 'project', label: 'Project' }
 }
 
+type ReviewTab = 'proposal' | 'changes' | 'problems'
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
 /**
  * Review a proposal against the guideline as it is now (§3, §5): what it adds, changes and
  * removes, grouped; each item side by side; conflicts with a pick; the problems the merge would
- * add; Merge with a note, Discard, Download.
+ * add; Merge with a note, Discard, Download. Three tabs: the proposal, its changes and the
+ * problems the merge would add; the note and the buttons stay below them (RFC #167).
  */
 export function ProposalReview({ id, onClose }: { id: string; onClose: () => void }) {
   const proposals = useProposals()
@@ -392,6 +402,8 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const [busy, setBusy] = useState(false)
   const [mainVersion, setMainVersion] = useState(0)
   const [branchVersion, setBranchVersion] = useState(0)
+  /** Set once the first plan is there (Changes when a conflict waits for a choice); kept after. */
+  const [tab, setTab] = useState<ReviewTab | undefined>(undefined)
 
   useEffect(() => {
     let live = true
@@ -438,6 +450,9 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
     ? mergeAllowed(proposal, { capabilities: runtime.identity.capabilities() })
     : undefined
   const item = plan?.items.find((i) => i.key === selected)
+  const undecided = plan?.items.filter((i) => i.state === 'conflict' && !choices[i.key]).length ?? 0
+  if (plan && tab === undefined) setTab(undecided > 0 ? 'changes' : 'proposal')
+  const blockedReason = plan?.blocked ?? (allowed && !allowed.ok ? allowed.reason : undefined)
   const title = proposal ? `Review: ${proposal.title}` : 'Review'
 
   const togglePick = (key: string) =>
@@ -467,19 +482,19 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   }
 
   return (
-    <Modal label={title} testId="proposal-review-panel" wide onClose={onClose}>
+    <Modal
+      label={title}
+      testId="proposal-review-panel"
+      wide
+      className="tricc-proposal-panel--review"
+      onClose={onClose}
+    >
       <header>
         <h2>{title}</h2>
         <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Close
         </Button>
       </header>
-      {proposal && (
-        <p className="tricc-proposal-list__meta">
-          {authorsText(proposal)} · {STATUS_WORD[proposal.status]}
-          {proposal.summary ? ` · ${proposal.summary}` : ''}
-        </p>
-      )}
       {error && (
         <p className="tricc-proposal-panel__error" role="alert" data-testid="review-error">
           {error}
@@ -487,135 +502,212 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
       )}
       {!plan ? (
         !error && <p>Loading…</p>
-      ) : plan.items.length === 0 ? (
-        <p data-testid="review-empty">The proposal changes nothing yet.</p>
       ) : (
-        <div className="tricc-proposal-review">
-          <div className="tricc-proposal-review__list" data-testid="review-items">
-            {proposal?.status === 'open' && canMerge && (
-              <label className="tricc-proposal-review__picking">
-                <input
-                  type="checkbox"
-                  data-testid="review-pick-items"
-                  checked={picked !== undefined}
-                  onChange={(event) => setPicked(event.target.checked ? new Set() : undefined)}
-                />{' '}
-                Merge only some items
-              </label>
+        <Tabs
+          className="tricc-proposal-review-tabs"
+          value={tab ?? 'proposal'}
+          onValueChange={(v) => setTab(v as ReviewTab)}
+        >
+          <div className="tricc-proposal-review-tabs__bar">
+            <TabsList>
+              <TabsTrigger value="proposal" data-testid="review-tab-proposal">
+                Proposal
+              </TabsTrigger>
+              <TabsTrigger value="changes" data-testid="review-tab-changes">
+                Changes ({plan.items.length}
+                {undecided > 0 ? ` · ${plural(undecided, 'conflict')}` : ''})
+              </TabsTrigger>
+              <TabsTrigger
+                value="problems"
+                data-testid="review-tab-problems"
+                data-severity={
+                  plan.addedIssues.some((i) => i.severity === 'error') ? 'error' : undefined
+                }
+              >
+                Problems ({plan.addedIssues.length})
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent
+            value="proposal"
+            className="tricc-proposal-review-tabs__proposal"
+            data-testid="review-proposal"
+          >
+            {proposal && (
+              <dl className="tricc-proposal-review__facts">
+                <dt>Authors</dt>
+                <dd>{authorsText(proposal)}</dd>
+                <dt>Status</dt>
+                <dd>{STATUS_WORD[proposal.status]}</dd>
+                {proposal.summary && (
+                  <>
+                    <dt>Summary</dt>
+                    <dd>{proposal.summary}</dd>
+                  </>
+                )}
+                <dt>Created</dt>
+                <dd>{new Date(proposal.createdAt).toLocaleString()}</dd>
+                <dt>Updated</dt>
+                <dd>{new Date(proposal.updatedAt).toLocaleString()}</dd>
+              </dl>
             )}
-            {groups.map((g) => (
-              <section key={g.id}>
-                <h3>{g.label}</h3>
+            <dl className="tricc-proposal-review__facts" data-testid="review-counts">
+              <dt>Items</dt>
+              <dd data-testid="review-count-items">{plan.items.length}</dd>
+              <dt>Conflicts to decide</dt>
+              <dd data-testid="review-count-conflicts">{undecided}</dd>
+              <dt>Problems</dt>
+              <dd data-testid="review-count-problems">{plan.addedIssues.length}</dd>
+              {blockedReason && (
+                <>
+                  <dt>Merge</dt>
+                  <dd data-testid="review-blocked">{blockedReason}</dd>
+                </>
+              )}
+            </dl>
+          </TabsContent>
+          <TabsContent value="changes" className="tricc-proposal-review-tabs__changes">
+            {plan.items.length === 0 ? (
+              <p data-testid="review-empty">The proposal changes nothing yet.</p>
+            ) : (
+              <div className="tricc-proposal-review">
+                <div className="tricc-proposal-review__list" data-testid="review-items">
+                  {proposal?.status === 'open' && canMerge && (
+                    <label className="tricc-proposal-review__picking">
+                      <input
+                        type="checkbox"
+                        data-testid="review-pick-items"
+                        checked={picked !== undefined}
+                        onChange={(event) =>
+                          setPicked(event.target.checked ? new Set() : undefined)
+                        }
+                      />{' '}
+                      Merge only some items
+                    </label>
+                  )}
+                  {groups.map((g) => (
+                    <section key={g.id}>
+                      <h3>{g.label}</h3>
+                      <ul>
+                        {g.items.map((i) => (
+                          <ReviewRow
+                            key={i.key}
+                            item={i}
+                            project={labelsFrom}
+                            lang={lang}
+                            selected={selected === i.key}
+                            choice={choices[i.key]}
+                            onSelect={() => setSelected(i.key)}
+                            picking={picked !== undefined}
+                            checked={picked?.has(i.key) ?? false}
+                            onToggle={() => togglePick(i.key)}
+                          />
+                        ))}
+                      </ul>
+                      {g.layout.length > 0 && (
+                        <details>
+                          <summary>Layout changes ({g.layout.length})</summary>
+                          <ul>
+                            {g.layout.map((i) => (
+                              <ReviewRow
+                                key={i.key}
+                                item={i}
+                                project={labelsFrom}
+                                lang={lang}
+                                selected={selected === i.key}
+                                choice={choices[i.key]}
+                                onSelect={() => setSelected(i.key)}
+                                picking={picked !== undefined}
+                                checked={picked?.has(i.key) ?? false}
+                                onToggle={() => togglePick(i.key)}
+                              />
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </section>
+                  ))}
+                </div>
+                <div className="tricc-proposal-review__detail" data-testid="review-detail">
+                  {item ? (
+                    <>
+                      <h3>
+                        {elementKindName(item.key)}{' '}
+                        {elementLabel(
+                          labelsFrom,
+                          item.key,
+                          lang,
+                          item.change.after ?? item.change.before,
+                        )}
+                      </h3>
+                      {item.reason && <p className="tricc-proposal-panel__error">{item.reason}</p>}
+                      {item.state === 'conflict' && (
+                        <fieldset
+                          className="tricc-proposal-review__pick"
+                          data-testid="conflict-pick"
+                        >
+                          <legend>Someone changed this in the guideline too. Keep which?</legend>
+                          <label>
+                            <input
+                              type="radio"
+                              name={`pick-${item.key}`}
+                              data-testid="pick-main"
+                              checked={choices[item.key] === 'main'}
+                              onChange={() => setChoices({ ...choices, [item.key]: 'main' })}
+                            />{' '}
+                            The guideline as it is now
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name={`pick-${item.key}`}
+                              data-testid="pick-proposal"
+                              checked={choices[item.key] === 'proposal'}
+                              onChange={() => setChoices({ ...choices, [item.key]: 'proposal' })}
+                            />{' '}
+                            The proposal
+                          </label>
+                        </fieldset>
+                      )}
+                      {activityOf(item.key) && (
+                        <ActivityDiff
+                          before={project.activities[activityOf(item.key)!]}
+                          after={branchProject?.activities[activityOf(item.key)!]}
+                          {...(elementIdOf(item.key) ? { focus: elementIdOf(item.key)! } : {})}
+                          lang={lang}
+                        />
+                      )}
+                      <SideBySide
+                        before={item.main}
+                        after={item.change.after}
+                        labels={['Guideline now', 'With the proposal']}
+                        testId="review-side-by-side"
+                      />
+                    </>
+                  ) : (
+                    <p>Pick an item to see it side by side.</p>
+                  )}
+                </div>
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent value="problems" className="tricc-proposal-review-tabs__problems">
+            {plan.addedIssues.length > 0 ? (
+              <div className="tricc-proposal-review__issues" data-testid="review-issues">
+                <h3>Problems the merge would add</h3>
                 <ul>
-                  {g.items.map((i) => (
-                    <ReviewRow
-                      key={i.key}
-                      item={i}
-                      project={labelsFrom}
-                      lang={lang}
-                      selected={selected === i.key}
-                      choice={choices[i.key]}
-                      onSelect={() => setSelected(i.key)}
-                      picking={picked !== undefined}
-                      checked={picked?.has(i.key) ?? false}
-                      onToggle={() => togglePick(i.key)}
-                    />
+                  {plan.addedIssues.map((issue, i) => (
+                    <li key={i} data-severity={issue.severity}>
+                      {issue.message}
+                    </li>
                   ))}
                 </ul>
-                {g.layout.length > 0 && (
-                  <details>
-                    <summary>Layout changes ({g.layout.length})</summary>
-                    <ul>
-                      {g.layout.map((i) => (
-                        <ReviewRow
-                          key={i.key}
-                          item={i}
-                          project={labelsFrom}
-                          lang={lang}
-                          selected={selected === i.key}
-                          choice={choices[i.key]}
-                          onSelect={() => setSelected(i.key)}
-                          picking={picked !== undefined}
-                          checked={picked?.has(i.key) ?? false}
-                          onToggle={() => togglePick(i.key)}
-                        />
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </section>
-            ))}
-          </div>
-          <div className="tricc-proposal-review__detail" data-testid="review-detail">
-            {item ? (
-              <>
-                <h3>
-                  {elementKindName(item.key)}{' '}
-                  {elementLabel(
-                    labelsFrom,
-                    item.key,
-                    lang,
-                    item.change.after ?? item.change.before,
-                  )}
-                </h3>
-                {item.reason && <p className="tricc-proposal-panel__error">{item.reason}</p>}
-                {item.state === 'conflict' && (
-                  <fieldset className="tricc-proposal-review__pick" data-testid="conflict-pick">
-                    <legend>Someone changed this in the guideline too. Keep which?</legend>
-                    <label>
-                      <input
-                        type="radio"
-                        name={`pick-${item.key}`}
-                        data-testid="pick-main"
-                        checked={choices[item.key] === 'main'}
-                        onChange={() => setChoices({ ...choices, [item.key]: 'main' })}
-                      />{' '}
-                      The guideline as it is now
-                    </label>
-                    <label>
-                      <input
-                        type="radio"
-                        name={`pick-${item.key}`}
-                        data-testid="pick-proposal"
-                        checked={choices[item.key] === 'proposal'}
-                        onChange={() => setChoices({ ...choices, [item.key]: 'proposal' })}
-                      />{' '}
-                      The proposal
-                    </label>
-                  </fieldset>
-                )}
-                {activityOf(item.key) && (
-                  <ActivityDiff
-                    before={project.activities[activityOf(item.key)!]}
-                    after={branchProject?.activities[activityOf(item.key)!]}
-                    {...(elementIdOf(item.key) ? { focus: elementIdOf(item.key)! } : {})}
-                    lang={lang}
-                  />
-                )}
-                <SideBySide
-                  before={item.main}
-                  after={item.change.after}
-                  labels={['Guideline now', 'With the proposal']}
-                  testId="review-side-by-side"
-                />
-              </>
+              </div>
             ) : (
-              <p>Pick an item to see it side by side.</p>
+              <p data-testid="review-no-issues">The merge adds no problems.</p>
             )}
-          </div>
-        </div>
-      )}
-      {plan && plan.addedIssues.length > 0 && (
-        <div className="tricc-proposal-review__issues" data-testid="review-issues">
-          <h3>Problems the merge would add</h3>
-          <ul>
-            {plan.addedIssues.map((issue, i) => (
-              <li key={i} data-severity={issue.severity}>
-                {issue.message}
-              </li>
-            ))}
-          </ul>
-        </div>
+          </TabsContent>
+        </Tabs>
       )}
       {proposal?.status === 'open' && canMerge && plan && (
         <footer className="tricc-proposal-review__actions">
@@ -626,11 +718,7 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-          {(plan.blocked || (allowed && !allowed.ok)) && (
-            <p data-testid="merge-blocked">
-              {plan.blocked ?? (allowed && !allowed.ok ? allowed.reason : '')}
-            </p>
-          )}
+          {blockedReason && <p data-testid="merge-blocked">{blockedReason}</p>}
           <Button
             type="button"
             size="sm"

@@ -64,6 +64,13 @@ function Probe() {
       >
         version
       </button>
+      <button
+        type="button"
+        data-testid="drop-start"
+        onClick={() => mutate((tx) => tx.removeNode('triage', 's'))}
+      >
+        drop start
+      </button>
     </>
   )
 }
@@ -141,6 +148,8 @@ describe('proposals in the editor', () => {
     await user.click(screen.getByTestId('proposal-band-review'))
 
     const panel = await screen.findByTestId('proposal-review-panel')
+    // No conflict: the review opens on the Proposal tab.
+    await user.click(await within(panel).findByTestId('review-tab-changes'))
     const item = await within(panel).findByTestId('review-item')
     expect(item).toHaveAttribute('data-key', elementKey.activity('triage'))
     expect(item).toHaveAttribute('data-state', 'take')
@@ -177,7 +186,12 @@ describe('proposals in the editor', () => {
 
     await user.click(screen.getByTestId('proposal-band-review'))
     const panel = await screen.findByTestId('proposal-review-panel')
+    // A conflict waits for a choice: the review opens on Changes.
     const item = await within(panel).findByTestId('review-item')
+    expect(within(panel).getByTestId('review-tab-changes')).toHaveAttribute('data-state', 'active')
+    expect(within(panel).getByTestId('review-tab-changes')).toHaveTextContent(
+      'Changes (1 · 1 conflict)',
+    )
     expect(item).toHaveAttribute('data-state', 'conflict')
     expect(within(panel).getByTestId('merge-blocked')).toHaveTextContent('1 conflict')
     expect(within(panel).getByTestId('proposal-merge')).toBeDisabled()
@@ -185,6 +199,9 @@ describe('proposals in the editor', () => {
     await user.click(within(item).getByRole('button'))
     await user.click(within(panel).getByTestId('pick-proposal'))
     await waitFor(() => expect(within(panel).getByTestId('proposal-merge')).toBeEnabled())
+    // Deciding it drops the count; the tab stays where it is.
+    expect(within(panel).getByTestId('review-tab-changes')).toHaveTextContent('Changes (1)')
+    expect(within(panel).getByTestId('review-detail')).toBeInTheDocument()
     await user.click(within(panel).getByTestId('proposal-merge'))
     await waitFor(() => expect(mainTitle(open)).toBe('Danger signs'))
   })
@@ -197,6 +214,7 @@ describe('proposals in the editor', () => {
     await user.click(screen.getByTestId('edit-version'))
     await user.click(screen.getByTestId('proposal-band-review'))
     const panel = await screen.findByTestId('proposal-review-panel')
+    await user.click(await within(panel).findByTestId('review-tab-changes'))
     await within(panel).findAllByTestId('review-item')
 
     await user.click(within(panel).getByTestId('review-pick-items'))
@@ -257,6 +275,7 @@ describe('proposals in the editor', () => {
     expect(await screen.findByTestId('proposal-unreadable')).toHaveTextContent('bad.proposal.json')
     await user.click(screen.getByTestId('proposal-review'))
     const panel = await screen.findByTestId('proposal-review-panel')
+    await user.click(await within(panel).findByTestId('review-tab-changes'))
     expect(await within(panel).findByTestId('review-item')).toHaveAttribute('data-state', 'take')
     await user.click(within(panel).getByTestId('proposal-merge'))
     await waitFor(() =>
@@ -274,5 +293,63 @@ describe('proposals in the editor', () => {
     )
     expect(await screen.findByTestId('proposals-error')).toHaveTextContent('not a TRICC proposal')
     expect(screen.getAllByTestId('proposal-row')).toHaveLength(1)
+  })
+
+  it('shows the proposal, its changes and its problems in three tabs, Merge under each', async () => {
+    const user = userEvent.setup()
+    await setup()
+    await startProposal(user)
+    // Drop the start node: the merge would leave the activity without a start.
+    await user.click(screen.getByTestId('edit-title'))
+    await user.click(screen.getByTestId('drop-start'))
+    await user.click(screen.getByTestId('proposal-band-review'))
+    const panel = await screen.findByTestId('proposal-review-panel')
+
+    // No conflict: it opens on Proposal, with the facts and the counts.
+    const proposalTab = await within(panel).findByTestId('review-tab-proposal')
+    expect(proposalTab).toHaveAttribute('data-state', 'active')
+    const facts = within(panel).getByTestId('review-proposal')
+    expect(facts).toHaveTextContent('Open')
+    expect(within(panel).getByTestId('review-count-conflicts')).toHaveTextContent('0')
+    const items = Number(within(panel).getByTestId('review-count-items').textContent)
+    const problems = Number(within(panel).getByTestId('review-count-problems').textContent)
+    expect(items).toBeGreaterThan(0)
+    expect(problems).toBeGreaterThan(0)
+    expect(within(panel).getByTestId('review-tab-changes')).toHaveTextContent(`Changes (${items})`)
+    const problemsTab = within(panel).getByTestId('review-tab-problems')
+    expect(problemsTab).toHaveTextContent(`Problems (${problems})`)
+    expect(problemsTab).toHaveAttribute('data-severity', 'error')
+    // Only the active tab is mounted.
+    expect(within(panel).queryByTestId('review-items')).toBeNull()
+    expect(within(panel).queryByTestId('review-issues')).toBeNull()
+    expect(within(panel).getByTestId('proposal-merge')).toBeInTheDocument()
+
+    await user.click(within(panel).getByTestId('review-tab-changes'))
+    expect(within(panel).getByTestId('review-items')).toBeInTheDocument()
+    expect(within(panel).getByTestId('review-detail')).toBeInTheDocument()
+    expect(within(panel).queryByTestId('review-counts')).toBeNull()
+    expect(within(panel).getByTestId('proposal-merge')).toBeInTheDocument()
+
+    await user.click(problemsTab)
+    const issues = within(panel).getByTestId('review-issues')
+    expect(within(issues).getAllByRole('listitem')).toHaveLength(problems)
+    expect(within(panel).queryByTestId('review-items')).toBeNull()
+    expect(within(panel).getByTestId('proposal-merge')).toBeInTheDocument()
+  })
+
+  it('says when the merge adds no problems', async () => {
+    const user = userEvent.setup()
+    await setup()
+    await startProposal(user)
+    await user.click(screen.getByTestId('edit-title'))
+    await user.click(screen.getByTestId('proposal-band-review'))
+    const panel = await screen.findByTestId('proposal-review-panel')
+    const problemsTab = await within(panel).findByTestId('review-tab-problems')
+    expect(problemsTab).toHaveTextContent('Problems (0)')
+    expect(problemsTab).not.toHaveAttribute('data-severity')
+    await user.click(problemsTab)
+    expect(within(panel).getByTestId('review-no-issues')).toHaveTextContent(
+      'The merge adds no problems.',
+    )
   })
 })

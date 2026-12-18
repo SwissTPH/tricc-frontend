@@ -3886,6 +3886,54 @@ ul.tricc-aliases {
   font: inherit;
   text-decoration: underline;
 }
+/* The review (RFC #167): a fixed-height column; the tabs take what the header and the footer
+   leave, and the Changes tab's list and detail scroll inside it rather than the dialog. */
+.tricc-proposal-panel--review {
+  height: calc(100% - 64px);
+  overflow: hidden;
+}
+.tricc-proposal-review-tabs {
+  flex: 1;
+  min-height: 0;
+}
+.tricc-proposal-review-tabs__bar {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tricc-border);
+}
+.tricc-proposal-review-tabs > [role='tabpanel'] {
+  min-height: 0;
+  overflow: auto;
+}
+.tricc-proposal-review-tabs > .tricc-proposal-review-tabs__changes {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* The panel's flex display must not undo Radix hiding the tabs not shown. */
+.tricc-proposal-review-tabs > [role='tabpanel'][hidden] {
+  display: none;
+}
+.tricc-proposal-review-tabs__changes > .tricc-proposal-review {
+  flex: 1;
+}
+.tricc-proposal-review-tabs [data-severity='error'] {
+  color: var(--tricc-error);
+}
+.tricc-proposal-review__facts {
+  display: grid;
+  /* One label column for both lists (the proposal, the counts), so they line up. */
+  grid-template-columns: 10rem 1fr;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.tricc-proposal-review__facts dt {
+  color: var(--tricc-text-muted);
+}
+.tricc-proposal-review__facts dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
 .tricc-proposal-review {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) 2fr;
