@@ -14,6 +14,9 @@ import {
   forkProposal,
   type OpenProject,
   type Project,
+  type ProjectRef,
+  type Proposal,
+  type ProposalSource,
   type TriccRuntime,
 } from '@tricc/core'
 import { MemoryCatalog, MemoryIdentity, memoryAdapters } from '@tricc/adapters-memory'
@@ -75,6 +78,31 @@ function Probe() {
   )
 }
 
+/**
+ * The proposal files on a "server" that others write to as well: it says when they changed
+ * (`subscribe`, the platform's `proposals` event), and it can refuse writes (offline).
+ */
+class LiveFiles extends ProposalFiles {
+  private readonly listeners = new Set<() => void>()
+  refuse = false
+  writes = 0
+
+  override async write(ref: ProjectRef, proposal: Proposal, source: ProposalSource) {
+    this.writes++
+    if (this.refuse) throw new Error('offline')
+    await super.write(ref, proposal, source)
+  }
+
+  subscribe(_ref: ProjectRef, onChange: () => void): () => void {
+    this.listeners.add(onChange)
+    return () => this.listeners.delete(onChange)
+  }
+
+  changed(): void {
+    for (const l of this.listeners) l()
+  }
+}
+
 async function setup(withFiles: Record<string, string> = {}) {
   const identity = new MemoryIdentity()
   const adapters = memoryAdapters({ catalog: new MemoryCatalog(), identity })
@@ -86,7 +114,7 @@ async function setup(withFiles: Record<string, string> = {}) {
     await adapters.persistence.write(open.ref, { files: withFiles, changed: paths, removed: [] })
   const audit = new MemoryAuditStore()
   const store = new MemoryProposals()
-  const files = new ProposalFiles(adapters.persistence)
+  const files = new LiveFiles(adapters.persistence)
   render(
     <TriccRuntimeProvider runtime={runtime}>
       <AuditProvider project={open} store={audit}>
@@ -353,3 +381,109 @@ describe('proposals in the editor', () => {
     )
   })
 })
+
+/** A proposal made by someone else on the same guideline, as its file says. */
+function madeElsewhere(tag: string, title: string) {
+  const branch = forkProposal(ProjectDocument.fromProject(seed()), {
+    tag,
+    title,
+    author: { kind: 'assistant', id: 'claude', name: 'Claude' },
+  })
+  branch.document.transact((tx) => tx.setActivityTitle('triage', { en: 'Danger signs' }))
+  return { proposal: branch.proposal, source: branchSource(branch) }
+}
+
+/** The same proposal saved again later elsewhere, with `change` applied. */
+function later(proposal: Proposal, change: Partial<Proposal>): Proposal {
+  return { ...proposal, ...change, updatedAt: new Date(Date.now() + 60_000).toISOString() }
+}
+
+const rowTitles = () =>
+  screen.queryAllByTestId('proposal-row').map((r) => r.querySelector('strong')?.textContent)
+
+describe('proposals saved elsewhere (bug #173)', () => {
+  it('shows a proposal added, changed and removed elsewhere: on list open, on focus, on subscribe', async () => {
+    const user = userEvent.setup()
+    const { open, store, files } = await setup()
+    await waitFor(() => expect(screen.getByTestId('proposal-count')).toHaveTextContent('0'))
+
+    // Added elsewhere after the project opened: opening the list reads the server again.
+    const made = madeElsewhere('fever', 'Fever threshold')
+    await files.write(open.ref, made.proposal, made.source)
+    await user.click(screen.getByTestId('proposals-button'))
+    await waitFor(() => expect(rowTitles()).toEqual(['Fever threshold']))
+    expect(screen.getByTestId('proposals-button')).toHaveTextContent('Proposals (1)')
+
+    // Changed elsewhere (renamed, then discarded): the tab getting the focus back reads it.
+    await files.write(open.ref, later(made.proposal, { title: 'Fever 37.5' }), made.source)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(rowTitles()).toEqual(['Fever 37.5']))
+    await files.write(
+      open.ref,
+      later(made.proposal, { title: 'Fever 37.5', status: 'discarded' }),
+      made.source,
+    )
+    act(() => files.changed())
+    await waitFor(() =>
+      expect(screen.getByTestId('proposal-row')).toHaveAttribute('data-status', 'discarded'),
+    )
+    expect(screen.getByTestId('proposals-button')).toHaveTextContent(/^Proposals$/)
+
+    // Removed elsewhere (withdrawn): the push drops it from the list and from this browser.
+    await files.remove(open.ref, made.proposal)
+    act(() => files.changed())
+    await screen.findByTestId('proposals-empty')
+    expect(await store.list(open.ref)).toEqual([])
+  })
+
+  it('keeps unsaved edits made here when the file changed elsewhere, until Reload', async () => {
+    const user = userEvent.setup()
+    const { open, files } = await setup()
+    await startProposal(user)
+    await user.click(screen.getByTestId('edit-title'))
+    await waitFor(async () => {
+      const [file] = (await files.read(open.ref)).proposals
+      expect(file?.source.changes.length).toBeGreaterThan(0)
+    })
+
+    // The next edit cannot be written (offline): it stays unsaved in this browser.
+    files.refuse = true
+    const tried = files.writes
+    await user.click(screen.getByTestId('edit-version'))
+    await waitFor(() => expect(files.writes).toBeGreaterThan(tried), { timeout: 3000 })
+
+    // Meanwhile someone renames the proposal on the server.
+    const [file] = (await files.read(open.ref)).proposals
+    const theirs = later(file!.proposal, { title: 'Renamed elsewhere' })
+    await adaptersWrite(files, open.ref, theirs, file!.source)
+    act(() => files.changed())
+    await user.click(screen.getByTestId('proposals-button'))
+    expect(await screen.findByTestId('proposal-changed-elsewhere')).toBeInTheDocument()
+    expect(rowTitles()).toEqual(['Clearer title'])
+    expect(screen.getByTestId('proposal-band')).toHaveTextContent('Clearer title')
+
+    files.refuse = false
+    await user.click(screen.getByTestId('proposal-reload'))
+    await waitFor(() => expect(rowTitles()).toEqual(['Renamed elsewhere']))
+    expect(screen.queryByTestId('proposal-changed-elsewhere')).toBeNull()
+    // Still editing it, now as the server has it.
+    expect(screen.getByTestId('proposal-band')).toHaveTextContent('Renamed elsewhere')
+    // The edits kept here were never written over theirs.
+    expect((await files.read(open.ref)).proposals[0]!.proposal.title).toBe('Renamed elsewhere')
+  })
+})
+
+/** Write as another client would, past the refusal this browser sees. */
+async function adaptersWrite(
+  files: LiveFiles,
+  ref: ProjectRef,
+  proposal: Proposal,
+  source: ProposalSource,
+) {
+  const refuse = files.refuse
+  files.refuse = false
+  await files.write(ref, proposal, source)
+  files.refuse = refuse
+}

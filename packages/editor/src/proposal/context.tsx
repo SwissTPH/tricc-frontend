@@ -48,6 +48,13 @@ export interface ProposalFilesPort {
     proposals: { proposal: Proposal; source: ProposalSource }[]
     unreadable: { path: string; reason: string }[]
   }>
+  /**
+   * Call `onChange` when someone else may have saved or deleted a proposal file of the project
+   * (the platform's `proposals` event); the provider then reads the files again. Returns the
+   * unsubscribe. Optional: without it the files are read again when the list opens and when
+   * the tab gets the focus back.
+   */
+  subscribe?(ref: ProjectRef, onChange: () => void): () => void
 }
 
 export interface ProposalsApi {
@@ -59,6 +66,15 @@ export interface ProposalsApi {
   active: Proposal | undefined
   /** Proposal files of the project that could not be read, with the reason. */
   unreadable: { path: string; reason: string }[]
+  /**
+   * Proposals changed elsewhere while this browser has edits on them not yet written to their
+   * file: this browser's copy is kept; `reload` takes the other one.
+   */
+  changedElsewhere: string[]
+  /** Read the proposal files again: new ones join, newer ones replace, gone ones are dropped. */
+  sync(): Promise<void>
+  /** Take the proposal's file as it is now, dropping this browser's edits on it. */
+  reload(id: string): Promise<void>
   /** Start a proposal from the guideline as it is now and switch to it. */
   start(meta: { tag: string; title: string; summary?: string }): Promise<Proposal>
   /** Edit an open proposal. */
@@ -90,6 +106,9 @@ const NONE: ProposalsApi = {
   proposals: [],
   active: undefined,
   unreadable: [],
+  changedElsewhere: [],
+  sync: async () => undefined,
+  reload: async () => undefined,
   start: () => Promise.reject(new Error('No proposals here.')),
   open: async () => undefined,
   leave: async () => undefined,
@@ -145,6 +164,22 @@ export function ProposalsProvider({
   const loaded = useRef(new Map<string, Loaded>())
   /** Proposals known only from their file, until their branch is rebuilt. */
   const fromFiles = useRef(new Map<string, ProposalSource>())
+  /** Branches replaced by a newer file; a review may still show one, so destroyed on close. */
+  const retired = useRef<Loaded[]>([])
+  /** Proposals with branch edits made here and not yet handed to their file. */
+  const dirty = useRef(new Set<string>())
+  /** Proposals being stored or written right now, with how many writes. */
+  const writing = useRef(new Map<string, number>())
+  /** Proposals changed elsewhere while this browser had unsaved edits on them. */
+  const elsewhere = useRef(new Set<string>())
+  const [changedElsewhere, setChangedElsewhere] = useState<string[]>([])
+  /** Stops the open branch's pending save, by proposal id (`reload` drops those edits). */
+  const cancelSave = useRef(new Map<string, () => void>())
+  /** The open proposal, for the re-reads (which outlive a render). */
+  const activeRef = useRef(active)
+  useEffect(() => {
+    activeRef.current = active
+  }, [active])
 
   const me = useCallback((): ProposalAuthor => {
     const who = runtime.identity.current()
@@ -164,6 +199,18 @@ export function ProposalsProvider({
     setProposals(await store.list(ref))
   }, [ref, store])
 
+  /** Count a write of the proposal while it runs: a re-read leaves the proposal alone meanwhile. */
+  const whileWriting = useCallback(async <T,>(id: string, fn: () => Promise<T>): Promise<T> => {
+    writing.current.set(id, (writing.current.get(id) ?? 0) + 1)
+    try {
+      return await fn()
+    } finally {
+      const n = (writing.current.get(id) ?? 1) - 1
+      if (n > 0) writing.current.set(id, n)
+      else writing.current.delete(id)
+    }
+  }, [])
+
   /** Store the proposal (with its branch when given) and rewrite its file. */
   const persist = useCallback(
     async (proposal: Proposal, entry?: Loaded) => {
@@ -173,33 +220,13 @@ export function ProposalsProvider({
       // Read the branch before waiting: the project may close (and the branch go) meanwhile.
       const docs = l ? { state: l.branch.document.encodeState(), base: l.base } : undefined
       const source = l ? branchSource(l.branch) : fromFiles.current.get(proposal.id)
-      await store.save(ref, proposal, docs)
-      if (files && source) await files.write(ref, proposal, source)
+      await whileWriting(proposal.id, async () => {
+        await store.save(ref, proposal, docs)
+        if (files && source) await files.write(ref, proposal, source)
+      })
     },
-    [files, ref, store],
+    [files, ref, store, whileWriting],
   )
-
-  // Proposals that arrived as files (a repository, an import of the project) join the store.
-  useEffect(() => {
-    let live = true
-    void (async () => {
-      if (files) {
-        const read = await files.read(ref).catch(() => ({ proposals: [], unreadable: [] }))
-        if (!live) return
-        setUnreadable(read.unreadable)
-        const stored = new Set((await store.list(ref)).map((p) => p.id))
-        for (const { proposal, source } of read.proposals) {
-          if (stored.has(proposal.id)) continue
-          fromFiles.current.set(proposal.id, source)
-          await store.save(ref, proposal)
-        }
-      }
-      if (live) await refresh()
-    })()
-    return () => {
-      live = false
-    }
-  }, [files, ref, refresh, store])
 
   const load = useCallback(
     async (id: string): Promise<ProposalBranch> => {
@@ -234,15 +261,158 @@ export function ProposalsProvider({
     [docOptions, files, main, ref, store],
   )
 
+  /** This browser has edits on the proposal that its file does not have yet. */
+  const unsavedHere = useCallback(
+    (id: string) => dirty.current.has(id) || writing.current.has(id),
+    [],
+  )
+
+  /** Forget the loaded branch; a review still showing it loads the new one. */
+  const retire = useCallback((id: string) => {
+    const l = loaded.current.get(id)
+    if (l) retired.current.push(l)
+    loaded.current.delete(id)
+    cancelSave.current.get(id)?.()
+  }, [])
+
+  /** The proposal's file replaces this browser's copy (its branch is rebuilt from the file). */
+  const replace = useCallback(
+    async (proposal: Proposal, source: ProposalSource) => {
+      const id = proposal.id
+      await store.remove(ref, id)
+      await store.save(ref, proposal)
+      fromFiles.current.set(id, source)
+      retire(id)
+      dirty.current.delete(id)
+      elsewhere.current.delete(id)
+      if (activeRef.current?.branch.proposal.id !== id) return
+      if (proposal.status !== 'open') {
+        setActive(undefined)
+        return
+      }
+      await load(id)
+      const entry = loaded.current.get(id)
+      // The person keeps editing the proposal, now with the other edits in it.
+      if (entry) setActive(entry)
+    },
+    [load, ref, retire, store],
+  )
+
+  /** The proposal's file is gone (withdrawn, deleted elsewhere): so is this browser's copy. */
+  const drop = useCallback(
+    async (id: string) => {
+      await store.remove(ref, id)
+      fromFiles.current.delete(id)
+      retire(id)
+      dirty.current.delete(id)
+      elsewhere.current.delete(id)
+      if (activeRef.current?.branch.proposal.id === id) setActive(undefined)
+    },
+    [ref, retire, store],
+  )
+
+  /**
+   * The files as they are now against this browser's store: a file not in the store joins it, a
+   * newer file replaces the stored copy unless this browser has unsaved edits on it (then it is
+   * kept and listed in `changedElsewhere`), a stored proposal without a file is dropped.
+   */
+  const readFiles = useCallback(async () => {
+    if (files) {
+      let read: Awaited<ReturnType<ProposalFilesPort['read']>>
+      try {
+        read = await files.read(ref)
+      } catch {
+        // Offline or refused: keep what this browser has, and try again on the next occasion.
+        return
+      }
+      setUnreadable(read.unreadable)
+      const stored = new Map((await store.list(ref)).map((p) => [p.id, p]))
+      const onServer = new Set<string>()
+      for (const { proposal, source } of read.proposals) {
+        onServer.add(proposal.id)
+        const mine = stored.get(proposal.id)
+        if (unsavedHere(proposal.id)) {
+          if (mine && Date.parse(proposal.updatedAt) > Date.parse(mine.updatedAt))
+            elsewhere.current.add(proposal.id)
+          continue
+        }
+        if (!mine) {
+          fromFiles.current.set(proposal.id, source)
+          await store.save(ref, proposal)
+        } else if (Date.parse(proposal.updatedAt) > Date.parse(mine.updatedAt)) {
+          await replace(proposal, source)
+        }
+      }
+      for (const id of stored.keys()) {
+        if (!onServer.has(id) && !unsavedHere(id)) await drop(id)
+      }
+      setChangedElsewhere([...elsewhere.current])
+    }
+    await refresh()
+  }, [drop, files, ref, refresh, replace, store, unsavedHere])
+
+  /** One read at a time; a request while one runs reads once more after it. */
+  const syncing = useRef<Promise<void> | undefined>(undefined)
+  const again = useRef(false)
+  const sync = useCallback((): Promise<void> => {
+    if (syncing.current) {
+      again.current = true
+      return syncing.current
+    }
+    const run = async () => {
+      do {
+        again.current = false
+        await readFiles()
+      } while (again.current)
+    }
+    syncing.current = run().finally(() => {
+      syncing.current = undefined
+    })
+    return syncing.current
+  }, [readFiles])
+
+  // Proposal files that arrived (a repository, an import, someone else on the platform) join the
+  // store: when the project opens, when the tab gets the focus back, and when the host says so.
+  useEffect(() => {
+    void sync()
+    const onFocus = () => {
+      if (globalThis.document?.visibilityState !== 'hidden') void sync()
+    }
+    globalThis.window?.addEventListener('focus', onFocus)
+    globalThis.document?.addEventListener('visibilitychange', onFocus)
+    const off = files?.subscribe?.(ref, () => void sync())
+    return () => {
+      globalThis.window?.removeEventListener('focus', onFocus)
+      globalThis.document?.removeEventListener('visibilitychange', onFocus)
+      off?.()
+    }
+  }, [files, ref, sync])
+
+  const reload = useCallback(
+    async (id: string) => {
+      cancelSave.current.get(id)?.()
+      dirty.current.delete(id)
+      const read = files ? await files.read(ref) : undefined
+      const found = read?.proposals.find((p) => p.proposal.id === id)
+      if (found) await replace(found.proposal, found.source)
+      else if (files) await drop(id)
+      setChangedElsewhere([...elsewhere.current])
+      await refresh()
+    },
+    [drop, files, ref, refresh, replace],
+  )
+
   // Edits on the open branch: the editor joins its authors, and it is stored a moment later.
   useEffect(() => {
     if (!active) return
     const doc = active.branch.document
     let timer: ReturnType<typeof setTimeout> | undefined
     let joined = false
+    const id = active.branch.proposal.id
     const flush = async () => {
       timer = undefined
-      const current = loaded.current.get(active.branch.proposal.id) ?? active
+      const current = loaded.current.get(id) ?? active
+      dirty.current.delete(id)
       let proposal = current.branch.proposal
       if (!joined) {
         proposal = withAuthor(proposal, me())
@@ -250,10 +420,22 @@ export function ProposalsProvider({
       } else {
         proposal = { ...proposal, updatedAt: new Date().toISOString() }
       }
-      await persist(proposal, current)
+      try {
+        await persist(proposal, current)
+      } catch {
+        // Not written (offline, refused): the edits stay unsaved here and are sent with the next.
+        dirty.current.add(id)
+        return
+      }
       await refresh()
     }
+    const cancels = cancelSave.current
+    cancels.set(id, () => {
+      if (timer) clearTimeout(timer)
+      timer = undefined
+    })
     const off = doc.subscribe(() => {
+      dirty.current.add(id)
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => void flush(), SAVE_DELAY_MS)
     })
@@ -266,6 +448,7 @@ export function ProposalsProvider({
     globalThis.document?.addEventListener('visibilitychange', onHide)
     return () => {
       off()
+      cancels.delete(id)
       globalThis.document?.removeEventListener('visibilitychange', onHide)
       if (timer) {
         clearTimeout(timer)
@@ -277,8 +460,10 @@ export function ProposalsProvider({
   // Branches are only memory while the project is open.
   useEffect(() => {
     const branches = loaded.current
+    const old = retired.current
     return () => {
       for (const l of branches.values()) l.branch.document.destroy()
+      for (const l of old.splice(0)) l.branch.document.destroy()
       branches.clear()
     }
   }, [main])
@@ -379,14 +564,16 @@ export function ProposalsProvider({
     async (id: string) => {
       const proposal = await proposalOf(id)
       if (proposal.status === 'open') throw new Error('Merge or discard the proposal first.')
-      await store.remove(ref, id)
-      await files?.remove(ref, proposal)
+      await whileWriting(id, async () => {
+        await store.remove(ref, id)
+        await files?.remove(ref, proposal)
+      })
       loaded.current.get(id)?.branch.document.destroy()
       loaded.current.delete(id)
       fromFiles.current.delete(id)
       await refresh()
     },
-    [files, proposalOf, ref, refresh, store],
+    [files, proposalOf, ref, refresh, store, whileWriting],
   )
 
   const removeClosed = useCallback(async () => {
@@ -434,6 +621,9 @@ export function ProposalsProvider({
         ? (proposals.find((p) => p.id === active.branch.proposal.id) ?? active.branch.proposal)
         : undefined,
       unreadable,
+      changedElsewhere,
+      sync,
+      reload,
       start,
       open,
       leave,
@@ -447,6 +637,7 @@ export function ProposalsProvider({
     }),
     [
       active,
+      changedElsewhere,
       discard,
       fileOf,
       importFile,
@@ -455,9 +646,11 @@ export function ProposalsProvider({
       merge,
       open,
       proposals,
+      reload,
       remove,
       removeClosed,
       start,
+      sync,
       unreadable,
     ],
   )
