@@ -100,7 +100,8 @@ export function ProposalsButton() {
   const proposals = useProposals()
   const canRead = useCapability('project.read')
   const [listOpen, setListOpen] = useState(false)
-  const [reviewing, setReviewing] = useState<string | undefined>(undefined)
+  // In the provider, so a host can open a review too (a link to a proposal, a notification).
+  const { reviewing, review: setReviewing } = proposals
   if (!proposals.available || !canRead) return null
   const openCount = proposals.proposals.filter((p) => p.status === 'open').length
   const active = proposals.active
