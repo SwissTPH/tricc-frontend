@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-18, in conversation)                                                      |
+| **Status**        | Implemented (2026-12-18, in conversation)                                                   |
 | **RFC**           | [SwissTPH/tricc_platform#20](https://github.com/SwissTPH/tricc_platform/issues/20)          |
 | **Branch target** | `feature/proposal-review-link` → `develop` (stacked on `fix/173-proposals-not-live`)        |
 | **Scope**         | `@tricc/editor`                                                                             |

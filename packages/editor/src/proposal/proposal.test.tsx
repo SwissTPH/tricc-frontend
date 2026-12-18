@@ -62,6 +62,13 @@ function Probe() {
       <p data-testid="proposal-count">{proposals.proposals.length}</p>
       <button
         type="button"
+        data-testid="host-review"
+        onClick={() => proposals.review(proposals.proposals[0]?.id)}
+      >
+        open the first proposal's review, as a host's link does
+      </button>
+      <button
+        type="button"
         data-testid="edit-version"
         onClick={() => mutate((tx) => tx.setMeta('version', '9.9.9'))}
       >
@@ -472,6 +479,25 @@ describe('proposals saved elsewhere (bug #173)', () => {
     expect(screen.getByTestId('proposal-band')).toHaveTextContent('Renamed elsewhere')
     // The edits kept here were never written over theirs.
     expect((await files.read(open.ref)).proposals[0]!.proposal.title).toBe('Renamed elsewhere')
+  })
+})
+
+describe('a host opens a proposal’s review by id (proposal-review-link)', () => {
+  it('opens the review from outside the Proposals button, and closes it', async () => {
+    const user = userEvent.setup()
+    const { open, files } = await setup()
+    const made = madeElsewhere('fever', 'Fever threshold')
+    await files.write(open.ref, made.proposal, made.source)
+    act(() => files.changed())
+    await waitFor(() => expect(screen.getByTestId('proposal-count')).toHaveTextContent('1'))
+    expect(screen.queryByTestId('proposal-review-panel')).toBeNull()
+
+    await user.click(screen.getByTestId('host-review'))
+    const panel = await screen.findByTestId('proposal-review-panel')
+    expect(panel).toHaveAccessibleName('Review: Fever threshold')
+    expect(await within(panel).findByTestId('review-count-items')).toHaveTextContent('1')
+    await user.click(within(panel).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByTestId('proposal-review-panel')).toBeNull()
   })
 })
 

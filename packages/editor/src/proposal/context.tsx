@@ -75,6 +75,13 @@ export interface ProposalsApi {
   sync(): Promise<void>
   /** Take the proposal's file as it is now, dropping this browser's edits on it. */
   reload(id: string): Promise<void>
+  /** The proposal whose review is open, if any. */
+  reviewing: string | undefined
+  /**
+   * Open the review of a proposal (a host's link, a notification), or close it with undefined.
+   * `ProposalsButton` shows it.
+   */
+  review(id: string | undefined): void
   /** Start a proposal from the guideline as it is now and switch to it. */
   start(meta: { tag: string; title: string; summary?: string }): Promise<Proposal>
   /** Edit an open proposal. */
@@ -109,6 +116,8 @@ const NONE: ProposalsApi = {
   changedElsewhere: [],
   sync: async () => undefined,
   reload: async () => undefined,
+  reviewing: undefined,
+  review: () => undefined,
   start: () => Promise.reject(new Error('No proposals here.')),
   open: async () => undefined,
   leave: async () => undefined,
@@ -160,6 +169,7 @@ export function ProposalsProvider({
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [active, setActive] = useState<Loaded | undefined>(undefined)
   const [unreadable, setUnreadable] = useState<{ path: string; reason: string }[]>([])
+  const [reviewing, review] = useState<string | undefined>(undefined)
   /** Branches loaded this session, by proposal id. */
   const loaded = useRef(new Map<string, Loaded>())
   /** Proposals known only from their file, until their branch is rebuilt. */
@@ -624,6 +634,8 @@ export function ProposalsProvider({
       changedElsewhere,
       sync,
       reload,
+      reviewing,
+      review,
       start,
       open,
       leave,
@@ -649,6 +661,7 @@ export function ProposalsProvider({
       reload,
       remove,
       removeClosed,
+      reviewing,
       start,
       sync,
       unreadable,
