@@ -48,6 +48,7 @@
     "@mui/material": "^7",
     "@tailwindcss/vite": "^4.3.3",
     "@tricc/adapters-local": "workspace:*",
+    "@tricc/app-shell": "workspace:*",
     "@tricc/core": "workspace:*",
     "@tricc/editor": "workspace:*",
     "@types/react": "^18.3.17",

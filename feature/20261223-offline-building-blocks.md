@@ -126,7 +126,7 @@ In `proposal/policy.ts`, next to `branchCapabilities`:
 
 ### 4. Phases
 
-1. `@tricc/app-shell`, used by `apps/local` (the platform's phase 1 needs it).
+1. `@tricc/app-shell`, used by `apps/local` (the platform's phase 1 needs it). **Done 2026-12-23.**
 2. `hold` / `ChangeHeldError` / `onHeld`, `capabilitiesFor`, editor handling of held changes.
 3. `OfflineChoiceDialog`, `OutboxProposalFiles`.
 
@@ -140,6 +140,13 @@ Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
   worker do not belong with the browser adapters).
 - 2026-12-23: held changes are a `transact` option in `@tricc/core`, not a wrapper in the host:
   the editor never catches a refused change today.
+- 2026-12-23 (implementation): the plugin is the subpath export `@tricc/app-shell/vite` (it uses
+  Node's `fs`), `registerAppShell` the package root. The plugin marks the built `index.html` with
+  `<meta name="tricc-app-shell">`; `registerAppShell` registers only when it is there, which is how
+  it stays a no-op in `vite dev` and tests without reading `import.meta.env` in a library.
+- 2026-12-23 (implementation): kept files other than `assets/` (icons) go to the network first,
+  like pages; the worker matches the cache with `ignoreVary`, since a module script sends `Origin`
+  and a server may answer `Vary: Origin` (the local e2e failed offline without it).
 
 ## Open questions
 
