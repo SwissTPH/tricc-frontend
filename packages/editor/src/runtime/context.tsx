@@ -17,6 +17,7 @@ import {
   type TriccRuntime,
 } from '@tricc/core'
 import { useRegisterCommands } from '../commands/registry.js'
+import { unlessHeld, useIgnoreHeldChanges } from './held.js'
 
 /**
  * The runtime provider.
@@ -74,6 +75,8 @@ export function OpenProjectProvider({
 }) {
   const runtime = useContext(RuntimeContext)
   const active = useContext(ActiveDocumentContext)
+  // A change the host holds back (offline: it asks how to work) is not an error to show.
+  useIgnoreHeldChanges()
   // A port that derives notifications from the files reads the open project live.
   useEffect(
     () => runtime?.notifications.attach?.(project.ref.id, project.document),
@@ -198,7 +201,7 @@ function UndoKeys() {
       label: 'Undo',
       shortcut: 'Ctrl+Z',
       writes: true,
-      run: () => document.undo.undo(),
+      run: () => unlessHeld(() => document.undo.undo()),
     },
     {
       id: 'edit.redo',
@@ -206,7 +209,7 @@ function UndoKeys() {
       label: 'Redo',
       shortcut: 'Ctrl+Shift+Z',
       writes: true,
-      run: () => document.undo.redo(),
+      run: () => unlessHeld(() => document.undo.redo()),
     },
   ])
 
@@ -223,8 +226,7 @@ function UndoKeys() {
       // `document` here is the project document, so the page is reached through the window.
       if (window.document.querySelector('[role="dialog"]')) return
       event.preventDefault()
-      if (redo) document.undo.redo()
-      else document.undo.undo()
+      unlessHeld(() => (redo ? document.undo.redo() : document.undo.undo()))
     }
     // Capture so a focused field or the canvas cannot swallow the shortcut.
     window.addEventListener('keydown', onKey, true)
