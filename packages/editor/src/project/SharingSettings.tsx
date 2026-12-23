@@ -88,7 +88,9 @@ export function SharingSettings({ action }: { action?: ReactNode } = {}) {
                 disabled={!state.canShare}
                 onChange={(e) => {
                   const id = e.target.value || null
-                  const org = id ? orgOptions(orgs, state.organisation).find((o) => o.id === id) : undefined
+                  const org = id
+                    ? orgOptions(orgs, state.organisation).find((o) => o.id === id)
+                    : undefined
                   void run(async () => {
                     await setOrganisation(projectId, id)
                     // tricc.yaml says the same as the platform, for exports and the local app.
