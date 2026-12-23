@@ -14,7 +14,13 @@ import {
   type Project,
   unassignedActivities,
 } from '@tricc/core'
-import { useCanWrite, useCapability, useMutate, useProjectSnapshot } from '../runtime/context.js'
+import {
+  useCanWrite,
+  useCapability,
+  useMutate,
+  useProjectSnapshot,
+  useRuntime,
+} from '../runtime/context.js'
 import { InterventionTable } from './InterventionTable.js'
 import { BinIcon, CloseIcon, ConfirmDelete, GearIcon } from '../components/Dialog.js'
 import { AliasSettings } from '../tables/AliasSettings.js'
@@ -229,7 +235,7 @@ export function ProjectOverview({
         {(project.code || project.owner || project.labels?.length) && (
           <p className="tricc-overview__meta" data-testid="project-meta">
             {project.code && <code>{project.code}</code>}
-            {project.owner && <span>Owner: {project.owner.name}</span>}
+            {project.owner && <span>Organisation owner: {project.owner.name}</span>}
             {project.labels?.map((label) => (
               <span key={label} className="tricc-overview__label">
                 {label}
@@ -609,7 +615,10 @@ function activityUsage(project: Project): Map<string, string[]> {
   return map
 }
 
-/** Project settings: name, code, labels and owner. A draft until Save; Cancel or Escape discards it. */
+/**
+ * Project settings: name, code, labels and organisation owner. A draft until Save; Cancel or
+ * Escape discards it. On a host with sharing, the organisation owner is picked in Sharing.
+ */
 interface SettingsDraft {
   title: string
   code: string
@@ -638,6 +647,8 @@ function ProjectSettings({
   onSave: (draft: SettingsDraft) => void
 }) {
   const project = useProjectSnapshot()
+  // With sharing (the platform), the organisation owner is a picker in Sharing, not free text.
+  const hosted = Boolean(useRuntime().sharing)
   const lang = project.languages.default
   const [title, setTitle] = useState(resolve(project.title, lang, lang) ?? project.id)
   const [code, setCode] = useState(project.code ?? '')
@@ -739,15 +750,24 @@ function ProjectSettings({
             testId="project-labels"
           />
         </div>
-        <label htmlFor="project-owner">Owner</label>
-        <Input
-          id="project-owner"
-          data-testid="project-owner"
-          value={owner}
-          disabled={readOnly}
-          onChange={(e) => setOwner(e.target.value)}
-        />
-        <p>Labels and owner help find the project while authoring; tricc_oo ignores them.</p>
+        {hosted ? (
+          <p>Labels help find the project while authoring; tricc_oo ignores them.</p>
+        ) : (
+          <>
+            <label htmlFor="project-owner">Organisation owner</label>
+            <Input
+              id="project-owner"
+              data-testid="project-owner"
+              value={owner}
+              disabled={readOnly}
+              onChange={(e) => setOwner(e.target.value)}
+            />
+            <p>
+              Labels and the organisation owner help find the project while authoring; tricc_oo
+              ignores them.
+            </p>
+          </>
+        )}
         <div className="tricc-project-settings__labels">
           <LabelsField
             size="small"
