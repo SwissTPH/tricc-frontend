@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-23, in conversation)                                                      |
+| **Status**        | Implemented (2026-12-23, not merged)                                                        |
 | **Branch target** | `feature/offline-building-blocks` → `develop`                                               |
 | **Scope**         | `@tricc/core`, `@tricc/editor`, `@tricc/adapters-local`, new `@tricc/app-shell`, `apps/local` |
 | **Related**       | `tricc_platform` `feature/20261223-offline-proposals.md` (the platform side, which uses all of this); `20261213-proposed-changes.md` (proposals, `ProposalFilesPort`); `20261216-organisations-sharing.md` (`proposal.write`, `branchCapabilities`) |
