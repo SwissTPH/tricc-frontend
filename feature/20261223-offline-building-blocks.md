@@ -128,6 +128,7 @@ In `proposal/policy.ts`, next to `branchCapabilities`:
 
 1. `@tricc/app-shell`, used by `apps/local` (the platform's phase 1 needs it). **Done 2026-12-23.**
 2. `hold` / `ChangeHeldError` / `onHeld`, `capabilitiesFor`, editor handling of held changes.
+   **Done 2026-12-23.**
 3. `OfflineChoiceDialog`, `OutboxProposalFiles`.
 
 Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
@@ -147,6 +148,19 @@ Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
 - 2026-12-23 (implementation): kept files other than `assets/` (icons) go to the network first,
   like pages; the worker matches the cache with `ignoreVary`, since a module script sends `Origin`
   and a server may answer `Vary: Origin` (the local e2e failed offline without it).
+
+- 2026-12-23 (implementation): undo and redo change the guideline without `transact`, so a held
+  document holds them too (`UndoController` takes a check run before each; nothing to undo asks
+  nothing).
+- 2026-12-23 (implementation): the guideline writes are listed in `ports/identity.ts` as
+  `GUIDELINE_WRITE_CAPABILITIES` (`project.write`, `terminology.write`, `settings.write`).
+  `capabilitiesFor('read', …)` is `REVIEW_CAPABILITIES` intersected with what was given, so a
+  viewer does not gain `comment.write` by reading offline.
+- 2026-12-23 (implementation): the editor drops held changes in one place for event handlers and
+  canvas callbacks: `OpenProjectProvider` cancels a `ChangeHeldError` reaching `window` (`error`,
+  `unhandledrejection`). The palette and Ctrl+Z run through `unlessHeld`. A controlled field shows
+  the stored value again by itself; `NameInput` (a draft field) resets its draft. `isChangeHeld`
+  also recognises the error from another copy of `@tricc/core`.
 
 ## Open questions
 

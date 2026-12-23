@@ -29,6 +29,17 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number]
 export type CapabilitySet = ReadonlySet<Capability>
 
+/**
+ * The capabilities that change the guideline itself. A proposal's branch gives `project.write`
+ * and `terminology.write` back to `proposal.write` (`branchCapabilities`); the edit mode
+ * `proposal` takes all of these away from the guideline (`capabilitiesFor`).
+ */
+export const GUIDELINE_WRITE_CAPABILITIES: readonly Capability[] = [
+  'project.write',
+  'terminology.write',
+  'settings.write',
+]
+
 export interface Identity {
   id: string
   displayName: string

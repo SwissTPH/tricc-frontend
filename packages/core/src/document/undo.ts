@@ -30,7 +30,13 @@ export const UNDO_ROOTS: Readonly<Record<string, 'map' | 'array'>> = {
 export class UndoController {
   private readonly manager: Y.UndoManager
 
-  constructor(doc: Y.Doc, localOrigin: unknown, captureTimeout = 500) {
+  /** `before` runs ahead of every undo and redo and may throw to stop it (a held change). */
+  constructor(
+    doc: Y.Doc,
+    localOrigin: unknown,
+    captureTimeout = 500,
+    private readonly before?: () => void,
+  ) {
     const scope = Object.entries(UNDO_ROOTS).map(([name, kind]) =>
       kind === 'map' ? doc.getMap(name) : doc.getArray(name),
     )
@@ -41,10 +47,12 @@ export class UndoController {
   }
 
   undo(): void {
+    if (this.canUndo) this.before?.()
     this.manager.undo()
   }
 
   redo(): void {
+    if (this.canRedo) this.before?.()
     this.manager.redo()
   }
 

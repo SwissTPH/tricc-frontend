@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NAME_RE, TEMPLATE_NAME_RE } from '@tricc/core'
+import { NAME_RE, TEMPLATE_NAME_RE, isChangeHeld } from '@tricc/core'
 import { Input } from './ui/input.js'
 
 export interface NameInputProps {
@@ -35,7 +35,14 @@ export function NameInput({ id, testId, value, onChange, readOnly }: NameInputPr
         onChange={(e) => {
           const next = e.target.value
           setDraft(next)
-          if (next === '' || validName(next)) onChange(next || undefined)
+          if (next !== '' && !validName(next)) return
+          try {
+            onChange(next || undefined)
+          } catch (error) {
+            // Held (offline, the host asks how to work): the field shows the stored name again.
+            if (!isChangeHeld(error)) throw error
+            setDraft(value ?? '')
+          }
         }}
         onBlur={() => setDraft(value ?? '')}
       />
