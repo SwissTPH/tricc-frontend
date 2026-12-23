@@ -129,7 +129,7 @@ In `proposal/policy.ts`, next to `branchCapabilities`:
 1. `@tricc/app-shell`, used by `apps/local` (the platform's phase 1 needs it). **Done 2026-12-23.**
 2. `hold` / `ChangeHeldError` / `onHeld`, `capabilitiesFor`, editor handling of held changes.
    **Done 2026-12-23.**
-3. `OfflineChoiceDialog`, `OutboxProposalFiles`.
+3. `OfflineChoiceDialog`, `OutboxProposalFiles`. **Done 2026-12-23.**
 
 Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
 
@@ -161,6 +161,20 @@ Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
   `unhandledrejection`). The palette and Ctrl+Z run through `unlessHeld`. A controlled field shows
   the stored value again by itself; `NameInput` (a draft field) resets its draft. `isChangeHeld`
   also recognises the error from another copy of `@tricc/core`.
+- 2026-12-23 (implementation): `ProposalFilesPort` moves from `@tricc/editor` to `@tricc/core`
+  (`proposal/port.ts`), so `@tricc/adapters-local` can implement it without the editor; the editor
+  still exports the type. `remove` takes `Pick<Proposal, 'tag'> & { id?: string }`, as the editor
+  already passes the whole proposal.
+- 2026-12-23 (implementation): `OutboxProposalFiles.read` shows the queued calls over the inner
+  answer (a queued write as its file, a queued remove hides it). The editor drops a stored
+  proposal whose file the server does not list, so without this an offline proposal would vanish
+  at the first read after reconnecting, before `flush()`. A call that reaches the server removes an
+  older queued call for the same proposal. An answered error on a direct call is thrown as before
+  (not queued); `OutboxEntry.error` keeps `status` when the error carries a numeric `status`.
+- 2026-12-23 (implementation): `onReconnect` resolves to a boolean (`true`: the server answered);
+  `false` or a failure shows *Still offline*. The host closes the dialog. *Read only* calls `onRead`
+  then `onClose`; *Work in a proposal* calls `onPropose`, then shows a New proposal form and the
+  open proposals, and `onClose` once one is started or opened.
 
 ## Open questions
 

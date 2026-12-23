@@ -35,7 +35,12 @@ export {
   mergeAllowed,
   type EditMode,
 } from './policy.js'
-export { MemoryProposals, type ProposalStore, type StoredProposal } from './port.js'
+export {
+  MemoryProposals,
+  type ProposalFilesPort,
+  type ProposalStore,
+  type StoredProposal,
+} from './port.js'
 export {
   decodeProposalFile,
   encodeProposalFile,
