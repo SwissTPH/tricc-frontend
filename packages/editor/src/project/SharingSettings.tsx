@@ -11,7 +11,8 @@ import { Button } from '../components/ui/button.js'
 import { errorMessage } from '../lib/error-message.js'
 
 /**
- * Sharing, in Project settings: the organisation-wide role, the people with access, and the
+ * Sharing, in Project settings: the organisation that owns the project, the organisation-wide
+ * role, the people with access, and the
  * pending people waiting for validation (tricc_platform feature/20261216-organisations-sharing.md
  * §6). Rendered only when the runtime has a sharing port (the platform); read-only without
  * `project.share`. `action` is the host's invite command, shown beside "People with access".
@@ -24,6 +25,7 @@ export function SharingSettings({ action }: { action?: ReactNode } = {}) {
   const [state, setState] = useState<ProjectSharing | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [links, setLinks] = useState<Record<string, string>>({})
+  const [orgs, setOrgs] = useState<{ id: string; name: string }[] | undefined>(undefined)
 
   const [version, setVersion] = useState(0)
 
@@ -39,7 +41,21 @@ export function SharingSettings({ action }: { action?: ReactNode } = {}) {
     }
   }, [sharing, projectId, version])
 
+  // The Organisation owner picker offers the caller's organisations.
+  useEffect(() => {
+    if (!sharing?.organisations || !sharing.setOrganisation) return
+    let live = true
+    sharing.organisations(projectId).then(
+      (value) => live && setOrgs(value),
+      () => live && setOrgs([]),
+    )
+    return () => {
+      live = false
+    }
+  }, [sharing, projectId])
+
   if (!sharing) return null
+  const setOrganisation = sharing.setOrganisation?.bind(sharing)
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(undefined)
@@ -62,6 +78,36 @@ export function SharingSettings({ action }: { action?: ReactNode } = {}) {
       {error && <p role="alert">{error}</p>}
       {state && (
         <>
+          {orgs && setOrganisation && (
+            <>
+              <label htmlFor="sharing-org-owner">Organisation owner</label>
+              <select
+                id="sharing-org-owner"
+                data-testid="sharing-org-owner"
+                value={state.organisation?.id ?? ''}
+                disabled={!state.canShare}
+                onChange={(e) => {
+                  const id = e.target.value || null
+                  const org = id ? orgOptions(orgs, state.organisation).find((o) => o.id === id) : undefined
+                  void run(async () => {
+                    await setOrganisation(projectId, id)
+                    // tricc.yaml says the same as the platform, for exports and the local app.
+                    if (project.document.can('project.write'))
+                      project.document.transact((tx) =>
+                        tx.setProjectOwner(org ? { id: org.id, name: org.name } : undefined),
+                      )
+                  })
+                }}
+              >
+                <option value="">None (personal)</option>
+                {orgOptions(orgs, state.organisation).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
           {state.organisation && (
             <>
               <label htmlFor="sharing-org-access">All members of {state.organisation.name}</label>
@@ -192,4 +238,12 @@ export function SharingSettings({ action }: { action?: ReactNode } = {}) {
       )}
     </section>
   )
+}
+
+/** The caller's organisations, with the current one kept even when the caller is not in it. */
+function orgOptions(
+  own: { id: string; name: string }[],
+  current: { id: string; name: string } | undefined,
+): { id: string; name: string }[] {
+  return current && !own.some((o) => o.id === current.id) ? [current, ...own] : own
 }
