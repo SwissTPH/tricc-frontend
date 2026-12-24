@@ -19,15 +19,23 @@
           }
         ],
         "rules": [
-          ["'cht', 'cht_hf'", "registration"],
-          ["-", "registration-fhir"]
+          [
+            "'cht', 'cht_hf'",
+            "registration"
+          ],
+          [
+            "-",
+            "registration-fhir"
+          ]
         ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "registration"
@@ -51,15 +59,24 @@
           }
         ],
         "rules": [
-          ["'cht', 'cht_hf'", "registration"],
-          ["-", "registration-fhir"]
+          [
+            "'cht', 'cht_hf'",
+            "registration"
+          ],
+          [
+            "-",
+            "registration-fhir"
+          ]
         ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "registration-fhir"
@@ -83,16 +100,28 @@
           }
         ],
         "rules": [
-          ["'cht'", "a"],
-          ["-", "b"],
-          ["-", "c"]
+          [
+            "'cht'",
+            "a"
+          ],
+          [
+            "-",
+            "b"
+          ],
+          [
+            "-",
+            "c"
+          ]
         ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "b"
@@ -116,15 +145,23 @@
           }
         ],
         "rules": [
-          ["-", null],
-          ["-", "a"]
+          [
+            "-",
+            null
+          ],
+          [
+            "-",
+            "a"
+          ]
         ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": null
@@ -147,14 +184,21 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "symptoms-child"]],
+        "rules": [
+          [
+            true,
+            "symptoms-child"
+          ]
+        ],
         "on_no_match": "skip"
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "onoff",
         "target": "symptoms-child"
@@ -177,14 +221,22 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "symptoms-child"]],
+        "rules": [
+          [
+            true,
+            "symptoms-child"
+          ]
+        ],
         "on_no_match": "skip"
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "onoff",
         "target": "symptoms-child"
@@ -208,15 +260,23 @@
           }
         ],
         "rules": [
-          [true, null],
-          ["-", "a"]
+          [
+            true,
+            null
+          ],
+          [
+            "-",
+            "a"
+          ]
         ]
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "onoff",
         "target": "a"
@@ -240,8 +300,14 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "null"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "null"
+          ]
         ]
       },
       "entry_inputs": {
@@ -272,8 +338,14 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "a"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "a"
+          ]
         ],
         "on_no_match": "skip"
       },
@@ -281,7 +353,9 @@
         "danger": "\"danger_sign\""
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "onoff",
         "target": "a"
@@ -305,18 +379,30 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "b"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "b"
+          ]
         ]
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "switch",
-        "targets": ["a", "b"]
+        "targets": [
+          "a",
+          "b"
+        ]
       }
     },
     {
@@ -337,15 +423,23 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "b"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "b"
+          ]
         ]
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "first",
         "target": "a",
@@ -370,19 +464,35 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "b"],
-          ["-", "c"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "b"
+          ],
+          [
+            "-",
+            "c"
+          ]
         ]
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "opensrp",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "switch",
-        "targets": ["a", "b", "c"]
+        "targets": [
+          "a",
+          "b",
+          "c"
+        ]
       }
     },
     {
@@ -403,16 +513,27 @@
           }
         ],
         "rules": [
-          [true, null],
-          [false, "a"],
-          ["-", "b"]
+          [
+            true,
+            null
+          ],
+          [
+            false,
+            "a"
+          ],
+          [
+            "-",
+            "b"
+          ]
         ]
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "first",
         "target": null,
@@ -441,9 +562,21 @@
           }
         ],
         "rules": [
-          ["'cht'", true, "a"],
-          ["'cht'", "-", "b"],
-          ["-", "-", "c"]
+          [
+            "'cht'",
+            true,
+            "a"
+          ],
+          [
+            "'cht'",
+            "-",
+            "b"
+          ],
+          [
+            "-",
+            "-",
+            "c"
+          ]
         ]
       },
       "entry_inputs": {
@@ -451,7 +584,9 @@
         "danger": "\"danger_sign\""
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "first",
         "target": "a",
@@ -480,9 +615,21 @@
           }
         ],
         "rules": [
-          ["'cht'", true, "a"],
-          ["'cht'", "-", "b"],
-          ["-", "-", "c"]
+          [
+            "'cht'",
+            true,
+            "a"
+          ],
+          [
+            "'cht'",
+            "-",
+            "b"
+          ],
+          [
+            "-",
+            "-",
+            "c"
+          ]
         ]
       },
       "entry_inputs": {
@@ -490,7 +637,10 @@
         "danger": "\"danger_sign\""
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "c"
@@ -508,11 +658,20 @@
             "name": "target"
           }
         ],
-        "rules": [["a"], ["b"]]
+        "rules": [
+          [
+            "a"
+          ],
+          [
+            "b"
+          ]
+        ]
       },
       "entry_inputs": {},
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "a"
@@ -530,11 +689,18 @@
             "name": "target"
           }
         ],
-        "rules": [[null]]
+        "rules": [
+          [
+            null
+          ]
+        ]
       },
       "entry_inputs": {},
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": null
@@ -558,15 +724,24 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "b"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "b"
+          ]
         ]
       },
       "entry_inputs": {
         "registry": "HasCapability('patient')"
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "a"
@@ -590,8 +765,14 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          [false, "b"]
+          [
+            true,
+            "a"
+          ],
+          [
+            false,
+            "b"
+          ]
         ]
       },
       "entry_inputs": {
@@ -622,12 +803,19 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "a"]],
+        "rules": [
+          [
+            true,
+            "a"
+          ]
+        ],
         "on_no_match": "skip"
       },
       "entry_inputs": {},
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "onoff",
         "target": "a"
@@ -650,11 +838,18 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "a"]]
+        "rules": [
+          [
+            true,
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {},
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "error",
         "code": "E_DISPATCH_INPUT_UNBOUND"
@@ -678,15 +873,23 @@
           }
         ],
         "rules": [
-          [true, "a"],
-          ["-", "b"]
+          [
+            true,
+            "a"
+          ],
+          [
+            "-",
+            "b"
+          ]
         ]
       },
       "entry_inputs": {
         "danger": null
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": "b"
@@ -709,13 +912,20 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "a"]]
+        "rules": [
+          [
+            true,
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {
         "nope": "true"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "error",
         "code": "E_CALL_ARG_UNKNOWN"
@@ -738,13 +948,20 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "a"]]
+        "rules": [
+          [
+            true,
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {
         "Danger": "true"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "error",
         "code": "E_CALL_ARG_UNKNOWN"
@@ -767,13 +984,21 @@
             "name": "target"
           }
         ],
-        "rules": [["'cht'", "a"]]
+        "rules": [
+          [
+            "'cht'",
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "error",
         "code": "E_DISPATCH_NO_MATCH"
@@ -796,14 +1021,22 @@
             "name": "target"
           }
         ],
-        "rules": [["'cht'", "a"]],
+        "rules": [
+          [
+            "'cht'",
+            "a"
+          ]
+        ],
         "on_no_match": "skip"
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": null
@@ -826,13 +1059,20 @@
             "name": "target"
           }
         ],
-        "rules": [["-", ""]]
+        "rules": [
+          [
+            "-",
+            ""
+          ]
+        ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": null
@@ -855,13 +1095,20 @@
             "name": "target"
           }
         ],
-        "rules": [["-", "-"]]
+        "rules": [
+          [
+            "-",
+            "-"
+          ]
+        ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": null
@@ -884,13 +1131,20 @@
             "name": "target"
           }
         ],
-        "rules": [["-", null]]
+        "rules": [
+          [
+            "-",
+            null
+          ]
+        ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "static",
         "target": null
@@ -913,13 +1167,21 @@
             "name": "target"
           }
         ],
-        "rules": [[true, "a"]]
+        "rules": [
+          [
+            true,
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {
         "danger": "\"danger_sign\""
       },
       "output": "fhir",
-      "statement_features": ["runtime_segment_dispatch", "patient"],
+      "statement_features": [
+        "runtime_segment_dispatch",
+        "patient"
+      ],
       "expected": {
         "kind": "onoff",
         "target": "a"
@@ -942,13 +1204,20 @@
             "name": "target"
           }
         ],
-        "rules": [["-", "a"]]
+        "rules": [
+          [
+            "-",
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "error",
         "code": "E_DISPATCH_HIT_POLICY"
@@ -971,13 +1240,20 @@
             "name": "target"
           }
         ],
-        "rules": [["-", "a"]]
+        "rules": [
+          [
+            "-",
+            "a"
+          ]
+        ]
       },
       "entry_inputs": {
         "output": "Output()"
       },
       "output": "cht",
-      "statement_features": ["patient"],
+      "statement_features": [
+        "patient"
+      ],
       "expected": {
         "kind": "error",
         "code": "E_DISPATCH_HIT_POLICY"
@@ -1006,7 +1282,12 @@
           "activity": "a3"
         }
       ],
-      "expected_numbers": [300, 301, 400, 100]
+      "expected_numbers": [
+        300,
+        301,
+        400,
+        100
+      ]
     },
     {
       "name": "a custom process after a CPG process",
@@ -1034,7 +1315,12 @@
           "activity": "a3"
         }
       ],
-      "expected_numbers": [300, 310, 311, 400]
+      "expected_numbers": [
+        300,
+        310,
+        311,
+        400
+      ]
     },
     {
       "name": "two customs after the same process, one without after",
@@ -1076,7 +1362,13 @@
           "activity": "a4"
         }
       ],
-      "expected_numbers": [0, 10, 310, 320, 300]
+      "expected_numbers": [
+        0,
+        10,
+        310,
+        320,
+        300
+      ]
     },
     {
       "name": "main is reserved",
@@ -1219,7 +1511,17 @@
           "activity": "a8"
         }
       ],
-      "expected_numbers": [100, 101, 102, 103, 104, 105, 106, 107, 108]
+      "expected_numbers": [
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108
+      ]
     }
   ]
 }
