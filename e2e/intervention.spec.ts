@@ -86,7 +86,7 @@ test('builds an intervention from scratch and it survives a reload', async ({ pa
   await expect(page.getByTestId('intervention-settings-intervention')).toHaveCount(0)
   await addSegment(page, 'triage')
 
-  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('10')
+  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('100')
   await closeEditor(page)
   await expect(page.getByTestId('intervention-intervention')).toContainText(
     'Sick child consultation',
@@ -289,14 +289,14 @@ test('segments are numbered and ordered within their process', async ({ page }) 
   await addSegment(page, 'triage')
   await addSegment(page, 'triage-again')
 
-  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('10')
-  await expect(page.getByTestId('segment-number-intervention-1')).toHaveText('11')
-  await expect(page.getByTestId('segment-number-intervention-2')).toHaveText('30')
+  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('100')
+  await expect(page.getByTestId('segment-number-intervention-1')).toHaveText('101')
+  await expect(page.getByTestId('segment-number-intervention-2')).toHaveText('300')
   await expect(page.getByTestId('segment-process-intervention-2')).toHaveValue('registration')
 
   await page.getByTestId('segment-down-intervention-0').click()
   await expect(page.getByTestId('segment-activity-intervention-0')).toHaveValue('triage-again')
-  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('10')
+  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('100')
   // Down stops at the end of the process: registration is not crossed.
   await expect(page.getByTestId('segment-down-intervention-1')).toBeDisabled()
 })

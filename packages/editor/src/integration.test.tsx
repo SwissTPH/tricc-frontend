@@ -780,8 +780,8 @@ describe('intervention editing', () => {
         'registration',
       )
     }
-    expect(screen.getByTestId('segment-number-sick-child-0')).toHaveTextContent('30')
-    expect(screen.getByTestId('segment-number-sick-child-1')).toHaveTextContent('31')
+    expect(screen.getByTestId('segment-number-sick-child-0')).toHaveTextContent('300')
+    expect(screen.getByTestId('segment-number-sick-child-1')).toHaveTextContent('301')
   })
 
   it('keeps the intervention condition off the activity itself', async () => {
@@ -816,6 +816,51 @@ describe('intervention editing', () => {
     expect(screen.queryByTestId('iv-segment-table-sick-child')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('remove-activity-sick-child-triage-process'))
     expect(h.open.document.snapshot().interventions[0]?.activities).toEqual([])
+  })
+
+  it('turns segments on in a legacy intervention: every drawn page becomes a row, one undo (C5)', async () => {
+    const user = userEvent.setup()
+    const h = await withIntervention()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) => {
+      tx.addActivity(createProcessActivity({ id: 'reg-page', process: 'registration' }))
+      tx.addActivity(createProcessActivity({ id: 'visit-page', process: 'follow-up-visit' }))
+      tx.updateIntervention({
+        ...iv,
+        activities: [{ ref: 'visit-page' }, { ref: 'reg-page' }, { ref: 'triage-process' }],
+      })
+    })
+    h.open.document.undo.breakGesture()
+    const before = h.open.document.snapshot().activities['triage-process']!
+    renderWith(h, <ProjectOverview />)
+
+    await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    expect(screen.queryByTestId('iv-segment-table-sick-child')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('new-segment-sick-child')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('add-process-to-sick-child'))
+    // No drawn start page is created: the pages become rows, and a new row is added.
+    let snapshot = h.open.document.snapshot()
+    expect(snapshot.activities['triage-process']).toEqual(before)
+    expect(snapshot.interventions[0]?.activities).toEqual([])
+    expect(snapshot.interventions[0]?.segments).toEqual([
+      { process: 'triage', activity: 'triage-process' },
+      { process: 'registration', activity: 'reg-page' },
+      { process: 'follow-up-visit', activity: 'visit-page' },
+      {},
+    ])
+    expect(snapshot.activities['reg-page']?.process).toBe('registration')
+    expect(snapshot.activities['reg-page']?.nodes['start']?.type).toBe('start')
+    expect(screen.getByTestId('iv-segment-table-sick-child')).toBeInTheDocument()
+    expect(screen.getByTestId('segment-number-sick-child-1')).toHaveTextContent('300')
+
+    h.open.document.undo.undo()
+    snapshot = h.open.document.snapshot()
+    expect(snapshot.interventions[0]?.segments).toBeUndefined()
+    expect(snapshot.interventions[0]?.activities).toEqual([
+      { ref: 'visit-page' },
+      { ref: 'reg-page' },
+      { ref: 'triage-process' },
+    ])
   })
 
   it('deletes an intervention after confirmation', async () => {
@@ -960,7 +1005,7 @@ describe('process activities versus activities', () => {
     const h = await harness(project)
     renderWith(h, <NavigatorWithLibrary />)
     expect(screen.getByTestId('library-segment-in-triage')).toHaveTextContent(
-      'Segment in iv (registration 30), iv (registration 31)',
+      'Segment in iv (registration 300), iv (registration 301)',
     )
   })
 
@@ -1000,7 +1045,9 @@ describe('process activities versus activities', () => {
     // A process file imported from the Activities tab is listed, and imported, as a process.
     await user.upload(screen.getByTestId('import-activity-file'), airway)
     await waitFor(() =>
-      expect(screen.getByTestId('import-group-process')).toHaveTextContent('Segments (1)'),
+      expect(screen.getByTestId('import-group-process')).toHaveTextContent(
+        'Drawn segment pages (1)',
+      ),
     )
     expect(screen.queryByTestId('import-group-activity')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('import-confirm'))
@@ -1009,6 +1056,23 @@ describe('process activities versus activities', () => {
       'data-kind',
       'process',
     )
+  })
+
+  it('shows the Activities list after importing a drawn page, from any tab', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWith(h, <NavigatorWithLibrary />)
+    await user.click(screen.getByTestId('tab-blocks'))
+    const airway = new File([AIRWAY_YAML], 'airway.activity.yaml', { type: 'text/yaml' })
+    await user.upload(screen.getByTestId('import-block-file'), airway)
+    await waitFor(() => expect(screen.getByTestId('import-confirm')).toBeEnabled())
+    await user.click(screen.getByTestId('import-confirm'))
+    // The drawn page is in the one Activities list (the old Segments tab is gone).
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('tab-blocks')).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByTestId('library-card-airway-process')).toBeInTheDocument()
+    expect(screen.queryByTestId('new-segment-iv')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('add-process')).not.toBeInTheDocument()
   })
 
   it('hides import when the project is read-only', async () => {
@@ -1211,7 +1275,7 @@ describe('goto targets', () => {
 })
 
 describe('activity settings and delete', () => {
-  it('reads an old process as a label, shown as a process chip', async () => {
+  it('keeps the process of a drawn page as written, shown as the process it starts (C3)', async () => {
     const user = userEvent.setup()
     const project = seed()
     project.activities['reg-process'] = decodeActivity(
@@ -1222,14 +1286,14 @@ describe('activity settings and delete', () => {
     renderWith(h, <ActivityEditor activityId="reg-process" />)
 
     await user.click(screen.getByTestId('configure-activity'))
-    expect(screen.getByTestId('act-labels-chip-registration')).toHaveAttribute(
-      'data-kind',
-      'process',
-    )
-    expect(h.open.document.snapshot().activities['reg-process']?.labels).toEqual(['registration'])
+    expect(screen.getByTestId('act-labels-page-process')).toHaveTextContent('Starts registration')
+    expect(screen.queryByTestId('act-labels-chip-registration')).not.toBeInTheDocument()
+    const reg = h.open.document.snapshot().activities['reg-process']
+    expect(reg?.process).toBe('registration')
+    expect(reg?.labels).toBeUndefined()
   })
 
-  it('clears the process labels of a drawn segment page: an ordinary activity with a segment row, one undo', async () => {
+  it('clears the process of a drawn segment page: every drawn page of its intervention becomes a row, one undo (C5)', async () => {
     const user = userEvent.setup()
     const project = seed()
     project.activities['reg-process'] = createProcessActivity({
@@ -1238,8 +1302,16 @@ describe('activity settings and delete', () => {
       calls: ['triage'],
     })
     project.activities['reg-process']!.labels = ['registration', 'child']
+    project.activities['tri-process'] = createProcessActivity({
+      id: 'tri-process',
+      process: 'triage',
+    })
     project.interventions = [
-      { id: 'iv', trigger: { mode: 'on-demand' }, activities: [{ ref: 'reg-process' }] },
+      {
+        id: 'iv',
+        trigger: { mode: 'on-demand' },
+        activities: [{ ref: 'reg-process' }, { ref: 'tri-process' }],
+      },
     ]
     const h = await harness(project)
     renderWith(h, <ActivityEditor activityId="reg-process" />)
@@ -1248,17 +1320,25 @@ describe('activity settings and delete', () => {
     await user.click(screen.getByTestId('act-labels-clear-process'))
     let snapshot = h.open.document.snapshot()
     expect(snapshot.activities['reg-process']?.labels).toEqual(['child'])
+    expect(snapshot.activities['reg-process']?.process).toBeUndefined()
     expect(snapshot.activities['reg-process']?.nodes['start']?.type).toBe('activity_start')
+    // The other drawn page is a row too, unchanged, so it is not E_SEGMENT_MIXED.
+    expect(snapshot.activities['tri-process']?.process).toBe('triage')
     expect(snapshot.interventions[0]?.activities).toEqual([])
     expect(snapshot.interventions[0]?.segments).toEqual([
+      { process: 'triage', activity: 'tri-process' },
       { process: 'registration', activity: 'reg-process' },
     ])
 
     h.open.document.undo.undo()
     snapshot = h.open.document.snapshot()
     expect(snapshot.activities['reg-process']?.labels).toEqual(['registration', 'child'])
+    expect(snapshot.activities['reg-process']?.process).toBe('registration')
     expect(snapshot.activities['reg-process']?.nodes['start']?.type).toBe('start')
-    expect(snapshot.interventions[0]?.activities).toEqual([{ ref: 'reg-process' }])
+    expect(snapshot.interventions[0]?.activities).toEqual([
+      { ref: 'reg-process' },
+      { ref: 'tri-process' },
+    ])
     expect(snapshot.interventions[0]?.segments).toBeUndefined()
   })
 
@@ -2507,7 +2587,7 @@ describe('event starts', () => {
 describe('dispatch segments (phase 2)', () => {
   const VARIANT: DecisionTable = {
     id: 'registration_variant',
-    hitPolicy: 'unique',
+    hitPolicy: 'first',
     runtimeAbstract: null,
     inputs: [
       { name: 'registry', type: 'boolean' },
@@ -2611,5 +2691,99 @@ describe('dispatch segments (phase 2)', () => {
     expect(screen.getByTestId('segment-dropped-iv')).toHaveTextContent(
       'Not built for fhir: registration, registration-2',
     )
+  })
+
+  it('marks an on / off row conditional on every output, and a first row with W_DISPATCH_FIRST', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch({ registry: '"has_registry"', output: 'Output()' })
+    h.open.document.transact((tx) =>
+      tx.addDecisionTable({
+        id: 'gate',
+        hitPolicy: 'first',
+        onNoMatch: 'skip',
+        inputs: [{ name: 'danger', type: 'boolean' }],
+        outputs: [{ name: 'target', type: 'activity' }],
+        rules: [['true', 'triage']],
+      }),
+    )
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) =>
+      tx.updateIntervention({
+        ...iv,
+        segments: [
+          ...iv.segments!,
+          { process: 'triage', dispatch: 'gate', inputs: { danger: '"danger_sign"' } },
+        ],
+      }),
+    )
+    renderWith(h, <Table onOpen={() => {}} />)
+    for (const key of ['cht', 'fhir']) {
+      await user.selectOptions(screen.getByTestId('segment-output-iv'), key)
+      // The gate runs first (triage 100): row 0 in run order is its entry, index 1.
+      expect(screen.getByTestId('segment-row-iv-1')).toHaveAttribute('data-conditional', 'true')
+      expect(screen.getByTestId('segment-conditional-iv-1')).toBeInTheDocument()
+    }
+    // Two targets left on patient data: FHIR switches, CHT takes the first row.
+    expect(screen.queryByTestId('segment-iv-0-messages')).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByTestId('segment-output-iv'), 'cht')
+    expect(screen.getByTestId('segment-iv-0-messages')).toHaveTextContent('W_DISPATCH_FIRST')
+    expect(screen.getByTestId('segment-iv-0-rule-0')).toHaveAttribute('data-chosen', 'true')
+  })
+
+  it('binds an input to null, and flags an unbound input whose column has no concept', async () => {
+    const h = await withDispatch({ output: 'Output()' })
+    renderWith(h, <Table onOpen={() => {}} />)
+    expect(screen.getByTestId('segment-iv-0-unbound-registry')).toHaveClass('tricc-field-error')
+    typeCql(screen.getByTestId('segment-iv-0-binding-registry'), 'null')
+    await waitFor(() =>
+      expect(h.open.document.snapshot().interventions[0]!.segments![0]!.inputs).toEqual({
+        output: 'Output()',
+        registry: null,
+      }),
+    )
+    expect(screen.getByTestId('segment-iv-0-null-registry')).toBeInTheDocument()
+  })
+
+  it('never writes dispatch: "" when the project has no dispatch table', async () => {
+    const h = await withDispatch()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) => {
+      tx.removeDecisionTable('registration_variant')
+      tx.updateIntervention({ ...iv, segments: [{ process: 'registration', activity: 'triage' }] })
+    })
+    renderWith(h, <Table onOpen={() => {}} />)
+    const kind = screen.getByTestId('segment-kind-iv-0')
+    expect(within(kind).getByRole('option', { name: 'Dispatch' })).toBeDisabled()
+    fireEvent.change(kind, { target: { value: 'dispatch' } })
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
+      { process: 'registration', activity: 'triage' },
+    ])
+  })
+
+  it('keeps the settings panel on its row when a row above it is removed', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) => {
+      for (const id of ['registration', 'registration-fhir', 'registration-2'])
+        tx.setActivityParams(id, [{ name: 'site', type: 'text' }])
+      tx.updateIntervention({
+        ...iv,
+        segments: [
+          { process: 'triage', activity: 'registration' },
+          { process: 'registration', activity: 'registration-fhir' },
+          { process: 'history-and-physical', activity: 'registration-2' },
+        ],
+      })
+    })
+    renderWith(h, <Table onOpen={() => {}} />)
+    await user.click(screen.getByTestId('segment-args-iv-1'))
+    expect(screen.getByTestId('segment-args-form-iv')).toHaveTextContent('Settings of segment 300')
+    await user.click(screen.getByTestId('segment-remove-iv-0'))
+    expect(screen.getByTestId('segment-args-form-iv')).toHaveTextContent('Settings of segment 300')
+    expect(screen.getByTestId('segment-args-iv-0')).toHaveAttribute('aria-expanded', 'true')
+    // Removing the open row closes the panel.
+    await user.click(screen.getByTestId('segment-remove-iv-0'))
+    expect(screen.queryByTestId('segment-args-form-iv')).not.toBeInTheDocument()
   })
 })
