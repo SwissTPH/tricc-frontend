@@ -9,6 +9,7 @@ import type {
   ProjectOwner,
   ProjectRepository,
   SegmentEntry,
+  SegmentInput,
 } from '../../model/types.js'
 import {
   activityPath,
@@ -192,9 +193,15 @@ export function readSegments(value: unknown): SegmentEntry[] | undefined {
     }
     const inputs = rec['inputs']
     if (inputs && typeof inputs === 'object' && !Array.isArray(inputs)) {
-      const out: Record<string, string | null> = {}
+      const out: Record<string, SegmentInput> = {}
+      // A number or boolean keeps its YAML type, so a save writes it back unchanged.
       for (const [name, v] of Object.entries(inputs as Record<string, unknown>))
-        out[name] = v === null || v === undefined ? null : String(v)
+        out[name] =
+          v === null || v === undefined
+            ? null
+            : typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+              ? v
+              : String(v)
       if (Object.keys(out).length > 0) entry.inputs = out
     }
     const args = readArgs(rec['args'])

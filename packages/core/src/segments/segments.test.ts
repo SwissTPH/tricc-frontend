@@ -20,6 +20,7 @@ import {
   withoutProcessLabels,
 } from './segments.js'
 import { PROCESS_ORDER } from './pending-lang.js'
+import { segmentInputText } from './dispatch.js'
 
 const rules = (p: Project) => validateProject(p).map((i) => i.rule)
 
@@ -320,6 +321,34 @@ describe('segments in tricc.yaml', () => {
     expect(fileText(files['tricc.yaml'])).toContain('          danger: null\n')
     const back = readProject(files).project
     expect(back.interventions[0]!.segments![0]!.inputs).toEqual({ danger: null, b: 'true' })
+  })
+
+  it('keeps the YAML type of a binding on round trip: a boolean or number is not made a text', () => {
+    const p = withSegments([
+      {
+        process: 'triage',
+        dispatch: 't',
+        inputs: { flag: true, count: 2, s: 'true', x: 'Output()' },
+      },
+    ])
+    const files = writeProject(p)
+    const text = fileText(files['tricc.yaml'])
+    expect(text).toContain('          flag: true\n')
+    expect(text).toContain('          count: 2\n')
+    expect(text).not.toContain("flag: 'true'")
+    expect(text).not.toContain('flag: "true"')
+    const back = readProject(files).project
+    expect(back.interventions[0]!.segments![0]!.inputs).toEqual({
+      flag: true,
+      count: 2,
+      s: 'true',
+      x: 'Output()',
+    })
+    expect(writeProject(back)).toEqual(files)
+    // It binds its CQL literal.
+    expect(segmentInputText(true)).toBe('true')
+    expect(segmentInputText(2)).toBe('2')
+    expect(segmentInputText(null)).toBe('null')
   })
 
   it('never writes segments: [] (C5)', () => {

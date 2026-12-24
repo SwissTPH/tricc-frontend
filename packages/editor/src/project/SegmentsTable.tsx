@@ -16,6 +16,8 @@ import {
   type PreviewMessage,
   type Project,
   type SegmentEntry,
+  type SegmentInput,
+  segmentInputText,
 } from '@tricc/core'
 import { Button } from '../components/ui/button.js'
 import { Icon } from '../theme/Icon.js'
@@ -542,7 +544,7 @@ function DispatchDetail({
   /** In a preview: how the output resolves the dispatch; undefined without a preview. */
   resolution: DispatchResolution | undefined
   onOpen?: (activityId: string) => void
-  onInputs: (inputs: Record<string, string | null> | undefined) => void
+  onInputs: (inputs: Record<string, SegmentInput> | undefined) => void
 }) {
   const openTable = useOpenTable()
   const table = project.decisionTables?.[entry.dispatch ?? '']
@@ -642,7 +644,7 @@ function DispatchDetail({
                 <p className="tricc-dispatch__unbound" data-testid={`${testId}-null-${c.name}`}>
                   Bound to null: no value.
                 </p>
-              ) : !entry.inputs?.[c.name] ? (
+              ) : bindingText(entry.inputs, c.name).trim() === '' ? (
                 <p
                   className={c.concept ? 'tricc-dispatch__unbound' : 'tricc-field-error'}
                   data-testid={`${testId}-unbound-${c.name}`}
@@ -661,9 +663,9 @@ function DispatchDetail({
 }
 
 /** The text of a binding in its field: `null` for an explicit null, empty when unbound. */
-function bindingText(inputs: Record<string, string | null> | undefined, name: string): string {
+function bindingText(inputs: Record<string, SegmentInput> | undefined, name: string): string {
   if (!inputs || !Object.prototype.hasOwnProperty.call(inputs, name)) return ''
-  return inputs[name] ?? 'null'
+  return segmentInputText(inputs[name])
 }
 
 /**

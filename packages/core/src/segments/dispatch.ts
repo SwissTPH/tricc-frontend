@@ -5,7 +5,13 @@
  * The inputs and applicabilities are folded for each output as the export folds them
  * (`fold.ts`, tricc_oo `fold_text`): an expression folds only when all of it is constant.
  */
-import type { Activity, DecisionTable, Intervention, Project } from '../model/types.js'
+import type {
+  Activity,
+  DecisionTable,
+  Intervention,
+  Project,
+  SegmentInput,
+} from '../model/types.js'
 import { calledActivities } from '../model/activity-kind.js'
 import { compileTable, normalizeInputs } from '../decision-table/evaluate.js'
 import { testCell, type CellParser, type InputValue } from '../decision-table/cell.js'
@@ -159,6 +165,15 @@ export function expectedOf(r: DispatchResolution): Record<string, unknown> {
   return out
 }
 
+/**
+ * The CQL text of a binding (tricc_oo `bind_dispatch_inputs`): `null` for a bound null, a YAML
+ * boolean or number as its literal.
+ */
+export function segmentInputText(value: SegmentInput | undefined): string {
+  if (value === null || value === undefined) return 'null'
+  return typeof value === 'string' ? value : String(value)
+}
+
 /** An input as bound for resolution: CQL text, or the column's concept (patient data). */
 type Bound = { text: string } | { concept: string }
 
@@ -170,7 +185,7 @@ type Bound = { text: string } | { concept: string }
  */
 export function bindDispatchInputs(
   table: DecisionTable,
-  inputs: Record<string, string | null> | undefined,
+  inputs: Record<string, SegmentInput> | undefined,
   where = 'dispatch',
 ): { bound: Bound[] } | { code: string; message: string; input: string } {
   const names = table.inputs.map((c) => c.name)
@@ -185,8 +200,7 @@ export function bindDispatchInputs(
   const bound: Bound[] = []
   for (const column of table.inputs) {
     if (inputs && Object.prototype.hasOwnProperty.call(inputs, column.name)) {
-      const v = inputs[column.name]
-      bound.push({ text: v === null || v === undefined ? 'null' : v })
+      bound.push({ text: segmentInputText(inputs[column.name]) })
     } else if (column.concept) bound.push({ concept: column.concept })
     else
       return {
@@ -232,7 +246,7 @@ export function isDispatchHitPolicy(policy: string): boolean {
  */
 export function resolveEntry(
   table: DecisionTable,
-  entryInputs: Record<string, string | null> | undefined,
+  entryInputs: Record<string, SegmentInput> | undefined,
   output: OutputContext,
   cells: CellParser,
   opts: { runtimeDispatch?: boolean; unavailable?: Iterable<string>; where?: string } = {},

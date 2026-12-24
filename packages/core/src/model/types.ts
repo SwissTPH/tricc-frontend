@@ -337,15 +337,19 @@ export interface Intervention {
  * `dispatch` (a decision table with an `activity` output) with its `inputs` bound by name. `args`
  * are the parameter values for the call. Nothing else: a conditional segment is a dispatch.
  */
+/** A dispatch binding as written in `tricc.yaml`: CQL text, or a YAML scalar. */
+export type SegmentInput = string | number | boolean | null
+
 export interface SegmentEntry {
   process?: string
   activity?: string
   dispatch?: string
   /**
    * Dispatch: the table's inputs bound by name, each a CQL expression; `null` is an explicit bound
-   * null (`inputs: {x: null}`, contract C7), kept on round trip.
+   * null (`inputs: {x: null}`, contract C7), kept on round trip. A YAML number or boolean is kept
+   * as such (`{flag: true}` is written back `true`, not `'true'`); it binds its CQL text.
    */
-  inputs?: Record<string, string | null>
+  inputs?: Record<string, SegmentInput>
   args?: Record<string, ParamValue>
   /**
    * Keys outside §2.1 (`applicability` included) as read: kept so validation names them
