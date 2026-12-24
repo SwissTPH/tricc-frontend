@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeTableFile, encodeTableFile } from '../decision-table/file.js'
 import { tableFromY, tableToY } from '../document/codec.js'
 import * as Y from 'yjs'
+import { addDecisionTable, setDecisionTable } from '../document/mutations/tables.js'
 import { createBlock, readProject, writeProject } from '../format/serialize/index.js'
 import { minimalActivity, sampleProject } from '../format/__fixtures__.js'
 import { parseTableCell } from '../lang/table-cell.js'
@@ -90,6 +91,19 @@ describe('dispatch tables', () => {
     const table = decodeTableFile(VARIANT, 'tables/x.yaml')
     doc.getMap('t').set('x', tableToY(table))
     expect(tableFromY(doc.getMap<Y.Map<unknown>>('t').get('x')!)).toEqual(table)
+  })
+
+  it('drops runtime_abstract and on_no_match when the activity column changes type', () => {
+    const doc = new Y.Doc()
+    const table = decodeTableFile(VARIANT, 'tables/x.yaml')
+    addDecisionTable(doc, table)
+    setDecisionTable(doc, {
+      ...table,
+      outputs: [{ name: 'target', type: 'string' }],
+    })
+    const back = tableFromY(doc.getMap<Y.Map<unknown>>('decisionTables').get(table.id)!)
+    expect(back).not.toHaveProperty('runtimeAbstract')
+    expect(back).not.toHaveProperty('onNoMatch')
   })
 
   it('round-trips a project with a dispatch segment and its table', () => {
@@ -253,6 +267,15 @@ describe('dispatch rules', () => {
 })
 
 describe('static functions (vectors per statement)', () => {
+  it('resolves HasCapability() for every known output from the bundled statements, without capabilities: (C14)', () => {
+    const p = sampleProject()
+    expect(p.capabilities).toBeUndefined()
+    const contexts = outputContexts(p)
+    expect(contexts.map((c) => c.key)).toEqual(expect.arrayContaining(['cht', 'fhir', 'xlsform']))
+    for (const c of contexts)
+      expect(typeof foldStatic("HasCapability('patient')", c)).toBe('boolean')
+  })
+
   const p = sampleProject()
   it('Output() is the statement key', () => {
     expect(foldStatic('Output()', context(p, 'cht'))).toBe('cht')
