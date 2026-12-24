@@ -603,12 +603,43 @@ describe('process activities', () => {
     expect(issues[0]?.message).toMatch(/would do nothing/)
   })
 
-  it('reads a process activity with no process as the main start, and refuses several process labels', () => {
+  it('requires a process activity to name its process, as before segments', () => {
     const p = withProcessActivity()
     const wrapper = p.activities['reg-process']!
     delete wrapper.process
     delete wrapper.nodes['s']!.process
-    expect(rules(validateActivity(wrapper, p))).not.toContain('E_SEGMENT_PROCESS')
+    expect(rules(validateActivity(wrapper, p))).toContain('process-activity.no-process')
+    expect(rules(validateActivity(wrapper))).toContain('process-activity.no-process')
+    const issue = find(validateProject(p), 'process-activity.no-process')[0]
+    expect(issue?.severity).toBe('error')
+    expect(issue?.location).toMatchObject({ activityId: 'reg-process', field: 'process' })
+    // Listed nowhere: the same.
+    p.interventions[0]!.activities = []
+    expect(rules(validateActivity(wrapper, p))).toContain('process-activity.no-process')
+    // One process label names it.
+    wrapper.labels = ['registration']
+    expect(rules(validateActivity(wrapper, p))).not.toContain('process-activity.no-process')
+  })
+
+  it('a segment row that runs a start page gives its process: no process-activity.no-process', () => {
+    const p = withProcessActivity()
+    const wrapper = p.activities['reg-process']!
+    delete wrapper.process
+    delete wrapper.nodes['s']!.process
+    p.interventions[0]!.activities = []
+    p.interventions[0]!.segments = [{ process: 'registration', activity: 'reg-process' }]
+    expect(rules(validateActivity(wrapper, p))).not.toContain('process-activity.no-process')
+    // Also listed by an intervention without segments: it is chained by its own process there.
+    p.interventions.push({ ...p.interventions[0]!, id: 'legacy', segments: undefined })
+    p.interventions[1]!.activities = [{ ref: 'reg-process' }]
+    expect(rules(validateActivity(wrapper, p))).toContain('process-activity.no-process')
+  })
+
+  it('reads a process activity with one process label as its process, and refuses several', () => {
+    const p = withProcessActivity()
+    const wrapper = p.activities['reg-process']!
+    delete wrapper.process
+    delete wrapper.nodes['s']!.process
     wrapper.labels = ['registration']
     expect(rules(validateActivity(wrapper, p))).not.toContain('E_SEGMENT_PROCESS')
     wrapper.labels = ['registration', 'triage']

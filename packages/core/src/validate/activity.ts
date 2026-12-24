@@ -14,7 +14,7 @@ import { isIsoPeriod } from '../terminology/retrieval.js'
 import { conceptFlavours } from '../terminology/designation.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { activityKind, processOf } from '../model/activity-kind.js'
-import { processLabels } from '../segments/segments.js'
+import { entryTargets, processLabels, usesSegments } from '../segments/segments.js'
 import { pendingMessage } from '../segments/pending-lang.js'
 import { danglingCalculates } from '../model/dangling.js'
 import { issue, type Issue } from './types.js'
@@ -27,6 +27,23 @@ import { issue, type Issue } from './types.js'
  */
 /** Machine names of activities and interventions. */
 export const MACHINE_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/
+
+/**
+ * Whether a page rooted by `start` must name its own process: unless a segment row runs it (the
+ * row gives the process), and always when an intervention without `segments:` lists it (it is
+ * chained by its own process there). Without a project: it must.
+ */
+function needsOwnProcess(id: string, project: Project | undefined): boolean {
+  if (!project) return true
+  let runByRow = false
+  for (const iv of project.interventions) {
+    if (!usesSegments(iv)) {
+      if (iv.activities.some((r) => r.ref === id)) return true
+    } else if (iv.segments!.some((entry) => entryTargets(entry, project).includes(id)))
+      runByRow = true
+  }
+  return !runByRow
+}
 
 export function validateActivity(activity: Activity, project?: Project): Issue[] {
   const nodes = Object.values(activity.nodes)
@@ -95,9 +112,19 @@ function structureIssues(activity: Activity, nodes: TriccNode[], project?: Proje
 
   // A drawn segment page (rooted by `start`) with no `process` takes its one process label; with
   // several, tricc_oo cannot tell which process it starts (tricc#207 §2.1, `_read_labels`). With
-  // neither it is the main start.
+  // neither, a segment row that runs it gives its process; listed by an intervention without
+  // `segments:`, or run by no row, it must say which process it starts (as before segments).
   if (activityKind(activity) === 'process' && !processOf(activity, project?.processes)) {
     const labels = processLabels(activity, project?.processes)
+    if (labels.length === 0 && needsOwnProcess(activity.id, project))
+      issues.push(
+        issue(
+          'process-activity.no-process',
+          'error',
+          'This segment does not say which CPG process it starts. Choose the one it begins.',
+          { activityId: activity.id, field: 'process' },
+        ),
+      )
     if (labels.length > 1)
       issues.push(
         issue(
