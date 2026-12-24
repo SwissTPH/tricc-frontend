@@ -1293,6 +1293,35 @@ describe('activity settings and delete', () => {
     expect(reg?.labels).toBeUndefined()
   })
 
+  it('reads the process: of an activity_start page as a process label, and X clears it with the labels', async () => {
+    const user = userEvent.setup()
+    const project = seed()
+    project.activities['reg-old'] = decodeActivity(
+      {
+        id: 'reg-old',
+        process: 'registration',
+        labels: ['child'],
+        nodes: [{ id: 's', type: 'activity_start' }],
+      },
+      'en',
+    )
+    const h = await harness(project)
+    renderWith(h, <ActivityEditor activityId="reg-old" />)
+
+    await user.click(screen.getByTestId('configure-activity'))
+    expect(screen.getByTestId('act-labels-legacy-process')).toHaveTextContent(
+      'Process registration',
+    )
+    await user.click(screen.getByTestId('act-labels-clear-process'))
+    let reg = h.open.document.snapshot().activities['reg-old']
+    expect(reg?.process).toBeUndefined()
+    expect(reg?.labels).toEqual(['child'])
+    expect(screen.queryByTestId('act-labels-legacy-process')).not.toBeInTheDocument()
+    h.open.document.undo.undo()
+    reg = h.open.document.snapshot().activities['reg-old']
+    expect(reg?.process).toBe('registration')
+  })
+
   it('clears the process of a drawn segment page: every drawn page of its intervention becomes a row, one undo (C5)', async () => {
     const user = userEvent.setup()
     const project = seed()

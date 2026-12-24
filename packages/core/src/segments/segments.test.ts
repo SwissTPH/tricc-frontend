@@ -9,7 +9,9 @@ import { validateProject } from '../validate/project.js'
 import {
   customProcessNumbers,
   insertSegment,
+  activityProcesses,
   isProcessLabel,
+  legacyProcess,
   mixedDrawnPages,
   ordinaryActivityPlan,
   numberSegments,
@@ -169,6 +171,31 @@ describe('process numbers (contract C2)', () => {
 })
 
 describe('process labels', () => {
+  it('reads the process: of a page not rooted by start as a process label (tricc_oo activity_labels)', () => {
+    const old = decodeActivity(
+      {
+        id: 'reg-old',
+        process: 'registration',
+        labels: ['child', 'triage'],
+        nodes: [{ id: 's', type: 'activity_start' }],
+      },
+      'en',
+    )
+    expect(old.process).toBe('registration')
+    expect(processLabels(old)).toEqual(['triage', 'registration'])
+    expect(legacyProcess(old)).toBe('registration')
+    // A segment row without a process takes it when it is the one process label.
+    old.labels = ['child']
+    expect(activityProcesses(old)).toEqual(['registration'])
+    // main and unknown names are no process; a start page's process is its page process.
+    expect(processLabels({ ...old, process: 'main' })).toEqual([])
+    expect(processLabels({ ...old, process: 'nope' })).toEqual([])
+    const drawn = startPage('drawn', [])
+    drawn.process = 'triage'
+    expect(processLabels(drawn)).toEqual([])
+    expect(activityProcesses(drawn)).toEqual(['triage'])
+  })
+
   it('is a CPG or custom process name, exact match, never main', () => {
     expect(isProcessLabel('registration')).toBe(true)
     expect(isProcessLabel('Registration')).toBe(false)

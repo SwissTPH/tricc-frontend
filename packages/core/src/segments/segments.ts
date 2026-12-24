@@ -109,12 +109,34 @@ export function isProcessLabel(label: string, processes?: readonly CustomProcess
   return label in customProcessNumbers(processes).numbers
 }
 
-/** The activity's process labels, in label order. */
+/**
+ * The activity's process labels, in label order, then the `process:` a page not rooted by `start`
+ * has from before labels (a legacy `activity_start` page), read as a label as tricc_oo
+ * `activity_labels` does. The `process` of a page rooted by `start` is its page process
+ * (`pageProcess`), not a label.
+ */
 export function processLabels(
-  activity: Pick<Activity, 'labels'> | undefined,
+  activity: (Pick<Activity, 'labels'> & Partial<Pick<Activity, 'process' | 'nodes'>>) | undefined,
   processes?: readonly CustomProcess[],
 ): string[] {
-  return (activity?.labels ?? []).filter((l) => isProcessLabel(l, processes))
+  const out = (activity?.labels ?? []).filter((l) => isProcessLabel(l, processes))
+  const legacy = legacyProcess(activity, processes)
+  if (legacy && !out.includes(legacy)) out.push(legacy)
+  return out
+}
+
+/**
+ * The `process:` of a page not rooted by `start`, when it names a process: a legacy label (see
+ * `processLabels`). `main` and unknown names do not count.
+ */
+export function legacyProcess(
+  activity: Partial<Pick<Activity, 'process' | 'nodes'>> | undefined,
+  processes?: readonly CustomProcess[],
+): string | undefined {
+  const written = activity?.process?.trim()
+  if (!written || Object.values(activity?.nodes ?? {}).some((n) => n.type === 'start'))
+    return undefined
+  return isProcessLabel(written, processes) ? written : undefined
 }
 
 /** The labels with every process label taken out (the X of the Labels picker). */

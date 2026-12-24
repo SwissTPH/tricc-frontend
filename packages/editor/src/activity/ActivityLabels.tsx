@@ -2,6 +2,7 @@ import {
   activityKind,
   collectLabels,
   isProcessLabel,
+  legacyProcess,
   ordinaryActivityPlan,
   processChoices,
   processLabels,
@@ -24,6 +25,10 @@ import { Icon } from '../theme/Icon.js'
  * as "Starts <process>" with its own X. Clearing it makes the page an ordinary activity, and each
  * intervention that listed it gets `segments:`, all its drawn pages turned into rows (C5), in one
  * command.
+ *
+ * An `activity_start` page that still has a `process:` from before labels counts it as a process
+ * label (tricc_oo `activity_labels`): it shows as "Process <name>", and X clears it with the
+ * process labels.
  */
 export function ActivityLabelsField({
   activity,
@@ -62,6 +67,15 @@ export function ActivityLabelsField({
   }
   const hasProcess = processLabels(activity, processes).length > 0
   const pageProcess = drawn ? processOf(activity, processes) : undefined
+  const legacy = drawn ? undefined : legacyProcess(activity, processes)
+  /** Clear the process labels, and the legacy `process:` with them (one undo step). */
+  const clearProcessLabels = () =>
+    mutate((tx) => {
+      const rest = withoutProcessLabels(labels, processes)
+      if (rest.length !== labels.length)
+        tx.setActivityLabels(activity.id, rest.length > 0 ? rest : undefined)
+      if (legacy) tx.setActivityProcess(activity.id, undefined)
+    })
   return (
     <div className="tricc-activity-labels" data-testid={`${testId}-field`}>
       {drawn && (
@@ -71,6 +85,15 @@ export function ActivityLabelsField({
           title="A drawn segment page: the process it starts, as written in its file"
         >
           Starts {pageProcess ?? 'main'}
+        </span>
+      )}
+      {legacy && (
+        <span
+          className="tricc-nav__process"
+          data-testid={`${testId}-legacy-process`}
+          title="The process: of this page, from before labels: read as a process label"
+        >
+          Process {legacy}
         </span>
       )}
       <LabelsField
@@ -96,9 +119,7 @@ export function ActivityLabelsField({
               ? 'Clear the process: an ordinary activity, run by a segment row of each intervention that listed it'
               : 'Clear the process labels (the other labels stay): an ordinary activity'
           }
-          onClick={() =>
-            drawn ? makeOrdinary() : setLabels(withoutProcessLabels(labels, processes))
-          }
+          onClick={() => (drawn ? makeOrdinary() : clearProcessLabels())}
         >
           <Icon name="close" size={18} />
         </Button>
