@@ -1,3 +1,5 @@
+import { pendingMessage } from '../segments/pending-lang.js'
+import { targetOfCell } from '../segments/targets.js'
 import {
   HIT_POLICIES,
   TABLE_COLUMN_TYPES,
@@ -30,13 +32,13 @@ export function encodeTableFile(table: DecisionTable): string {
   let text = toYaml(head)
   if (table.rules.length === 0) return `${text}rules: []\n`
   text += 'rules:\n'
-  // A `null` target in an `activity` column is YAML null (nothing called), not the text "null".
+  // An empty, `null` or `-` target in an `activity` column is YAML null (nothing called, C9).
   const activityColumns = new Set(
     table.outputs.flatMap((c, j) => (c.type === 'activity' ? [table.inputs.length + j] : [])),
   )
   const quoted = table.rules.map((rule) =>
     rule.map((cell, i) =>
-      activityColumns.has(i) && cell.trim() === 'null' ? 'null' : JSON.stringify(cell),
+      activityColumns.has(i) && targetOfCell(cell) === null ? 'null' : JSON.stringify(cell),
     ),
   )
   const widths: number[] = []
@@ -76,6 +78,16 @@ export function decodeTableFile(text: string, path: string): DecisionTable {
   if (!id) throw new Error(`${path} has no id. Add "id: <name>" — the name DMN('<name>', …) uses.`)
   const policy = doc['hit_policy'] ?? 'first'
   if (typeof policy !== 'string' || !(HIT_POLICIES as readonly string[]).includes(policy)) {
+    // A dispatch table (an `activity` output) with another policy: tricc_oo's code (C13).
+    const outputs = Array.isArray(doc['outputs']) ? (doc['outputs'] as unknown[]) : []
+    if (outputs.some((c) => (c as Record<string, unknown> | null)?.['type'] === 'activity'))
+      throw Object.assign(
+        new Error(
+          `${path}: ` +
+            pendingMessage('E_DISPATCH_HIT_POLICY', { table: id, policy: String(policy) }),
+        ),
+        { code: 'E_DISPATCH_HIT_POLICY' },
+      )
     throw new Error(
       `${path}: hit_policy "${String(policy)}" is not one of ${HIT_POLICIES.join(', ')}.`,
     )
