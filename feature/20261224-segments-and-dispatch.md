@@ -65,7 +65,10 @@ edits both.
   read and written as `tricc.yaml` `interventions[].segments` (library RFC §2.1).
 - `Activity.labels?: string[]`, read and written as `labels` in the activity file: the tags of a
   page rooted by `activity_start`. A process label is a label equal to a CPG process or a custom
-  process of the project (`isProcessLabel`); `main` never is one.
+  process of the project (`isProcessLabel`); `main` never is one. A page rooted by
+  `activity_start` that still has a `process:` from before labels keeps it as written, and it
+  counts as a process label (tricc_oo `activity_labels`); X in the Labels field clears it with
+  the process labels.
 - `Activity.process` stays for a page rooted by `start` (a drawn segment page): its `process:` is
   kept exactly as written, on read and on write, whatever its value (CPG, custom, `main`), so legacy
   projects round-trip unchanged (contract C3). The editor does not rewrite `start` roots.
@@ -73,7 +76,8 @@ edits both.
   written (after `outputs`) and validated (`E_SEGMENT_PROCESS`: no id, a CPG name or `main`, a
   duplicate, an `after` that is no CPG process, more than nine after one process).
 - `SegmentEntry.inputs` values are CQL text or `null` (an explicit bound null, written as YAML
-  `null`, contract C7). `segments: []` is never written: an empty list counts as none (C5).
+  `null`, contract C7); a YAML number or boolean keeps its type on round trip (`{flag: true}` is
+  written back `true`) and binds its CQL literal, as tricc_oo `bind_dispatch_inputs`. `segments: []` is never written: an empty list counts as none (C5).
 - `Node.type: 'dispatch'` with `table`, `inputs`, `args`, `intent` (library RFC §3.1); draw.io:
   `dispatch`, `input.<name>`, `param.<name>` attributes.
 - Decision tables: output column type `activity`; table fields `runtime_abstract`,
@@ -108,12 +112,15 @@ reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by
 - `E_DISPATCH_INPUT_UNBOUND` (C7): an input the entry does not bind and whose column has no
   `concept`. Binding names match input names exactly, case included (C11).
 - `E_DISPATCH_KIND` (C10): any non-null `runtime_abstract` (abstract blocks are not built).
-- `E_DISPATCH_ARGS` (C12): an `args.<p>` value in a row whose target does not declare `p`, or that
-  calls nothing.
+- `E_DISPATCH_ARGS` (C12): an `args.<p>` value in a row whose target does not declare `p` (in its
+  `params` as saved, as tricc_oo reads them: a parameter only computed from what the target calls
+  does not count), or that calls nothing.
 - `E_DISPATCH_HIT_POLICY` (C13): a dispatch table whose hit policy is not `unique` or `first`
   (`collect` is refused when the table is read).
 - A page rooted by `start` with no `process:` and several process labels is `E_SEGMENT_PROCESS`;
-  with neither it is the main start.
+  with neither, a segment row that runs it gives its process, else it is
+  `process-activity.no-process` as before segments (also when an intervention without
+  `segments:` lists it).
 
 ### 3. Editor (`@tricc/editor`)
 
@@ -154,9 +161,15 @@ reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by
     gated; the others take the first row left, with `W_DISPATCH_FIRST`;
   - an activity or target whose applicability folds to false for the output is not built (a
     target counts as `null`).
-  Static functions read the output's bundled capability statement when `tricc.yaml` has no
-  `capabilities:` (C14). The preview is in the Segments table only; it uses a small folder
-  (`foldStatic`) until the snippets RFC's evaluator (§14, decision 1) exists.
+  Static functions and `runtime_segment_dispatch` read the output's statement pinned in
+  `tricc.yaml` `capabilities:` (an active entry) as it is, else the output's bundled statement
+  (C14, tricc_oo `StaticContext.for_output`, `runner.runtime_segment_dispatch`); only a bundled
+  statement gets `runtime_segment_dispatch` for FHIR and OpenSRP until the statements that
+  declare it are published. The preview is in the Segments table only. Its folder (`foldStatic`)
+  folds what tricc_oo `fold_text` folds: an expression folds only when all of it is constant
+  (literals, unary minus, arithmetic, comparisons, parentheses, `and` / `or` / `not`, `is null`,
+  `if`, the static calls), with tricc_oo's parse-time absorption of a literal `and` / `or`
+  operand (`"x" and false` is false).
 
 ### 4. Tests
 
@@ -233,3 +246,8 @@ None.
   (@delcroip).
 - 2026-12-24: C15 — the pending messages are copied verbatim from tricc's `lang/errors.json`, so
   `@tricc/lang` 1.4.0 changes nothing visible (@delcroip).
+- 2026-12-24: second review — the editor folds every constant expression the exporter folds
+  (C8); a pinned statement's own features decide `runtime_segment_dispatch` and
+  `HasCapability()` (C14); `args.<p>` is checked against the target's saved `params` (C12); a
+  binding keeps its YAML type; an `activity_start` page's `process:` counts as a process label;
+  `process-activity.no-process` is back for a `start` page no segment row runs (@delcroip).
