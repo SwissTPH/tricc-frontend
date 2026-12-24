@@ -7,6 +7,7 @@ import type {
   ProjectImage,
   ProjectOwner,
   ProjectRepository,
+  SegmentEntry,
 } from '../../model/types.js'
 import {
   activityPath,
@@ -103,7 +104,8 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   const drafts: Record<string, unknown>[] = []
   for (const iv of project.interventions) {
     const encoded = encodeIntervention(iv, project, lang)
-    if (encoded.files.length > 0) interventions.push(encoded.item)
+    // An intervention that lists segments is complete without an activity list (tricc#207 §2.1).
+    if (encoded.files.length > 0 || iv.segments?.length) interventions.push(encoded.item)
     else drafts.push(encoded.draft)
   }
   o['interventions'] = interventions
@@ -139,6 +141,7 @@ function encodeIntervention(
   const intent = writeText(iv.applicability?.intent, lang)
   if (intent.text) item['intent'] = intent.text
   if (intent.map) item['intents'] = intent.map
+  if (iv.segments) item['segments'] = iv.segments.map(encodeSegment)
   if (files.length > 0) item['activity'] = files
 
   item['start'] = encodeStarts(iv)
@@ -155,6 +158,47 @@ function encodeIntervention(
     if (iv.applicability?.expression) draft['condition'] = iv.applicability.expression
   }
   return { files, item, draft }
+}
+
+/** One `segments` entry, keys in the order of tricc#207 §2.1. */
+function encodeSegment(entry: SegmentEntry): Record<string, unknown> {
+  const o: Record<string, unknown> = {}
+  if (entry.process !== undefined) o['process'] = entry.process
+  if (entry.activity !== undefined) o['activity'] = entry.activity
+  if (entry.dispatch !== undefined) o['dispatch'] = entry.dispatch
+  if (entry.inputs && Object.keys(entry.inputs).length > 0) o['inputs'] = { ...entry.inputs }
+  if (entry.args && Object.keys(entry.args).length > 0) o['args'] = structuredClone(entry.args)
+  for (const [key, value] of Object.entries(entry.unknown ?? {}))
+    if (!(key in o)) o[key] = structuredClone(value)
+  return o
+}
+
+const SEGMENT_KEYS = new Set(['process', 'activity', 'dispatch', 'inputs', 'args'])
+
+/** `segments`: a list of mappings. Not a list: absent. A scalar entry is kept as an empty one. */
+export function readSegments(value: unknown): SegmentEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.map((raw) => {
+    const entry: SegmentEntry = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return entry
+    const rec = raw as Record<string, unknown>
+    for (const key of ['process', 'activity', 'dispatch'] as const) {
+      const v = rec[key]
+      if (typeof v === 'string' && v.trim() !== '') entry[key] = v.trim()
+    }
+    const inputs = rec['inputs']
+    if (inputs && typeof inputs === 'object' && !Array.isArray(inputs)) {
+      const out: Record<string, string> = {}
+      for (const [name, v] of Object.entries(inputs as Record<string, unknown>))
+        if (v !== null && v !== undefined) out[name] = String(v)
+      if (Object.keys(out).length > 0) entry.inputs = out
+    }
+    const args = readArgs(rec['args'])
+    if (args) entry.args = args
+    const unknown = Object.entries(rec).filter(([key]) => !SEGMENT_KEYS.has(key))
+    if (unknown.length > 0) entry.unknown = Object.fromEntries(unknown)
+    return entry
+  })
 }
 
 /**
@@ -469,7 +513,7 @@ function readIntervention(
       }
     }
   }
-  if (refs.length === 0) {
+  if (refs.length === 0 && !Array.isArray(rec['segments'])) {
     throw new Error(
       `Intervention "${id}" has no activity files. In tricc.yaml, point activity at an existing activities/<id>.activity.yaml path or a .drawio file.`,
     )
@@ -559,6 +603,8 @@ function finishIntervention(
   if (requires.length > 0) iv.requires = requires
   const labels = readLabels(rec['labels'])
   if (labels) iv.labels = labels
+  const segments = readSegments(rec['segments'])
+  if (segments) iv.segments = segments
   if (intent || starts?.condition) {
     iv.applicability = {}
     if (intent) iv.applicability.intent = intent

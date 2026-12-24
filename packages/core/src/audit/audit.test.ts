@@ -232,12 +232,12 @@ describe('AuditRecorder', () => {
     a.transact((tx) => tx.setActivityTitle(A, { en: 'Danger signs' }))
     expect(ra.entries).toEqual([])
     // B touches the same activity: A's pending change is written first, as A left it.
-    b.transact((tx) => tx.setActivityProcess(A, 'assess'))
+    b.transact((tx) => tx.setActivityLabels(A, ['assess']))
     expect(ra.entries).toHaveLength(1)
     expect(keys(ra.entries[0])).toEqual([elementKey.activity(A)])
     expect(ra.entries[0]!.changes[0]!.after).toMatchObject({
       title: { en: 'Danger signs' },
-      process: 'triage',
+      labels: ['triage'],
     })
     // A's later entry does not claim B's change.
     a.transact((tx) => tx.setMeta('version', '9'))
@@ -249,9 +249,9 @@ describe('AuditRecorder', () => {
     expect(bob.changes).toHaveLength(1)
     expect(bob.changes[0]!.before).toMatchObject({
       title: { en: 'Danger signs' },
-      process: 'triage',
+      labels: ['triage'],
     })
-    expect(bob.changes[0]!.after).toMatchObject({ process: 'assess' })
+    expect(bob.changes[0]!.after).toMatchObject({ labels: ['assess'] })
   })
 
   it('does not flush when someone edits another part of the guideline', () => {

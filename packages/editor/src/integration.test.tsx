@@ -690,7 +690,7 @@ describe('intervention editing', () => {
     project.activities['triage-process'] = {
       id: 'triage-process',
       title: { en: 'Triage' },
-      process: 'triage',
+      labels: ['triage'],
       nodeOrder: ['s', 'call', 'e'],
       edgeOrder: ['e1', 'e2'],
       nodes: {
@@ -1060,9 +1060,7 @@ describe('process activities versus activities', () => {
     const h = await harness(project)
     renderWith(h, <ProjectOverview />)
 
-    expect(
-      screen.queryByTestId('issue-intervention.not-a-process-activity'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('issue-E_SEGMENT_MIXED')).not.toBeInTheDocument()
     expect(screen.queryByTestId('segment-iv-triage')).not.toBeInTheDocument()
   })
 

@@ -213,7 +213,7 @@ export function ActivitySettings({
                 disabled={readOnly}
                 onChange={(e) => {
                   const process = e.target.value || undefined
-                  mutate((tx) => tx.setActivityProcess(activity.id, process))
+                  mutate((tx) => tx.setActivityLabels(activity.id, process ? [process] : undefined))
                 }}
               />
             </>

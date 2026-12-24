@@ -268,7 +268,7 @@ test('a normal activity can be listed on an intervention', async ({ page }) => {
 
   await expect(page.getByTestId('add-activity-to-intervention-option-triage-process')).toBeVisible()
   await expect(page.getByTestId('add-activity-to-intervention-option-activity')).toHaveCount(0)
-  await expect(page.getByTestId('issue-intervention.not-a-process-activity')).toHaveCount(0)
+  await expect(page.getByTestId('issue-E_SEGMENT_MIXED')).toHaveCount(0)
 })
 
 test('creates a process activity straight from the intervention', async ({ page }) => {

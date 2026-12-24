@@ -14,6 +14,8 @@ import { isIsoPeriod } from '../terminology/retrieval.js'
 import { conceptFlavours } from '../terminology/designation.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { activityKind, processOf } from '../model/activity-kind.js'
+import { processLabels } from '../segments/segments.js'
+import { pendingMessage } from '../segments/pending-lang.js'
 import { danglingCalculates } from '../model/dangling.js'
 import { issue, type Issue } from './types.js'
 
@@ -91,15 +93,22 @@ function structureIssues(activity: Activity, nodes: TriccNode[]): Issue[] {
     )
   }
 
-  // A process activity is rooted by `start` and must say which process it starts;
-  // without that, tricc_oo has nothing to chain it into.
+  // A drawn segment page is rooted by `start` and its one process label says which process it
+  // starts; without that, tricc_oo has nothing to chain it into (tricc#207 §2.1).
   if (activityKind(activity) === 'process' && !processOf(activity)) {
+    const labels = processLabels(activity)
     issues.push(
       issue(
-        'process-activity.no-process',
+        'E_SEGMENT_PROCESS',
         'error',
-        'This segment does not say which CPG process it starts. Choose the one it begins.',
-        { activityId: activity.id, field: 'process' },
+        pendingMessage('E_SEGMENT_PROCESS', {
+          where: `The segment page '${activity.id}'`,
+          reason:
+            labels.length === 0
+              ? 'it has no CPG process label'
+              : `it has several process labels (${labels.join(', ')})`,
+        }),
+        { activityId: activity.id, field: 'labels' },
       ),
     )
   }

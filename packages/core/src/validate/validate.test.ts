@@ -560,7 +560,7 @@ describe('process activities', () => {
     p.activities['reg-process'] = {
       id: 'reg-process',
       title: { en: 'Registration' },
-      process: 'registration',
+      labels: ['registration'],
       nodeOrder: ['s', 'call', 'e'],
       edgeOrder: ['e1', 'e2'],
       nodes: {
@@ -578,15 +578,13 @@ describe('process activities', () => {
   }
 
   it('accepts an intervention referencing a process activity', () => {
-    expect(rules(validateProject(withProcessActivity()))).not.toContain(
-      'intervention.not-a-process-activity',
-    )
+    expect(rules(validateProject(withProcessActivity()))).not.toContain('E_SEGMENT_MIXED')
   })
 
   it('accepts a normal activity listed on an intervention', () => {
     const p = withProcessActivity()
     p.interventions[0]!.activities = [{ ref: 'hp-cough' }]
-    expect(rules(validateProject(p))).not.toContain('intervention.not-a-process-activity')
+    expect(rules(validateProject(p))).not.toContain('E_SEGMENT_MIXED')
   })
 
   it('lists a process activity without filing the intervention under a guessed process', () => {
@@ -608,9 +606,9 @@ describe('process activities', () => {
   it('requires a process activity to name its process', () => {
     const p = withProcessActivity()
     const wrapper = p.activities['reg-process']!
-    delete wrapper.process
+    delete wrapper.labels
     delete wrapper.nodes['s']!.process
-    expect(rules(validateActivity(wrapper, p))).toContain('process-activity.no-process')
+    expect(rules(validateActivity(wrapper, p))).toContain('E_SEGMENT_PROCESS')
   })
 
   it('does not report an activity called by a process activity as unassigned', () => {
@@ -758,7 +756,7 @@ describe('goto targets', () => {
     const p = sampleProject()
     p.activities['reg-process'] = {
       id: 'reg-process',
-      process: 'registration',
+      labels: ['registration'],
       nodeOrder: ['s', 'e'],
       edgeOrder: [],
       nodes: {

@@ -237,7 +237,12 @@ export interface Activity {
   /** Machine name. `tricc_oo` uses it as the activity name, else the title slug. */
   name?: string
   title?: LocalizedText
-  process?: string
+  /**
+   * Free tags, as on an intervention (feature/20261224-segments-and-dispatch.md §1). A label that
+   * is a CPG process name is a process label (`isProcessLabel`): the activity is meant to run as a
+   * segment of that process. An older file's `process` is read as a label and saved here.
+   */
+  labels?: string[]
   applicability?: Expression
   /** Parameters, declared and computed alike (feature/20261028-snippets-tab-and-params.md §3). */
   params?: ActivityParam[]
@@ -303,14 +308,42 @@ export interface Intervention {
   /** The `on: event` starts, in file order. */
   eventStarts?: EventStart[]
   trigger?: Trigger
-  /** Flat list. A process page is itself an activity in this list, not a group of pages. */
+  /**
+   * Flat list. Without `segments`, a process page (rooted by `start`) is itself an activity in
+   * this list, not a group of pages. With `segments`, the activities reached otherwise (by a task,
+   * a block); the segments' activities need not be listed.
+   */
   activities: ActivityRef[]
+  /**
+   * `tricc.yaml` `interventions[].segments` (tricc#207 §2.1): which activity runs in which process,
+   * in order. Absent: the intervention works as before, its `start` pages are its segments.
+   */
+  segments?: SegmentEntry[]
   /** Parameter values for everything the intervention lists: the top of every call chain. */
   args?: Record<string, ParamValue>
   /** Scope: the other interventions (ids) this one works with. */
   requires?: string[]
   /** Free tags for finding and grouping interventions while authoring. tricc_oo ignores them. */
   labels?: string[]
+}
+
+/**
+ * One segment of an intervention (tricc#207 §2.1): a CPG `process`, then an `activity` id, or a
+ * `dispatch` (a decision table with an `activity` output) with its `inputs` bound by name. `args`
+ * are the parameter values for the call. Nothing else: a conditional segment is a dispatch.
+ */
+export interface SegmentEntry {
+  process?: string
+  activity?: string
+  dispatch?: string
+  /** Dispatch: the table's inputs bound by name, each a CQL expression. */
+  inputs?: Record<string, string>
+  args?: Record<string, ParamValue>
+  /**
+   * Keys outside §2.1 (`applicability` included) as read: kept so validation names them
+   * (`E_SEGMENT_ENTRY`) and a save does not lose them.
+   */
+  unknown?: Record<string, unknown>
 }
 
 export interface TriccContext {

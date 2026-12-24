@@ -90,8 +90,9 @@ export class Mutations {
     activityOps.setActivityTitle(this.doc, activityId, title)
   }
 
-  setActivityProcess(activityId: string, process: string | undefined): void {
-    activityOps.setActivityProcess(this.doc, activityId, process)
+  /** Free tags; a CPG process name is a process label (tricc#207 §2.1). Empty clears them. */
+  setActivityLabels(activityId: string, labels: string[] | undefined): void {
+    activityOps.setActivityLabels(this.doc, activityId, labels)
   }
 
   /** The name is part of each parameter concept's code: those concepts move with it. */

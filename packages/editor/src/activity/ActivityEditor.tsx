@@ -552,7 +552,7 @@ export function ActivityEditor({
               disabled={!canWrite}
               onChange={(e) => {
                 const process = e.target.value || undefined
-                mutate((tx) => tx.setActivityProcess(activityId, process))
+                mutate((tx) => tx.setActivityLabels(activityId, process ? [process] : undefined))
               }}
             />
           </label>
