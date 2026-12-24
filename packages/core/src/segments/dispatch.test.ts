@@ -4,6 +4,8 @@ import { tableFromY, tableToY } from '../document/codec.js'
 import * as Y from 'yjs'
 import { addDecisionTable, setDecisionTable } from '../document/mutations/tables.js'
 import { createBlock, readProject, writeProject } from '../format/serialize/index.js'
+import { bundledStatements, statementSet, withStatement } from '../capabilities/index.js'
+import type { Statement } from '../capabilities/statement.js'
 import { minimalActivity, sampleProject } from '../format/__fixtures__.js'
 import { parseTableCell } from '../lang/table-cell.js'
 import type { DecisionTable, Project } from '../model/types.js'
@@ -380,6 +382,51 @@ describe('the preview per output', () => {
     expect(xls.messages[0]!.message).toContain(
       "xlsform: intervention 'sick-child' segment 1: rows 2, 3 of table 'registration_variant' are left under conditions on patient data",
     )
+  })
+
+  it('runtime_segment_dispatch comes from the statement pinned in tricc.yaml (C14)', () => {
+    const p = project()
+    p.decisionTables!['registration_variant']!.hitPolicy = 'first'
+    const iv = {
+      id: 'sick-child',
+      activities: [],
+      segments: [
+        {
+          process: 'registration',
+          dispatch: 'registration_variant',
+          inputs: { registry: '"has_registry"', output: 'Output()' },
+        },
+      ],
+    }
+    const pin = (statements: Statement[]) => {
+      let set = statementSet(p)
+      for (const s of statements) set = withStatement(set, s, { source: 'npm' }, true)
+      p.capabilities = set.entries
+      p.capabilityFiles = set.files
+    }
+    const bundled = (id: string) =>
+      structuredClone(bundledStatements().find((s) => s.id === `@tricc/capabilities-${id}`)!)
+    const kind = (key: string) =>
+      buildForOutput(p, iv, context(p, key), parseTableCell).rows[0]!.dispatch?.kind
+    const has = (key: string) =>
+      foldStatic("HasCapability('runtime_segment_dispatch')", context(p, key))
+    // Nothing pinned: the bundled statements, FHIR and OpenSRP choose at run time.
+    expect([kind('fhir'), kind('opensrp'), kind('xlsform')]).toEqual(['switch', 'switch', 'first'])
+    // A pinned FHIR statement without the feature: the first row, as the exporter builds it.
+    pin([bundled('fhir')])
+    expect(kind('fhir')).toBe('first')
+    expect(has('fhir')).toBe(false)
+    // OpenSRP is not pinned: its bundled statement keeps the default.
+    expect(kind('opensrp')).toBe('switch')
+    // A pinned statement that declares it: a switch, whatever the output.
+    const xlsform = bundled('xlsform')
+    xlsform.features = [...(xlsform.features ?? []), 'runtime_segment_dispatch']
+    pin([bundled('fhir'), xlsform])
+    expect(kind('xlsform')).toBe('switch')
+    expect(has('xlsform')).toBe(true)
+    // An inactive entry is not pinned.
+    p.capabilities = p.capabilities!.map((e) => ({ ...e, active: false }))
+    expect([kind('fhir'), kind('xlsform')]).toEqual(['switch', 'first'])
   })
 
   it('an on / off segment is conditional on every output (C1)', () => {

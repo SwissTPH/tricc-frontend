@@ -10,6 +10,8 @@
  *   the process list): the messages from `errors.json` `messages`, the process list from it too;
  * - `@tricc/capabilities-fhir` 1.2.0 (and `@tricc/capabilities-opensrp`, which extends it): the
  *   `runtime_segment_dispatch` feature in the statement's `features`.
+ *   `@tricc/lang` 1.4.0's `statement.schema.json` also lists the feature: drop it from
+ *   `FEATURES` (capabilities/statement.ts) then.
  * Pin both at the exact released versions in `packages/core/package.json`, as for 1.3.0 / 1.1.0.
  */
 import { CPG_PROCESSES } from '../format/schema/project.js'

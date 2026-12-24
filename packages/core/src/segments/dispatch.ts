@@ -56,32 +56,24 @@ interface StatementWithOptions extends Statement {
 }
 
 /**
- * One context per output the project can build: its loaded statements, then the bundled ones for
- * the other outputs. `runtime_segment_dispatch` is added for FHIR and OpenSRP until the statements
- * that declare it are published (pending-lang.ts).
+ * One context per output the project can build (tricc_oo `StaticContext.for_output`): the output's
+ * statement pinned in `tricc.yaml` `capabilities:` (an active entry) when there is one, else the
+ * bundled statement for it.
+ *
+ * `runtime_segment_dispatch` and what `HasCapability()` folds to come from that statement's
+ * features (tricc_oo `runner.runtime_segment_dispatch`), so a pinned statement is read as it is.
+ * Only a bundled statement gets `runtime_segment_dispatch` for FHIR and OpenSRP, until the
+ * statements that declare it are published (pending-lang.ts).
  */
 export function outputContexts(project: Project): OutputContext[] {
-  const all = new Map<string, Statement>()
-  for (const s of bundledStatements()) all.set(s.id, s)
-  for (const [id, s] of projectStatements(project).loaded) all.set(id, s)
+  const bundled = new Map<string, Statement>(bundledStatements().map((s) => [s.id, s]))
+  const pinned = projectStatements(project)
   const byKey = new Map<string, OutputContext>()
-  for (const statement of all.values()) {
-    const s = statement as StatementWithOptions
+  const add = (s: StatementWithOptions, capabilities: Set<string>, isPinned: boolean) => {
     const key = s.options?.key
-    if (!key || byKey.has(key)) continue
-    let capabilities: Set<string>
-    try {
-      const r = resolveStatement(s.id, all)
-      capabilities = new Set([...r.features, ...r.retrieval_contexts, ...r.populate_contexts])
-    } catch {
-      // An unresolvable `extends`: the statement's own lists.
-      capabilities = new Set([
-        ...(s.features ?? []),
-        ...(s.retrieval_contexts ?? []),
-        ...(s.populate_contexts ?? []),
-      ])
-    }
-    if (RUNTIME_SEGMENT_DISPATCH_OUTPUTS.includes(key)) capabilities.add(RUNTIME_SEGMENT_DISPATCH)
+    if (!key || byKey.has(key)) return
+    if (!isPinned && RUNTIME_SEGMENT_DISPATCH_OUTPUTS.includes(key))
+      capabilities.add(RUNTIME_SEGMENT_DISPATCH)
     const defaults = Object.fromEntries(
       Object.entries(s.options?.schema?.properties ?? {})
         .filter(([, p]) => p.default !== undefined)
@@ -93,6 +85,26 @@ export function outputContexts(project: Project): OutputContext[] {
       capabilities,
       options: { ...defaults, ...(project.outputs?.[key] ?? {}) },
     })
+  }
+  for (const r of pinned.active) {
+    const s = pinned.loaded.get(r.id) as StatementWithOptions | undefined
+    if (s) add(s, new Set([...r.features, ...r.retrieval_contexts, ...r.populate_contexts]), true)
+  }
+  // The other outputs: the statement TRICC ships for each (an inactive entry is not pinned).
+  for (const s of bundled.values() as Iterable<StatementWithOptions>) {
+    let capabilities: Set<string>
+    try {
+      const r = resolveStatement(s.id, bundled)
+      capabilities = new Set([...r.features, ...r.retrieval_contexts, ...r.populate_contexts])
+    } catch {
+      // An unresolvable `extends`: the statement's own lists.
+      capabilities = new Set([
+        ...(s.features ?? []),
+        ...(s.retrieval_contexts ?? []),
+        ...(s.populate_contexts ?? []),
+      ])
+    }
+    add(s, capabilities, false)
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
