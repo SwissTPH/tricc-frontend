@@ -49,7 +49,6 @@ import { FormatVersionError, checkFileFormat } from '../migrations/index.js'
 
 export * from './files.js'
 import { fileText, isBinaryPath, sameContent, fileBytes, type ProjectFiles } from './files.js'
-import { readStartRootsAsActivityStart } from '../../segments/segments.js'
 
 export interface ReadResult {
   project: Project
@@ -316,6 +315,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   if (meta.capabilities) loaded.capabilities = meta.capabilities
   if (meta.outputStrategies) loaded.outputStrategies = meta.outputStrategies
   if (meta.outputs) loaded.outputs = meta.outputs
+  if (meta.processes) loaded.processes = meta.processes
   const renamedImages = readImages(loaded, files)
   mergeImages(loaded, meta.drawioImages, Object.values(meta.drawioActivities))
   for (const [id, activity] of Object.entries(meta.drawioActivities)) {
@@ -333,8 +333,6 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
     )
   }
   migrateFormIds(loaded)
-  // With segments: a drawn start page no intervention lists is an ordinary activity (tricc#207).
-  readStartRootsAsActivityStart(loaded)
   // Texts move from the activity files to the concepts they stand for.
   const texts = moveTextsToConcepts(loaded)
   // Computed parameters and parameter concepts follow the call graph, also after an outside edit.
@@ -700,7 +698,7 @@ export function createProcessActivity(opts: {
   const rootId = 'start'
   const activity: Activity = {
     id: opts.id,
-    labels: [opts.process],
+    process: opts.process,
     nodeOrder: [rootId],
     edgeOrder: [],
     nodes: {

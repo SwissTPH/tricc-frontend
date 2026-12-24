@@ -62,8 +62,15 @@ export function setActivityLabels(
   const a = activityY(doc, activityId)
   const clean = normalizeLabels(labels ?? [])
   setPlain(a, 'labels', clean.length ? clean : undefined)
-  // The scalar of documents from before labels: read as a label, so it goes with them.
-  if (a.has('process')) a.delete('process')
+}
+
+/** The `process` of a page rooted by `start` (contract C3); undefined removes it. */
+export function setActivityProcess(
+  doc: Y.Doc,
+  activityId: string,
+  process: string | undefined,
+): void {
+  setScalar(activityY(doc, activityId), 'process', process)
 }
 
 export function setActivityName(

@@ -1,6 +1,7 @@
 import type {
   Activity,
   CapabilityEntry,
+  CustomProcess,
   EventStart,
   Intervention,
   Project,
@@ -93,6 +94,7 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   if (project.repository) o['repository'] = encodeRepository(project.repository)
   if (project.capabilities?.length) o['capabilities'] = project.capabilities.map(encodeCapability)
   if (project.outputs) o['outputs'] = structuredClone(project.outputs)
+  if (project.processes?.length) o['processes'] = project.processes.map(encodeProcess)
   // Building blocks are listed like activities; interventions never list them.
   const blocks = Object.keys(project.activities)
     .sort()
@@ -141,7 +143,8 @@ function encodeIntervention(
   const intent = writeText(iv.applicability?.intent, lang)
   if (intent.text) item['intent'] = intent.text
   if (intent.map) item['intents'] = intent.map
-  if (iv.segments) item['segments'] = iv.segments.map(encodeSegment)
+  // Never `segments: []` (contract C5): tricc_oo rejects an empty list.
+  if (iv.segments?.length) item['segments'] = iv.segments.map(encodeSegment)
   if (files.length > 0) item['activity'] = files
 
   item['start'] = encodeStarts(iv)
@@ -166,6 +169,7 @@ function encodeSegment(entry: SegmentEntry): Record<string, unknown> {
   if (entry.process !== undefined) o['process'] = entry.process
   if (entry.activity !== undefined) o['activity'] = entry.activity
   if (entry.dispatch !== undefined) o['dispatch'] = entry.dispatch
+  // An explicit null binding is written as YAML null (contract C7).
   if (entry.inputs && Object.keys(entry.inputs).length > 0) o['inputs'] = { ...entry.inputs }
   if (entry.args && Object.keys(entry.args).length > 0) o['args'] = structuredClone(entry.args)
   for (const [key, value] of Object.entries(entry.unknown ?? {}))
@@ -188,9 +192,9 @@ export function readSegments(value: unknown): SegmentEntry[] | undefined {
     }
     const inputs = rec['inputs']
     if (inputs && typeof inputs === 'object' && !Array.isArray(inputs)) {
-      const out: Record<string, string> = {}
+      const out: Record<string, string | null> = {}
       for (const [name, v] of Object.entries(inputs as Record<string, unknown>))
-        if (v !== null && v !== undefined) out[name] = String(v)
+        out[name] = v === null || v === undefined ? null : String(v)
       if (Object.keys(out).length > 0) entry.inputs = out
     }
     const args = readArgs(rec['args'])
@@ -198,6 +202,30 @@ export function readSegments(value: unknown): SegmentEntry[] | undefined {
     const unknown = Object.entries(rec).filter(([key]) => !SEGMENT_KEYS.has(key))
     if (unknown.length > 0) entry.unknown = Object.fromEntries(unknown)
     return entry
+  })
+}
+
+/** One `processes` entry: `id`, then `after` when given. */
+function encodeProcess(p: CustomProcess): Record<string, unknown> {
+  return p.after !== undefined ? { id: p.id, after: p.after } : { id: p.id }
+}
+
+/**
+ * `tricc.yaml` `processes` (contract C2): the custom processes, in order. An entry without a text
+ * `id` is kept with an empty id (validation reports it). Not a list: absent.
+ */
+export function readProcesses(raw: unknown): CustomProcess[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return raw.map((item) => {
+    const rec =
+      item && typeof item === 'object' && !Array.isArray(item)
+        ? (item as Record<string, unknown>)
+        : typeof item === 'string'
+          ? { id: item }
+          : {}
+    const p: CustomProcess = { id: typeof rec['id'] === 'string' ? rec['id'].trim() : '' }
+    if (typeof rec['after'] === 'string' && rec['after'].trim()) p.after = rec['after'].trim()
+    return p
   })
 }
 
@@ -249,6 +277,7 @@ export interface TriccYamlRead {
   capabilities?: CapabilityEntry[]
   outputStrategies?: string[]
   outputs?: Project['outputs']
+  processes?: CustomProcess[]
   owner?: ProjectOwner
   /**
    * Interventions whose `start` says `on: follow_up`, the name of `on: event` before 2026-12-07
@@ -368,6 +397,8 @@ export function readTriccYamlMeta(
   if (outputStrategies) result.outputStrategies = outputStrategies
   const outputs = readOutputs(doc['outputs'])
   if (outputs) result.outputs = outputs
+  const processes = readProcesses(doc['processes'])
+  if (processes) result.processes = processes
   return result
 }
 

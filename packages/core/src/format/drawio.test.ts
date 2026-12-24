@@ -282,7 +282,7 @@ describe('draw.io pages', () => {
     expect(activity?.id).toBe('village-visit')
     // A page with a main start is a process, and that start is the activity:
     // its label is the title, its name and process are the activity's.
-    expect(activity?.labels).toEqual(['registration'])
+    expect(activity?.process).toBe('registration')
     expect(activity?.title).toEqual({ en: 'Process' })
     expect(activity?.name).toBe('reg')
     expect(activity?.nodes['p1']).toMatchObject({ type: 'start', form_id: 'visitform' })

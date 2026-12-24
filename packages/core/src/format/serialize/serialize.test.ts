@@ -632,13 +632,12 @@ describe('the start node is the activity', () => {
     expect(activity).toMatchObject({
       name: 'navigation',
       title: { en: 'Navigation' },
-      labels: ['registration'],
+      process: 'registration',
       applicability: { expression: 'AgeInYears() >= 18' },
     })
     expect(activity.nodes['m']).toEqual({ id: 'm', type: 'start' })
     const yaml = toYaml(encodeActivity(activity, 'en', '1.0.0'))
-    expect(yaml).toContain('labels:\n  - registration')
-    expect(yaml).not.toContain('process:')
+    expect(yaml).toContain('process: registration')
     expect(yaml).toMatch(/nodes:\n {2}- id: m\n {4}type: start\n/)
   })
 
@@ -662,7 +661,7 @@ describe('the start node is the activity', () => {
       ui: { x: 80, y: 40 },
     })
     const process = createProcessActivity({ id: 'triage-process', process: 'triage' })
-    expect(process.labels).toEqual(['triage'])
+    expect(process.process).toBe('triage')
     expect(process.nodes['start']).not.toHaveProperty('process')
     expect(process.nodes['start']).not.toHaveProperty('name')
   })

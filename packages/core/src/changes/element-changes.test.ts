@@ -34,7 +34,7 @@ describe('elementsOf', () => {
   it('splits an activity into its header, nodes, edges and layout', () => {
     const els = elementsOf(sampleProject())
     const header = els.get(elementKey.activity(A)) as Record<string, unknown>
-    expect(header).toMatchObject({ id: A, labels: ['triage'] })
+    expect(header).toMatchObject({ id: A, process: 'triage' })
     expect(header).not.toHaveProperty('nodes')
     expect(header).not.toHaveProperty('ui')
     expect(els.get(elementKey.layout(elementKey.activity(A)))).toEqual({ x: 0, y: 0, zoom: 1 })

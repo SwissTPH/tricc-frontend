@@ -1,4 +1,4 @@
-import type { Activity, Project, TriccNode } from './types.js'
+import type { Activity, CustomProcess, Project, TriccNode } from './types.js'
 import { processLabels } from '../segments/segments.js'
 
 /**
@@ -60,24 +60,26 @@ export function isProcessActivity(activity: Activity): boolean {
 }
 
 /**
- * The process a drawn segment page (rooted by `start`) is the entry point for: its one process
- * label, "or its old `process`" (tricc#207 §2.1). An old process that is not a CPG name (`main`)
- * was read as the page's only label, so with no process label a sole label is the process.
- * Otherwise undefined (`E_SEGMENT_PROCESS`). A root-level value is only read from older documents.
+ * The process a drawn segment page (rooted by `start`) is the entry point for: its `process` as
+ * written (contract C3, any value: CPG, custom, `main`); without one, its one process label
+ * (as tricc_oo reads such a page). Otherwise undefined. A root-level value is only read from
+ * older documents.
  */
-export function processOf(activity: Activity): string | undefined {
+export function processOf(
+  activity: Activity,
+  processes?: readonly CustomProcess[],
+): string | undefined {
   const root = rootNode(activity)
   if (root?.type !== 'start') return undefined
-  const labels = processLabels(activity)
-  if (labels.length === 1) return labels[0]
-  if (labels.length > 1) return undefined
-  if (activity.labels?.length === 1) return activity.labels[0]
-  return root.process
+  const written = activity.process ?? root.process
+  if (written !== undefined && written.trim() !== '') return written
+  const labels = processLabels(activity, processes)
+  return labels.length === 1 ? labels[0] : undefined
 }
 
 /**
  * The start node is the activity: its label, name, process, and relevance are the
- * activity's title, name, labels (the process is a label), and applicability. Move them there, keeping a value the
+ * activity's title, name, process, and applicability. Move them there, keeping a value the
  * activity already has, so the root carries nothing of its own. Returns the keys dropped
  * because the activity already had a different value.
  */
@@ -100,11 +102,10 @@ export function liftRootAttributes(activity: Activity): string[] {
     else if (activity.name !== root.name) dropped.push('name')
     delete root.name
   }
-  // An older root `process` is a label of the activity, first (tricc#207 §2.1).
+  // The process lives on the activity (contract C3: kept as written).
   if (root.process !== undefined) {
-    const process = root.process.trim()
-    const labels = activity.labels ?? []
-    if (process && !labels.includes(process)) activity.labels = [process, ...labels]
+    if (activity.process === undefined) activity.process = root.process
+    else if (activity.process !== root.process) dropped.push('process')
     delete root.process
   }
   if (root.relevance?.expression || root.relevance?.intent) {

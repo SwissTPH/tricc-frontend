@@ -190,11 +190,11 @@ export function decodeActivity(input: unknown, lang: string): Activity {
   if (raw.name !== undefined) a.name = raw.name
   const title = loc(raw.title, lang)
   if (title) a.title = title
-  // Labels; an older `process` is read as the first label (tricc#207 §2.1).
-  const labels = normalizeLabels([
-    ...(raw.process !== undefined ? [raw.process] : []),
-    ...(typeof raw.labels === 'string' ? raw.labels.split(',') : (raw.labels ?? [])),
-  ])
+  // `process` is kept as written (contract C3): it is no label.
+  if (raw.process !== undefined) a.process = raw.process
+  const labels = normalizeLabels(
+    typeof raw.labels === 'string' ? raw.labels.split(',') : (raw.labels ?? []),
+  )
   if (labels.length > 0) a.labels = labels
   const app = expr(raw.applicability, lang) ?? {}
   const intent = loc(raw.intent, lang)
@@ -475,6 +475,7 @@ export function encodeActivity(
   put(o, 'id', a.id)
   put(o, 'name', a.name)
   put(o, 'title', a.title && fromLocalized(a.title, lang))
+  put(o, 'process', a.process)
   put(o, 'labels', a.labels?.length ? [...a.labels] : undefined)
   // tricc_oo reads `applicability` as a CQL string, so the intent is its own key.
   if (a.applicability?.expression) put(o, 'applicability', a.applicability.expression)

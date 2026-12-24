@@ -8,7 +8,7 @@ export function sampleActivity(): Activity {
   return {
     id: 'triage-danger-signs',
     title: { en: 'Triage — danger signs', fr: 'Triage — signes de danger' },
-    labels: ['triage'],
+    process: 'triage',
     applicability: { expression: 'AgeInMonths() < 60' },
     ui: { viewport: { x: 0, y: 0, zoom: 1 } },
     nodeOrder: ['n-start', 'n-weight', 'n-convulsions', 'n-score', 'n-severe', 'n-end'],

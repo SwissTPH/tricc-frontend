@@ -238,9 +238,14 @@ export interface Activity {
   name?: string
   title?: LocalizedText
   /**
+   * The process of a page rooted by `start` (a drawn segment page), as written in the file: kept
+   * on read and on write whatever its value (CPG, custom, `main`; contract C3). Not a label.
+   */
+  process?: string
+  /**
    * Free tags, as on an intervention (feature/20261224-segments-and-dispatch.md §1). A label that
    * is a CPG process name is a process label (`isProcessLabel`): the activity is meant to run as a
-   * segment of that process. An older file's `process` is read as a label and saved here.
+   * segment of that process (pages rooted by `activity_start`; a drawn page keeps `process`).
    */
   labels?: string[]
   applicability?: Expression
@@ -336,8 +341,11 @@ export interface SegmentEntry {
   process?: string
   activity?: string
   dispatch?: string
-  /** Dispatch: the table's inputs bound by name, each a CQL expression. */
-  inputs?: Record<string, string>
+  /**
+   * Dispatch: the table's inputs bound by name, each a CQL expression; `null` is an explicit bound
+   * null (`inputs: {x: null}`, contract C7), kept on round trip.
+   */
+  inputs?: Record<string, string | null>
   args?: Record<string, ParamValue>
   /**
    * Keys outside §2.1 (`applicability` included) as read: kept so validation names them
@@ -612,6 +620,20 @@ export interface Project {
   outputStrategies?: string[]
   /** `tricc.yaml` `outputs`: the settings per output, by key, written back unchanged. */
   outputs?: Record<string, Record<string, unknown>>
+  /**
+   * `tricc.yaml` `processes`: the project's custom processes (contract C2), in declaration order.
+   * Absent: none.
+   */
+  processes?: CustomProcess[]
+}
+
+/**
+ * A custom process of `tricc.yaml` `processes` (contract C2): numbered after the CPG process
+ * `after` names (its number + 10, + 20 … in declaration order), or from 0 without `after`.
+ */
+export interface CustomProcess {
+  id: string
+  after?: string
 }
 
 /** One loaded capability statement: `tricc.yaml` `capabilities[]`, written back unchanged. */

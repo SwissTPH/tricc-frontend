@@ -236,6 +236,7 @@ export function activityToY(a: Activity): Y.Map<unknown> {
   const m = new Y.Map<unknown>()
   m.set('id', a.id)
   setScalar(m, 'name', a.name)
+  setScalar(m, 'process', a.process)
   setPlain(m, 'labels', a.labels?.length ? a.labels : undefined)
   if (a.title) m.set('title', localizedToY(a.title))
   if (a.applicability) m.set('applicability', expressionToY(a.applicability))
@@ -284,10 +285,9 @@ export function activityFromY(m: Y.Map<unknown>): Activity {
   if (name !== undefined) a.name = name
   const labels = m.get('labels') as Activity['labels']
   if (labels?.length) a.labels = [...labels]
-  // A document from before labels kept the process as a scalar: it is the first label.
+  // The process of a page rooted by `start`, as written (contract C3).
   const process = m.get('process') as string | undefined
-  if (process !== undefined && !a.labels?.includes(process))
-    a.labels = [process, ...(a.labels ?? [])]
+  if (process !== undefined) a.process = process
   const app = expressionFromY(m.get('applicability') as Y.Map<unknown> | undefined)
   if (app) a.applicability = app
   const params = m.get('params') as Activity['params']
@@ -584,6 +584,7 @@ export function projectToDoc(project: Project, doc: Y.Doc): void {
     setPlain(meta, 'capabilityFiles', project.capabilityFiles)
     setPlain(meta, 'outputStrategies', project.outputStrategies)
     setPlain(meta, 'outputs', project.outputs)
+    setPlain(meta, 'processes', project.processes?.length ? project.processes : undefined)
     setPlain(meta, 'libraryPaths', project.libraryPaths)
     setPlain(meta, 'aliases', project.aliases)
     setScalar(meta, 'audit', project.audit)
@@ -857,6 +858,9 @@ function readDoc(
   const outputs = meta.get('outputs')
   if (outputs && typeof outputs === 'object')
     project.outputs = structuredClone(outputs) as Project['outputs']
+  const processes = meta.get('processes')
+  if (Array.isArray(processes) && processes.length)
+    project.processes = structuredClone(processes) as Project['processes']
   const libraryPaths = meta.get('libraryPaths')
   if (libraryPaths && typeof libraryPaths === 'object' && Object.keys(libraryPaths).length)
     project.libraryPaths = structuredClone(libraryPaths) as Record<string, string>

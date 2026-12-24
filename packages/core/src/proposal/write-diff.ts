@@ -199,6 +199,7 @@ function writeActivityHeader(
   const same = (field: keyof Activity) =>
     canonicalJson(before[field]) === canonicalJson(after[field])
   if (!same('title')) tx.setActivityTitle(id, after.title ?? {})
+  if (!same('process')) tx.setActivityProcess(id, after.process)
   if (!same('labels')) tx.setActivityLabels(id, after.labels)
   if (!same('name')) tx.setActivityName(id, after.name)
   if (!same('applicability')) tx.setActivityApplicability(id, after.applicability)
@@ -206,6 +207,7 @@ function writeActivityHeader(
   const handled = new Set([
     'id',
     'title',
+    'process',
     'labels',
     'name',
     'applicability',

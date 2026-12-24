@@ -560,7 +560,7 @@ describe('process activities', () => {
     p.activities['reg-process'] = {
       id: 'reg-process',
       title: { en: 'Registration' },
-      labels: ['registration'],
+      process: 'registration',
       nodeOrder: ['s', 'call', 'e'],
       edgeOrder: ['e1', 'e2'],
       nodes: {
@@ -603,11 +603,15 @@ describe('process activities', () => {
     expect(issues[0]?.message).toMatch(/would do nothing/)
   })
 
-  it('requires a process activity to name its process', () => {
+  it('reads a process activity with no process as the main start, and refuses several process labels', () => {
     const p = withProcessActivity()
     const wrapper = p.activities['reg-process']!
-    delete wrapper.labels
+    delete wrapper.process
     delete wrapper.nodes['s']!.process
+    expect(rules(validateActivity(wrapper, p))).not.toContain('E_SEGMENT_PROCESS')
+    wrapper.labels = ['registration']
+    expect(rules(validateActivity(wrapper, p))).not.toContain('E_SEGMENT_PROCESS')
+    wrapper.labels = ['registration', 'triage']
     expect(rules(validateActivity(wrapper, p))).toContain('E_SEGMENT_PROCESS')
   })
 
@@ -756,7 +760,7 @@ describe('goto targets', () => {
     const p = sampleProject()
     p.activities['reg-process'] = {
       id: 'reg-process',
-      labels: ['registration'],
+      process: 'registration',
       nodeOrder: ['s', 'e'],
       edgeOrder: [],
       nodes: {

@@ -32,7 +32,7 @@ export function validateActivity(activity: Activity, project?: Project): Issue[]
   const nodes = Object.values(activity.nodes)
   return [
     ...settingsIssues(activity),
-    ...structureIssues(activity, nodes),
+    ...structureIssues(activity, nodes, project),
     ...reachabilityIssues(activity, nodes, project),
     ...nodeIssues(activity, nodes, project),
     ...validateEdges(activity),
@@ -67,7 +67,7 @@ function settingsIssues(activity: Activity): Issue[] {
 }
 
 /** Entry points, the process a process activity starts, extension links and the end node. */
-function structureIssues(activity: Activity, nodes: TriccNode[]): Issue[] {
+function structureIssues(activity: Activity, nodes: TriccNode[], project?: Project): Issue[] {
   const issues: Issue[] = []
 
   const starts = nodes.filter(
@@ -93,24 +93,23 @@ function structureIssues(activity: Activity, nodes: TriccNode[]): Issue[] {
     )
   }
 
-  // A drawn segment page is rooted by `start` and its one process label says which process it
-  // starts; without that, tricc_oo has nothing to chain it into (tricc#207 §2.1).
-  if (activityKind(activity) === 'process' && !processOf(activity)) {
-    const labels = processLabels(activity)
-    issues.push(
-      issue(
-        'E_SEGMENT_PROCESS',
-        'error',
-        pendingMessage('E_SEGMENT_PROCESS', {
-          where: `The segment page '${activity.id}'`,
-          reason:
-            labels.length === 0
-              ? 'it has no CPG process label'
-              : `it has several process labels (${labels.join(', ')})`,
-        }),
-        { activityId: activity.id, field: 'labels' },
-      ),
-    )
+  // A drawn segment page (rooted by `start`) with no `process` takes its one process label; with
+  // several, tricc_oo cannot tell which process it starts (tricc#207 §2.1, `_read_labels`). With
+  // neither it is the main start.
+  if (activityKind(activity) === 'process' && !processOf(activity, project?.processes)) {
+    const labels = processLabels(activity, project?.processes)
+    if (labels.length > 1)
+      issues.push(
+        issue(
+          'E_SEGMENT_PROCESS',
+          'error',
+          pendingMessage('E_SEGMENT_PROCESS', {
+            where: `activity '${activity.id}'`,
+            reason: `it is rooted by start and has the process labels ${labels.join(', ')}; a segment page runs in one process`,
+          }),
+          { activityId: activity.id, field: 'labels' },
+        ),
+      )
   }
 
   // An edge into Not available attaches it to the question; it is never a branch.
