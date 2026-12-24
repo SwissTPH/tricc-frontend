@@ -2,10 +2,8 @@
  * Dispatch tables and the Output preview (feature/20261224-segments-and-dispatch.md §1–§3,
  * tricc#207 §1–§2.2): a decision table with an `activity` output picks the activity a segment runs.
  *
- * The frontend static evaluator of the snippets RFC (feature/20261028-snippets-tab-and-params.md
- * §7, §14 decision 1) is not built yet. `foldStatic` is only what this preview needs: literals,
- * `Output()`, `HasCapability(name)`, `OutputOption(path)`, `not`, `and`, `or`, `=`, `!=`, `<>` and
- * parentheses. Anything else (patient data, other functions, parameters) does not fold: unknown.
+ * The inputs and applicabilities are folded for each output as the export folds them
+ * (`fold.ts`, tricc_oo `fold_text`): an expression folds only when all of it is constant.
  */
 import type { Activity, DecisionTable, Intervention, Project } from '../model/types.js'
 import { calledActivities } from '../model/activity-kind.js'
@@ -20,6 +18,7 @@ import {
   pendingMessage,
   type SegmentCode,
 } from './pending-lang.js'
+import { foldStatic, type StaticValue } from './fold.js'
 import { numberSegments, type SegmentContext } from './segments.js'
 import { dispatchTargets, isDispatchTable, targetOfCell } from './targets.js'
 
@@ -100,179 +99,7 @@ export function outputContexts(project: Project): OutputContext[] {
 
 // ---------------------------------------------------------------- folding
 
-/** A folded value; `undefined` means the expression does not fold (known at run time only). */
-export type StaticValue = string | number | boolean | null | undefined
-
-type Token = { kind: 'str' | 'num' | 'id' | 'op' | 'quoted'; text: string }
-
-function tokenize(text: string): Token[] | undefined {
-  const out: Token[] = []
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]!
-    if (/\s/.test(c)) i++
-    else if (c === "'" || c === '"') {
-      let j = i + 1
-      let value = ''
-      while (j < text.length && text[j] !== c) {
-        if (text[j] === '\\' && j + 1 < text.length) j++
-        value += text[j]
-        j++
-      }
-      if (j >= text.length) return undefined
-      out.push({ kind: c === "'" ? 'str' : 'quoted', text: value })
-      i = j + 1
-    } else if (/[0-9]/.test(c)) {
-      const m = /^[0-9]+(\.[0-9]+)?/.exec(text.slice(i))!
-      out.push({ kind: 'num', text: m[0] })
-      i += m[0].length
-    } else if (/[A-Za-z_]/.test(c)) {
-      const m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(text.slice(i))!
-      out.push({ kind: 'id', text: m[0] })
-      i += m[0].length
-    } else {
-      const two = text.slice(i, i + 2)
-      if (two === '!=' || two === '<>') {
-        out.push({ kind: 'op', text: '!=' })
-        i += 2
-      } else if ('()=,{}'.includes(c)) {
-        out.push({ kind: 'op', text: c })
-        i++
-      } else return undefined
-    }
-  }
-  return out
-}
-
-/** A value that is not a constant: the rest of the expression still parses, the result is unknown. */
-const UNKNOWN = Symbol('unknown')
-type V = Exclude<StaticValue, undefined> | typeof UNKNOWN
-
-/**
- * Fold an expression for one output. `undefined` when it does not fold: it reads patient data, or
- * uses a construct this preview does not evaluate.
- */
-export function foldStatic(text: string, output: OutputContext): StaticValue {
-  const tokens = tokenize(text)
-  if (!tokens || tokens.length === 0) return undefined
-  let pos = 0
-  const peek = () => tokens[pos]
-  const isWord = (word: string) =>
-    peek()?.kind === 'id' && peek()!.text.toLowerCase() === word.toLowerCase()
-  const isOp = (op: string) => peek()?.kind === 'op' && peek()!.text === op
-  let failed = false
-  const fail = (): V => {
-    failed = true
-    return UNKNOWN
-  }
-
-  const or = (): V => {
-    let left = and()
-    while (isWord('or')) {
-      pos++
-      const right = and()
-      left =
-        left === true || right === true ? true : left === false && right === false ? false : UNKNOWN
-    }
-    return left
-  }
-  const and = (): V => {
-    let left = not()
-    while (isWord('and')) {
-      pos++
-      const right = not()
-      left =
-        left === false || right === false ? false : left === true && right === true ? true : UNKNOWN
-    }
-    return left
-  }
-  const not = (): V => {
-    if (isWord('not')) {
-      pos++
-      const v = not()
-      return v === UNKNOWN ? UNKNOWN : typeof v === 'boolean' ? !v : fail()
-    }
-    return compare()
-  }
-  const compare = (): V => {
-    const left = primary()
-    if (isOp('=') || isOp('!=')) {
-      const op = peek()!.text
-      pos++
-      const right = primary()
-      if (left === UNKNOWN || right === UNKNOWN) return UNKNOWN
-      return op === '=' ? left === right : left !== right
-    }
-    return left
-  }
-  const args = (): V[] => {
-    const out: V[] = []
-    if (!isOp('(')) return (fail(), out)
-    pos++
-    if (isOp(')')) {
-      pos++
-      return out
-    }
-    for (;;) {
-      out.push(or())
-      if (isOp(',')) pos++
-      else if (isOp(')')) {
-        pos++
-        return out
-      } else return (fail(), out)
-    }
-  }
-  const primary = (): V => {
-    const t = peek()
-    if (!t) return fail()
-    if (t.kind === 'op' && t.text === '(') {
-      pos++
-      const v = or()
-      if (!isOp(')')) return fail()
-      pos++
-      return v
-    }
-    if (t.kind === 'str') return (pos++, t.text)
-    if (t.kind === 'num') return (pos++, Number(t.text))
-    // A quoted identifier is a concept or a definition: patient data.
-    if (t.kind === 'quoted') return (pos++, UNKNOWN)
-    if (t.kind === 'id') {
-      pos++
-      const word = t.text.toLowerCase()
-      if (word === 'true') return true
-      if (word === 'false') return false
-      if (word === 'null') return null
-      if (!isOp('(')) return UNKNOWN
-      const values = args()
-      if (t.text === 'Output' && values.length === 0) return output.key
-      if (t.text === 'HasCapability' && values.length === 1) {
-        const name = values[0]
-        return typeof name === 'string' ? output.capabilities.has(name) : UNKNOWN
-      }
-      if (t.text === 'OutputOption' && values.length === 1) {
-        const path = values[0]
-        if (typeof path !== 'string') return UNKNOWN
-        const v = path
-          .split('.')
-          .reduce<unknown>(
-            (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
-            output.options,
-          )
-        return v === undefined || v === null
-          ? null
-          : typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-            ? v
-            : UNKNOWN
-      }
-      return UNKNOWN
-    }
-    return fail()
-  }
-
-  const value = or()
-  if (failed || pos !== tokens.length || value === UNKNOWN) return undefined
-  return value
-}
+export { foldStatic, type StaticValue } from './fold.js'
 
 // ---------------------------------------------------------------- resolution (C1, C8)
 
