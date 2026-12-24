@@ -425,7 +425,7 @@ function SegmentRows({
           </Typography>
         ) : (
           <ol className="tricc-segment-rows" data-testid={`iv-segment-rows-${iv.id}`}>
-            {numberSegments(iv.segments ?? [], project.activities).map((row) => {
+            {numberSegments(iv.segments ?? [], project).map((row) => {
               const target = row.entry.activity ?? row.entry.dispatch
               const label = row.entry.activity
                 ? (resolve(project.activities[row.entry.activity]?.title, lang, lang) ??
@@ -446,7 +446,7 @@ function SegmentRows({
                   >
                     {label}
                   </button>
-                  <span className="tricc-nav__process">{row.process ?? 'no CPG process'}</span>
+                  <span className="tricc-nav__process">{row.process ?? 'no process'}</span>
                 </li>
               )
             })}

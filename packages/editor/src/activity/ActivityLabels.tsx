@@ -1,9 +1,11 @@
 import {
-  CPG_PROCESSES,
+  activityKind,
   collectLabels,
   isProcessLabel,
   ordinaryActivityPlan,
+  processChoices,
   processLabels,
+  processOf,
   withoutProcessLabels,
   type Activity,
   type Project,
@@ -15,10 +17,13 @@ import { Icon } from '../theme/Icon.js'
 
 /**
  * The Labels picker of an activity (feature/20261224-segments-and-dispatch.md §3): free tags, the
- * CPG process names offered first. A process label is a process chip; X clears the process labels
- * and keeps the others. No process label: an ordinary activity. On a drawn segment page (rooted by
- * `start`) clearing them makes it an ordinary activity, and the interventions that listed it get a
- * segment row instead, in one command.
+ * process names (CPG, then the project's custom processes) offered first. A process label is a
+ * process chip; X clears the process labels and keeps the others.
+ *
+ * A drawn segment page (rooted by `start`) keeps its `process:` as written (contract C3): it shows
+ * as "Starts <process>" with its own X. Clearing it makes the page an ordinary activity, and each
+ * intervention that listed it gets `segments:`, all its drawn pages turned into rows (C5), in one
+ * command.
  */
 export function ActivityLabelsField({
   activity,
@@ -33,42 +38,67 @@ export function ActivityLabelsField({
 }) {
   const mutate = useMutate()
   const labels = activity.labels ?? []
+  const processes = project.processes
+  const isProcess = (l: string) => isProcessLabel(l, processes)
   const others = collectLabels([
     ...Object.values(project.activities).map((a) => a.labels),
     ...project.interventions.map((iv) => iv.labels),
-  ]).filter((l) => !isProcessLabel(l))
-  const setLabels = (next: string[]) => {
-    const plan = ordinaryActivityPlan(project, activity.id, next)
+  ]).filter((l) => !isProcess(l))
+  const drawn = activityKind(activity) === 'process'
+  const setLabels = (next: string[]) =>
+    mutate((tx) => tx.setActivityLabels(activity.id, next.length > 0 ? next : undefined))
+  /** A drawn page without its process: an ordinary activity, with segment rows instead. */
+  const makeOrdinary = () => {
+    const plan = ordinaryActivityPlan(project, activity.id)
+    const rest = withoutProcessLabels(labels, processes)
     mutate((tx) => {
-      tx.setActivityLabels(activity.id, next.length > 0 ? next : undefined)
+      tx.setActivityProcess(activity.id, undefined)
+      if (rest.length !== labels.length)
+        tx.setActivityLabels(activity.id, rest.length > 0 ? rest : undefined)
       if (!plan) return
       tx.updateNode(activity.id, plan.root)
       for (const iv of plan.interventions) tx.updateIntervention(iv)
     })
   }
-  const hasProcess = processLabels(activity).length > 0
+  const hasProcess = processLabels(activity, processes).length > 0
+  const pageProcess = drawn ? processOf(activity, processes) : undefined
   return (
     <div className="tricc-activity-labels" data-testid={`${testId}-field`}>
+      {drawn && (
+        <span
+          className="tricc-nav__process"
+          data-testid={`${testId}-page-process`}
+          title="A drawn segment page: the process it starts, as written in its file"
+        >
+          Starts {pageProcess ?? 'main'}
+        </span>
+      )}
       <LabelsField
         size="small"
         value={labels}
-        suggestions={[...CPG_PROCESSES, ...others]}
+        suggestions={[...processChoices(processes), ...others]}
         disabled={readOnly}
         testId={testId}
         openOnFocus
-        helperText="A CPG process name is a process label: the activity is meant to run as a segment of that process."
-        chipKind={(label) => (isProcessLabel(label) ? 'process' : undefined)}
+        helperText="A process name is a process label: the activity is meant to run as a segment of that process."
+        chipKind={(label) => (isProcess(label) ? 'process' : undefined)}
         onChange={setLabels}
       />
-      {hasProcess && !readOnly && (
+      {(hasProcess || drawn) && !readOnly && (
         <Button
           variant="ghost"
           size="icon-sm"
           type="button"
           data-testid={`${testId}-clear-process`}
-          aria-label="Clear the process labels"
-          title="Clear the process labels (the other labels stay): an ordinary activity"
-          onClick={() => setLabels(withoutProcessLabels(labels))}
+          aria-label={drawn ? 'Clear the process of this page' : 'Clear the process labels'}
+          title={
+            drawn
+              ? 'Clear the process: an ordinary activity, run by a segment row of each intervention that listed it'
+              : 'Clear the process labels (the other labels stay): an ordinary activity'
+          }
+          onClick={() =>
+            drawn ? makeOrdinary() : setLabels(withoutProcessLabels(labels, processes))
+          }
         >
           <Icon name="close" size={18} />
         </Button>

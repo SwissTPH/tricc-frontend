@@ -1,16 +1,19 @@
 import { Fragment, useMemo, useState } from 'react'
 import {
-  CPG_PROCESSES,
   activityKind,
+  activityProcesses,
   buildForOutput,
   dispatchTargets,
   isDispatchTable,
   outputContexts,
   insertSegment,
   numberSegments,
-  processLabels,
+  processChoices,
   resolve,
+  type CustomProcess,
+  type DispatchResolution,
   type Intervention,
+  type PreviewMessage,
   type Project,
   type SegmentEntry,
 } from '@tricc/core'
@@ -24,14 +27,17 @@ import { useOpenTable } from '../cql/project-functions.js'
 
 /**
  * The Segments table of an intervention (feature/20261224-segments-and-dispatch.md §3): one row
- * per `segments` entry, with its number (tricc_oo's, from the CPG order), its process, the
+ * per `segments` entry, with its number (tricc_oo's: CPG processes in hundreds, custom processes
+ * from `tricc.yaml` `processes`, + 1 per repeat), its process, the
  * activity it runs, and the values given to that activity's settings. A row is added, moved within
  * its process, or removed; the activity page does not change.
  *
  * A row runs an activity or a **dispatch** (phase 2): a decision table with an `activity` output
  * picks it. The table is shown under the row, read-only, each target with its Open button, with
- * Edit table and the bindings of its inputs. The **Output** picker previews one output: the row each
- * dispatch takes is highlighted, and what that output does not build is dimmed.
+ * Edit table and the bindings of its inputs. The **Output** picker previews one output with
+ * tricc_oo's resolution (contract C1, C8): the rows each dispatch takes are highlighted, an on / off
+ * or switch segment is marked conditional, and what that output does not build (rows left out,
+ * activities whose applicability is false for it) is dimmed.
  */
 export function SegmentsTable({
   intervention,
@@ -48,35 +54,40 @@ export function SegmentsTable({
 }) {
   const id = intervention.id
   const segments = intervention.segments ?? []
-  const rows = numberSegments(segments, project.activities)
+  const rows = numberSegments(segments, project)
+  /** The row whose settings are open: follows its row when rows move or go (by identity). */
   const [argsOpen, setArgsOpen] = useState<number | null>(null)
   const [outputKey, setOutputKey] = useState('')
   const cells = useLang()?.parseTableCell
   const outputs = useMemo(() => outputContexts(project), [project])
   const output = outputs.find((o) => o.key === outputKey)
-  const build =
-    output && cells
-      ? buildForOutput(
-          project,
-          segments,
-          intervention.activities.map((r) => r.ref),
-          output,
-          cells,
-        )
-      : undefined
+  const build = output && cells ? buildForOutput(project, intervention, output, cells) : undefined
   const dispatchTables = Object.values(project.decisionTables ?? {})
     .filter(isDispatchTable)
     .map((t) => t.id)
     .sort()
-  const set = (next: SegmentEntry[]) => onChange(next.length > 0 ? next : undefined)
+  /**
+   * Write the rows (never `segments: []`, contract C5). `moved` maps each old row index to its new
+   * one (undefined: removed), so the open settings stay on their row.
+   */
+  const set = (next: SegmentEntry[], moved: (index: number) => number | undefined = (i) => i) => {
+    setArgsOpen((open) => (open === null ? null : (moved(open) ?? null)))
+    onChange(next.length > 0 ? next : undefined)
+  }
   const without = (index: number) => segments.filter((_, i) => i !== index)
+  const remove = (index: number) =>
+    set(without(index), (i) => (i === index ? undefined : i > index ? i - 1 : i))
   /** A changed row moves to where its process runs. */
-  const replace = (index: number, entry: SegmentEntry, moves: boolean) =>
-    set(
-      moves
-        ? insertSegment(without(index), entry, project.activities)
-        : segments.map((e, i) => (i === index ? entry : e)),
-    )
+  const replace = (index: number, entry: SegmentEntry, moves: boolean) => {
+    if (!moves) return set(segments.map((e, i) => (i === index ? entry : e)))
+    const next = insertSegment(without(index), entry, project)
+    const at = next.indexOf(entry)
+    set(next, (i) => {
+      if (i === index) return at
+      const rest = i > index ? i - 1 : i
+      return rest >= at ? rest + 1 : rest
+    })
+  }
   /** The neighbour of `index` with the same process, `delta` away. */
   const sibling = (index: number, delta: -1 | 1): number | undefined => {
     const process = rows[index]?.process
@@ -88,7 +99,7 @@ export function SegmentsTable({
   const swap = (a: number, b: number) => {
     const next = [...segments]
     ;[next[a], next[b]] = [next[b]!, next[a]!]
-    set(next)
+    set(next, (i) => (i === a ? b : i === b ? a : i))
   }
 
   return (
@@ -143,23 +154,33 @@ export function SegmentsTable({
               const argRows = entry.activity && target ? rowsFor(project, entry.activity) : []
               const argCount = Object.keys(entry.args ?? {}).length
               const built = build?.rows.find((r) => r.index === index)
+              const runs = (built?.activities.length ?? 0) > 0
+              const messages = build?.messages.filter((m) => m.index === index) ?? []
               const isDispatch = entry.dispatch !== undefined
               return (
                 <Fragment key={key}>
                   <tr
                     data-testid={`segment-row-${key}`}
-                    data-built={
-                      build ? String(!!built?.activity || !!built?.dispatch?.runtime) : undefined
-                    }
-                    className={
-                      build && !built?.activity && !built?.dispatch?.runtime
-                        ? 'tricc-dimmed'
-                        : undefined
-                    }
+                    data-built={build ? String(runs) : undefined}
+                    data-conditional={built?.conditional ? 'true' : undefined}
+                    className={build && !runs ? 'tricc-dimmed' : undefined}
                   >
-                    <td data-testid={`segment-number-${key}`}>{row.number ?? '—'}</td>
+                    <td data-testid={`segment-number-${key}`}>
+                      {row.number ?? '—'}
+                      {built?.conditional && (
+                        <span
+                          className="tricc-segments__conditional"
+                          data-testid={`segment-conditional-${key}`}
+                          title="Runs only when its row condition holds (on patient data): the condition starts the segment"
+                        >
+                          {' '}
+                          if
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <ProcessSelect
+                        processes={project.processes}
                         value={entry.process}
                         fromActivity={entry.process ? undefined : row.process}
                         disabled={readOnly}
@@ -182,8 +203,10 @@ export function SegmentsTable({
                           const next: SegmentEntry = { ...entry }
                           delete next.args
                           if (e.target.value === 'dispatch') {
+                            // Offered only when the project has a dispatch table: never `dispatch: ''`.
+                            if (!dispatchTables[0]) return
                             delete next.activity
-                            next.dispatch = dispatchTables[0] ?? ''
+                            next.dispatch = dispatchTables[0]
                           } else {
                             delete next.dispatch
                             delete next.inputs
@@ -192,7 +215,17 @@ export function SegmentsTable({
                         }}
                       >
                         <option value="activity">Activity</option>
-                        <option value="dispatch">Dispatch</option>
+                        <option
+                          value="dispatch"
+                          disabled={!isDispatch && dispatchTables.length === 0}
+                          title={
+                            dispatchTables.length === 0
+                              ? 'No table with an activity output yet: create one in the Tables view'
+                              : undefined
+                          }
+                        >
+                          Dispatch
+                        </option>
                       </select>
                       {isDispatch ? (
                         <select
@@ -201,12 +234,12 @@ export function SegmentsTable({
                           value={entry.dispatch}
                           disabled={readOnly}
                           onChange={(e) => {
+                            if (!e.target.value) return
                             const next: SegmentEntry = { ...entry, dispatch: e.target.value }
                             delete next.inputs
-                            replace(index, next, false)
+                            replace(index, next, !entry.process)
                           }}
                         >
-                          <option value="">Choose a table with an activity output</option>
                           {entry.dispatch && !dispatchTables.includes(entry.dispatch) && (
                             <option value={entry.dispatch}>
                               {entry.dispatch} (not a dispatch table)
@@ -300,7 +333,7 @@ export function SegmentsTable({
                             aria-label="Remove this segment"
                             title="Remove this segment (the activity stays)"
                             data-testid={`segment-remove-${key}`}
-                            onClick={() => set(without(index))}
+                            onClick={() => remove(index)}
                           >
                             <BinIcon />
                           </Button>
@@ -308,6 +341,14 @@ export function SegmentsTable({
                       )}
                     </td>
                   </tr>
+                  {messages.length > 0 && (
+                    <tr data-testid={`segment-messages-${key}`}>
+                      <td />
+                      <td colSpan={4}>
+                        <PreviewMessages messages={messages} testId={`segment-${key}`} />
+                      </td>
+                    </tr>
+                  )}
                   {isDispatch && entry.dispatch && (
                     <tr data-testid={`segment-dispatch-detail-${key}`}>
                       <td />
@@ -317,8 +358,7 @@ export function SegmentsTable({
                           entry={entry}
                           testId={`segment-${key}`}
                           readOnly={readOnly}
-                          chosen={built?.dispatch?.chosen}
-                          candidates={built?.dispatch?.candidates}
+                          resolution={built?.dispatch}
                           onOpen={onOpen}
                           onInputs={(inputs) => {
                             const next: SegmentEntry = { ...entry }
@@ -370,14 +410,19 @@ export function SegmentsTable({
   )
 }
 
-/** The CPG processes, a process the row already has, and "from the activity's label". */
+/**
+ * The processes in run order (CPG, and the project's custom processes), a process the row already
+ * has, and "from the activity's label".
+ */
 function ProcessSelect({
+  processes,
   value,
   fromActivity,
   disabled,
   testId,
   onChange,
 }: {
+  processes: readonly CustomProcess[] | undefined
   value: string | undefined
   /** The process the row takes from its activity, when it names none. */
   fromActivity: string | undefined
@@ -385,7 +430,8 @@ function ProcessSelect({
   testId: string
   onChange: (process: string | undefined) => void
 }) {
-  const known = (CPG_PROCESSES as readonly string[]).includes(value ?? '')
+  const choices = processChoices(processes)
+  const known = choices.includes(value ?? '')
   return (
     <select
       data-testid={testId}
@@ -395,7 +441,7 @@ function ProcessSelect({
       onChange={(e) => onChange(e.target.value || undefined)}
     >
       <option value="">{fromActivity ? `${fromActivity} (its label)` : 'Choose a process'}</option>
-      {CPG_PROCESSES.map((p) => (
+      {choices.map((p) => (
         <option key={p} value={p}>
           {p}
         </option>
@@ -469,22 +515,23 @@ export function activityChoices(
     .sort()
     .filter((aid) => activityKind(project.activities[aid]!) !== 'block')
   const has = (aid: string) =>
-    process !== undefined && processLabels(project.activities[aid]).includes(process)
+    process !== undefined &&
+    activityProcesses(project.activities[aid], project.processes).includes(process)
   return { matching: ids.filter(has), others: ids.filter((aid) => !has(aid)) }
 }
 
 /**
  * A dispatch row's table, read-only, each row linking to its target (Open), with Edit table and the
- * bindings of the table's inputs: an expression, or nothing to read the input's concept. In the
- * Output preview the row taken is marked `data-chosen`, the rows ruled out `data-dimmed`.
+ * bindings of the table's inputs: an expression (`null` binds no value), or nothing to read the
+ * input's concept. In the Output preview the rows taken are marked `data-chosen`, the others
+ * `data-dimmed`.
  */
 function DispatchDetail({
   project,
   entry,
   testId,
   readOnly,
-  chosen,
-  candidates,
+  resolution,
   onOpen,
   onInputs,
 }: {
@@ -492,11 +539,10 @@ function DispatchDetail({
   entry: SegmentEntry
   testId: string
   readOnly: boolean
-  chosen: number | undefined
-  /** In a preview: the rows left; undefined without a preview. */
-  candidates: number[] | undefined
+  /** In a preview: how the output resolves the dispatch; undefined without a preview. */
+  resolution: DispatchResolution | undefined
   onOpen?: (activityId: string) => void
-  onInputs: (inputs: Record<string, string> | undefined) => void
+  onInputs: (inputs: Record<string, string | null> | undefined) => void
 }) {
   const openTable = useOpenTable()
   const table = project.decisionTables?.[entry.dispatch ?? '']
@@ -509,12 +555,15 @@ function DispatchDetail({
   }
   const targets = dispatchTargets(table)
   const lang = project.languages.default
+  /** Empty: unbound (read its concept); `null`: an explicit bound null (contract C7). */
   const setInput = (name: string, text: string) => {
     const next = { ...(entry.inputs ?? {}) }
-    if (text.trim()) next[name] = text
+    if (text.trim() === 'null') next[name] = null
+    else if (text.trim()) next[name] = text
     else delete next[name]
     onInputs(Object.keys(next).length > 0 ? next : undefined)
   }
+  const chosen = new Set(chosenRows(resolution))
   return (
     <div className="tricc-dispatch" data-testid={`${testId}-table`}>
       <table className="tricc-dispatch__rows">
@@ -538,12 +587,8 @@ function DispatchDetail({
               <tr
                 key={r}
                 data-testid={`${testId}-rule-${r}`}
-                data-chosen={chosen === r ? 'true' : undefined}
-                data-dimmed={
-                  candidates && (chosen !== undefined ? chosen !== r : !candidates.includes(r))
-                    ? 'true'
-                    : undefined
-                }
+                data-chosen={chosen.has(r) ? 'true' : undefined}
+                data-dimmed={resolution && !chosen.has(r) ? 'true' : undefined}
               >
                 {table.inputs.map((c, i) => (
                   <td key={c.name}>{rule[i]}</td>
@@ -589,21 +634,63 @@ function DispatchDetail({
                 testId={`${testId}-binding-${c.name}`}
                 label={`${c.name} = `}
                 rows={1}
-                value={entry.inputs?.[c.name] ?? ''}
+                value={bindingText(entry.inputs, c.name)}
                 readOnly={readOnly}
                 onChange={(text) => setInput(c.name, text)}
               />
-              {!entry.inputs?.[c.name] && (
-                <p className="tricc-dispatch__unbound">
+              {entry.inputs?.[c.name] === null ? (
+                <p className="tricc-dispatch__unbound" data-testid={`${testId}-null-${c.name}`}>
+                  Bound to null: no value.
+                </p>
+              ) : !entry.inputs?.[c.name] ? (
+                <p
+                  className={c.concept ? 'tricc-dispatch__unbound' : 'tricc-field-error'}
+                  data-testid={`${testId}-unbound-${c.name}`}
+                >
                   {c.concept
                     ? `Unbound: read from its concept “${c.concept}”.`
-                    : 'Unbound, and the column has no concept: bind it, e.g. Output().'}
+                    : 'Unbound, and the column has no concept: bind it (e.g. Output(), or null for no value), or give the column a concept.'}
                 </p>
-              )}
+              ) : null}
             </div>
           ))}
         </div>
       )}
     </div>
+  )
+}
+
+/** The text of a binding in its field: `null` for an explicit null, empty when unbound. */
+function bindingText(inputs: Record<string, string | null> | undefined, name: string): string {
+  if (!inputs || !Object.prototype.hasOwnProperty.call(inputs, name)) return ''
+  return inputs[name] ?? 'null'
+}
+
+/**
+ * The table rows an output takes: the rows left whose target it builds, or, when it builds
+ * nothing from a row left (a null first row), that first row.
+ */
+function chosenRows(r: DispatchResolution | undefined): number[] {
+  if (!r || r.kind === 'error') return []
+  const built = new Set(r.targets.map((t) => t.target))
+  if (r.kind === 'first' || (r.kind === 'static' && built.size === 0))
+    return r.rows.slice(0, 1).map((x) => x.row)
+  return r.rows.filter((x) => x.target !== null && built.has(x.target)).map((x) => x.row)
+}
+
+/** The preview's messages for one row: `W_DISPATCH_FIRST`, `W_DISPATCH_PROVIDES`, errors. */
+function PreviewMessages({ messages, testId }: { messages: PreviewMessage[]; testId: string }) {
+  return (
+    <ul className="tricc-segments__messages" data-testid={`${testId}-messages`}>
+      {messages.map((m, i) => (
+        <li
+          key={i}
+          className={m.code.startsWith('E_') ? 'tricc-field-error' : 'tricc-segments__warning'}
+          data-code={m.code}
+        >
+          <code>{m.code}</code> {m.message}
+        </li>
+      ))}
+    </ul>
   )
 }
