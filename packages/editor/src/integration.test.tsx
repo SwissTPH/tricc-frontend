@@ -2766,7 +2766,7 @@ describe('dispatch segments (phase 2)', () => {
     const iv = h.open.document.snapshot().interventions[0]!
     h.open.document.transact((tx) => {
       for (const id of ['registration', 'registration-fhir', 'registration-2'])
-        tx.setActivityParams(id, [{ name: 'site', type: 'text' }])
+        tx.setActivityParams(id, [{ name: 'site', type: 'string' }])
       tx.updateIntervention({
         ...iv,
         segments: [

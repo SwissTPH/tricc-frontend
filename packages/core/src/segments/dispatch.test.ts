@@ -185,7 +185,7 @@ describe('dispatch rules', () => {
       "row 2 gives args.site, and 'registration-fhir' declares no parameter 'site'",
     )
     expect(args[0]!.location).toMatchObject({ row: 1, column: 3 })
-    p.activities['registration-fhir']!.params = [{ name: 'site', type: 'text' }]
+    p.activities['registration-fhir']!.params = [{ name: 'site', type: 'string' }]
     expect(rules({ ...p })).not.toContain('E_DISPATCH_ARGS')
   })
 
@@ -203,10 +203,14 @@ describe('dispatch rules', () => {
     expect(rules(p)).not.toContain('E_DISPATCH_KIND')
   })
 
-  it('E_DISPATCH_HIT_POLICY: collect (C13)', () => {
-    const p = project()
-    p.decisionTables!['registration_variant']!.hitPolicy = 'collect'
-    expect(rules(p)).toContain('E_DISPATCH_HIT_POLICY')
+  it('E_DISPATCH_HIT_POLICY: collect, refused when the table is read (C13)', () => {
+    const text = VARIANT.replace('hit_policy: first', 'hit_policy: collect')
+    expect(() => decodeTableFile(text, 'tables/x.yaml')).toThrow(
+      expect.objectContaining({ code: 'E_DISPATCH_HIT_POLICY' }),
+    )
+    expect(() => decodeTableFile(text, 'tables/x.yaml')).toThrow(
+      "Table 'registration_variant' is a dispatch table: it chooses one target, so its hit policy is unique or first, not collect.",
+    )
   })
 
   it('E_DISPATCH_INPUT_UNBOUND: an unbound input whose column has no concept (C7)', () => {
