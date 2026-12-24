@@ -58,12 +58,10 @@ interface ImportPreview {
 }
 
 /**
- * Processes and activities live on two tabs.
- *
- * A process activity is the entry point for a segment of care. A normal activity is the
- * reusable page it calls. One tab is open at a time. Search narrows that tab. The row
- * scrolls sideways (a mouse wheel scrolls it too); Expand opens the rest of the list downward.
- * Clicking the Segments or Activities tab also shows that list as a grid in the main area.
+ * One Activities tab (feature/20261224-segments-and-dispatch.md §3): an intervention lists its
+ * segments, so there are no segment pages to keep apart. A drawn segment page from an older
+ * project is an activity with a process label. Clicking the Activities tab shows the list as a
+ * grid in the main area; the Building blocks tab keeps its own row.
  */
 export function ActivityNavigator({
   selected,
@@ -205,7 +203,8 @@ export function ActivityNavigator({
   // Opening an entry shows the tab it belongs to. A manual tab click stays until the
   // open entry changes, so looking at the other list does not jump back.
   useEffect(() => {
-    if (selectedKind) setTab(selectedKind)
+    // Drawn segment pages are activities: one Activities list (segments-and-dispatch §3).
+    if (selectedKind) setTab(selectedKind === 'process' ? 'activity' : selectedKind)
   }, [selected, selectedKind])
 
   // The dictionary and media tabs follow the main area: open there, selected here.
@@ -214,11 +213,13 @@ export function ActivityNavigator({
     else if (logicOpen) setTab('logic')
     else if (mediaOpen) setTab('media')
     else if (blocksOpen) setTab('block')
-    else if (libraryOpen) setTab(libraryOpen)
+    else if (libraryOpen) setTab('activity')
     else
       setTab((current) =>
         current === 'dictionary' || current === 'logic' || current === 'media'
-          ? (selectedKind ?? 'activity')
+          ? selectedKind === 'block'
+            ? 'block'
+            : 'activity'
           : current,
       )
   }, [dictionaryOpen, logicOpen, mediaOpen, blocksOpen, libraryOpen, selectedKind])
@@ -284,14 +285,6 @@ export function ActivityNavigator({
       keywords: ['add'],
       writes: true,
       run: () => openDraft('activity'),
-    },
-    {
-      id: 'create.segment',
-      group: 'Create',
-      label: 'New segment',
-      keywords: ['add', 'process'],
-      writes: true,
-      run: () => openDraft('process'),
     },
     {
       id: 'create.block',
@@ -419,22 +412,6 @@ export function ActivityNavigator({
           <button
             type="button"
             role="tab"
-            id="tab-processes"
-            aria-selected={tab === 'process'}
-            data-testid="tab-processes"
-            onClick={() => {
-              setTab('process')
-              onOpenLibrary?.('process')
-            }}
-          >
-            Segments
-            <span className="tricc-nav__count" data-testid="tab-processes-count">
-              {processActivities.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
             id="tab-activities"
             aria-selected={tab === 'activity'}
             data-testid="tab-activities"
@@ -445,7 +422,7 @@ export function ActivityNavigator({
           >
             Activities
             <span className="tricc-nav__count" data-testid="tab-activities-count">
-              {normalActivities.length}
+              {processActivities.length + normalActivities.length}
             </span>
           </button>
           <button

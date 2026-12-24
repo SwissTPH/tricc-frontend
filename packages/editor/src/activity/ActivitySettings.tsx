@@ -1,7 +1,7 @@
+import { ActivityLabelsField } from './ActivityLabels.js'
 import { useCallback, useState } from 'react'
 import {
   activityKind,
-  processOf,
   resolve,
   rootNode,
   defaultShowAs,
@@ -201,20 +201,14 @@ export function ActivitySettings({
             }
           />
 
-          {kind === 'process' && (
+          {kind !== 'block' && (
             <>
-              <label htmlFor="act-process">CPG process</label>
-              <Input
-                size="sm"
-                id="act-process"
-                data-testid="act-process"
-                list="cpg-processes"
-                value={processOf(activity) ?? ''}
-                disabled={readOnly}
-                onChange={(e) => {
-                  const process = e.target.value || undefined
-                  mutate((tx) => tx.setActivityLabels(activity.id, process ? [process] : undefined))
-                }}
+              <label htmlFor="act-labels">Labels</label>
+              <ActivityLabelsField
+                activity={activity}
+                project={project}
+                readOnly={readOnly}
+                testId="act-labels"
               />
             </>
           )}

@@ -542,20 +542,13 @@ export function ActivityEditor({
         </span>
         <ParamsChip activityId={activityId} onOpen={() => setSettingsOpen(true)} />
         {kind === 'process' && (
-          <label className="tricc-editor__process">
-            Starts
-            <Input
-              size="sm"
-              data-testid="activity-process"
-              list="cpg-processes"
-              value={processOf(activity) ?? ''}
-              disabled={!canWrite}
-              onChange={(e) => {
-                const process = e.target.value || undefined
-                mutate((tx) => tx.setActivityLabels(activityId, process ? [process] : undefined))
-              }}
-            />
-          </label>
+          <span
+            className="tricc-editor__process"
+            data-testid="activity-process"
+            title="A drawn segment page: its process label says which process it starts. Edit the labels in the activity settings."
+          >
+            Starts {processOf(activity) ?? 'no process'}
+          </span>
         )}
         {canWrite && (
           <Button

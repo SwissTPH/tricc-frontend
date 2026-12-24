@@ -17,6 +17,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import {
   collectLabels,
+  numberSegments,
   processOf,
   resolve,
   unassignedActivities,
@@ -413,7 +414,7 @@ function SegmentRows({
     <TableRow data-testid={`intervention-${iv.id}-segments`}>
       <TableCell />
       <TableCell colSpan={7} sx={{ pt: 0 }}>
-        {segments.length === 0 ? (
+        {segments.length === 0 && !iv.segments?.length ? (
           <Typography
             variant="body2"
             color="text.secondary"
@@ -424,6 +425,31 @@ function SegmentRows({
           </Typography>
         ) : (
           <ol className="tricc-segment-rows" data-testid={`iv-segment-rows-${iv.id}`}>
+            {numberSegments(iv.segments ?? [], project.activities).map((row) => {
+              const target = row.entry.activity ?? row.entry.dispatch
+              const label = row.entry.activity
+                ? (resolve(project.activities[row.entry.activity]?.title, lang, lang) ??
+                  row.entry.activity)
+                : row.entry.dispatch
+                  ? `Dispatch ${row.entry.dispatch}`
+                  : 'No activity yet'
+              return (
+                <li key={`entry-${row.index}`} data-testid={`segment-entry-${iv.id}-${row.index}`}>
+                  <span className="tricc-segment-rows__number">{row.number ?? '—'}</span>
+                  <button
+                    type="button"
+                    className="tricc-segment-rows__title"
+                    disabled={!row.entry.activity}
+                    data-testid={`open-segment-entry-${iv.id}-${row.index}`}
+                    onClick={() => row.entry.activity && onOpenActivity?.(row.entry.activity)}
+                    title={target ?? label}
+                  >
+                    {label}
+                  </button>
+                  <span className="tricc-nav__process">{row.process ?? 'no CPG process'}</span>
+                </li>
+              )
+            })}
             {segments.map((ref) => {
               const activity = project.activities[ref.ref]
               const label = resolve(activity?.title, lang, lang) ?? ref.ref

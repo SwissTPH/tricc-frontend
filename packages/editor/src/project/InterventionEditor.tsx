@@ -6,6 +6,7 @@ import {
   interventionParams,
   isProcessActivity,
   processOf,
+  usesSegments,
   resolve,
   showParamValue,
   TRIGGER_MODES,
@@ -22,6 +23,7 @@ import { LabelsField } from '../components/LabelsField.js'
 import { Icon } from '../theme/Icon.js'
 import { ArgumentForm } from '../blocks/ArgumentForm.js'
 import { EventStarts } from './EventStarts.js'
+import { SegmentsTable } from './SegmentsTable.js'
 import {
   EMPTY_SEGMENT,
   NewSegmentFields,
@@ -71,6 +73,9 @@ export function InterventionDialog({
 
   const title = resolve(intervention.title, lang, lang) ?? intervention.id
   const processes = segmentsOf(intervention, project)
+  // An intervention that still lists drawn segment pages, and no `segments:`, keeps its list as it
+  // was; any other one has the Segments table (feature/20261224-segments-and-dispatch.md §3).
+  const drawnOnly = !usesSegments(intervention) && processes.length > 0
   const activityIds = Object.keys(project.activities).sort()
   const used = new Set(intervention.activities.map((a) => a.ref))
   const processIds = activityIds.filter((id) => isListedProcess(project, id))
@@ -255,10 +260,28 @@ export function InterventionDialog({
           <fieldset className="tricc-iv-segments" data-testid={`iv-segments-${intervention.id}`}>
             <legend>Segments</legend>
             <p>
-              The parts of the encounter this intervention runs, in order. Each segment implements a
-              CPG common process.
+              The parts of the encounter this intervention runs, in order. Each segment runs an
+              activity in a CPG common process.
             </p>
-            {processes.length === 0 && (
+            {!drawnOnly && (
+              <SegmentsTable
+                intervention={intervention}
+                project={project}
+                readOnly={readOnly}
+                onChange={(segments) => update({ segments })}
+                onOpen={(activityId) => {
+                  onClose()
+                  onSelect?.(activityId)
+                }}
+              />
+            )}
+            {processes.length > 0 && !drawnOnly && (
+              <p className="tricc-field-error" data-testid={`iv-drawn-pages-${intervention.id}`}>
+                Drawn segment pages listed too: clear their process labels to make them ordinary
+                activities with a segment row.
+              </p>
+            )}
+            {drawnOnly && processes.length === 0 && (
               <p data-testid={`iv-no-activities-${intervention.id}`}>No segments yet.</p>
             )}
             <ol className="tricc-segment-list" data-testid={`iv-activities-${intervention.id}`}>
@@ -359,7 +382,7 @@ export function InterventionDialog({
                 )
               })}
             </ol>
-            {!readOnly && (
+            {!readOnly && drawnOnly && (
               <Button
                 variant="outline"
                 size="sm"

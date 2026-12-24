@@ -350,7 +350,8 @@ export function ProjectWorkspace({
     // Each view opens on its list, as the Activities tab does: a table left open is closed.
     setTableId(undefined)
     setBlocks(view === 'blocks')
-    setLibrary(view === 'segments' ? 'process' : view === 'activities' ? 'activity' : null)
+    // `segments` is an older link: drawn segment pages are in the one Activities list now.
+    setLibrary(view === 'segments' || view === 'activities' ? 'activity' : null)
     setConcept(undefined)
   }, [])
 
@@ -538,7 +539,7 @@ function tableIdOf(route: WorkspaceRoute): string | undefined {
 }
 
 function libraryOf(route: WorkspaceRoute): LibraryKind | null {
-  return route.view === 'segments' ? 'process' : route.view === 'activities' ? 'activity' : null
+  return route.view === 'segments' || route.view === 'activities' ? 'activity' : null
 }
 
 /** The palette's "Go to" commands: the overview and the side views of the workspace. */
@@ -556,12 +557,6 @@ function GoToCommands({
       label: 'Go to overview',
       keywords: ['home', 'project'],
       run: onOverview,
-    },
-    {
-      id: 'nav.segments',
-      group: 'Go to',
-      label: 'Go to segments',
-      run: () => onShowView('segments'),
     },
     {
       id: 'nav.activities',
