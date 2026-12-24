@@ -7,16 +7,19 @@ import type { Activity, Project, SegmentEntry } from '../model/types.js'
 import { processOf } from '../model/activity-kind.js'
 import { validateProject } from '../validate/project.js'
 import {
+  customProcessNumbers,
   insertSegment,
   isProcessLabel,
+  mixedDrawnPages,
   ordinaryActivityPlan,
   numberSegments,
+  processChoices,
   processLabels,
-  processOrder,
   segmentUses,
+  withSegmentsOn,
   withoutProcessLabels,
 } from './segments.js'
-import { PROCESS_ORDER, pendingMessage } from './pending-lang.js'
+import { PROCESS_ORDER } from './pending-lang.js'
 
 const rules = (p: Project) => validateProject(p).map((i) => i.rule)
 
@@ -50,32 +53,59 @@ function withSegments(segments: SegmentEntry[]): Project {
   return p
 }
 
-describe('process numbers (vectors shared with tricc_oo PROCESS_ORDER)', () => {
-  it('numbers the CPG processes in tens, in CPG order', () => {
+describe('process numbers (contract C2)', () => {
+  it('numbers the CPG processes in hundreds, in CPG order', () => {
     expect(PROCESS_ORDER).toMatchObject({
-      triage: 10,
-      'emergency-care': 20,
-      registration: 30,
-      'history-and-physical': 40,
-      'local-urgent-care': 50,
-      'acute-tertiary-care': 60,
-      'diagnostic-testing': 70,
-      'determine-diagnosis': 80,
-      'provide-counseling': 90,
-      'dispense-medications': 100,
-      'monitor-and-follow-up-of-patient': 110,
-      'alerts-reminders-education': 120,
-      'discharge-referral-of-patient': 130,
-      'charge-for-service': 140,
-      'record-and-report': 150,
+      triage: 100,
+      'emergency-care': 200,
+      registration: 300,
+      'history-and-physical': 400,
+      'local-urgent-care': 500,
+      'acute-tertiary-care': 600,
+      'diagnostic-testing': 700,
+      'determine-diagnosis': 800,
+      'provide-counseling': 900,
+      'dispense-medications': 1000,
+      'monitor-and-follow-up-of-patient': 1100,
+      'alerts-reminders-education': 1200,
+      'discharge-referral-of-patient': 1300,
+      'charge-for-service': 1400,
+      'record-and-report': 1500,
     })
   })
 
-  it('gives a process that is not a CPG one the next free ten, in the order first met', () => {
-    const assigned = new Map<string, number>()
-    expect(processOrder('main', assigned)).toBe(160)
-    expect(processOrder('other', assigned)).toBe(170)
-    expect(processOrder('main', assigned)).toBe(160)
+  it('numbers custom processes after a CPG process, or from 0 without after', () => {
+    const { numbers, problems } = customProcessNumbers([
+      { id: 'pre-check' },
+      { id: 'follow-up-visit', after: 'registration' },
+      { id: 'recall', after: 'registration' },
+      { id: 'pre-check-2' },
+    ])
+    expect(problems).toEqual([])
+    expect(numbers).toEqual({
+      'pre-check': 0,
+      'follow-up-visit': 310,
+      recall: 320,
+      'pre-check-2': 10,
+    })
+    expect(processChoices([{ id: 'follow-up-visit', after: 'registration' }]).slice(2, 5)).toEqual([
+      'registration',
+      'follow-up-visit',
+      'history-and-physical',
+    ])
+  })
+
+  it('refuses main, a CPG name, a duplicate and an after that is no CPG process', () => {
+    const { numbers, problems } = customProcessNumbers([
+      { id: 'main' },
+      { id: 'triage' },
+      { id: 'x', after: 'follow-up' },
+      { id: 'y' },
+      { id: 'y' },
+      { id: '' },
+    ])
+    expect(numbers).toEqual({ y: 0 })
+    expect(problems.map((p) => p.index)).toEqual([0, 1, 2, 4, 5])
   })
 
   it('adds one per repeat of a process, in list order', () => {
@@ -86,22 +116,65 @@ describe('process numbers (vectors shared with tricc_oo PROCESS_ORDER)', () => {
       { process: 'history-and-physical', activity: 'hp-cough' },
       { process: 'registration', activity: 'danger' },
     ]
-    expect(numberSegments(entries, {}).map((s) => s.number)).toEqual([30, 10, 31, 40, 32])
+    expect(numberSegments(entries, { activities: {} }).map((s) => s.number)).toEqual([
+      300, 100, 301, 400, 302,
+    ])
   })
 
   it('takes the process of an entry without one from its activity label', () => {
     const p = withSegments([{ activity: 'follow' }, { activity: 'reg' }])
-    expect(
-      numberSegments(p.interventions[0]!.segments!, p.activities).map((s) => s.number),
-    ).toEqual([30, 31])
+    expect(numberSegments(p.interventions[0]!.segments!, p).map((s) => s.number)).toEqual([
+      300, 301,
+    ])
+  })
+
+  it('numbers an entry of a custom process, and refuses main and an unknown process', () => {
+    const p = withSegments([
+      { process: 'follow-up-visit', activity: 'reg' },
+      { process: 'main', activity: 'reg' },
+      { process: 'nope', activity: 'reg' },
+    ])
+    p.processes = [{ id: 'follow-up-visit', after: 'registration' }]
+    const numbered = numberSegments(p.interventions[0]!.segments!, p)
+    expect(numbered.map((s) => s.number)).toEqual([310, undefined, undefined])
+    expect(numbered[1]!.problem).toContain('main is the root of the process chain')
+    expect(numbered[2]!.problem).toContain("'nope' is neither a CPG process")
+    expect(rules(p).filter((r) => r === 'E_SEGMENT_PROCESS')).toHaveLength(2)
+  })
+
+  it('takes the process of a dispatch without one from its targets (C6)', () => {
+    const p = withSegments([{ dispatch: 'variant' }])
+    p.decisionTables = {
+      variant: {
+        id: 'variant',
+        hitPolicy: 'first',
+        inputs: [],
+        outputs: [{ name: 'target', type: 'activity' }],
+        rules: [['reg'], ['follow'], ['null']],
+      },
+    }
+    expect(numberSegments(p.interventions[0]!.segments!, p)[0]).toMatchObject({
+      process: 'registration',
+      number: 300,
+    })
+    expect(rules(p)).not.toContain('E_SEGMENT_PROCESS')
+    p.activities['follow']!.labels = ['triage']
+    const numbered = numberSegments(p.interventions[0]!.segments!, p)[0]!
+    expect(numbered.problem).toBe(
+      'the entry gives no process, and its targets share the process labels registration, triage',
+    )
+    expect(rules(p)).toContain('E_SEGMENT_PROCESS')
   })
 })
 
 describe('process labels', () => {
-  it('is a CPG process name, exact match', () => {
+  it('is a CPG or custom process name, exact match, never main', () => {
     expect(isProcessLabel('registration')).toBe(true)
     expect(isProcessLabel('Registration')).toBe(false)
     expect(isProcessLabel('registraton')).toBe(false)
+    expect(isProcessLabel('main', [{ id: 'main' }])).toBe(false)
+    expect(isProcessLabel('follow-up-visit')).toBe(false)
+    expect(isProcessLabel('follow-up-visit', [{ id: 'follow-up-visit' }])).toBe(true)
     expect(processLabels({ labels: ['child', 'triage', 'registration'] })).toEqual([
       'triage',
       'registration',
@@ -109,25 +182,38 @@ describe('process labels', () => {
     expect(withoutProcessLabels(['child', 'triage', 'adult'])).toEqual(['child', 'adult'])
   })
 
-  it('reads an old process as the first label and saves it as labels', () => {
-    const activity = decodeActivity(
-      { id: 'a', process: 'triage', labels: ['child'], nodes: [{ id: 's', type: 'start' }] },
-      'en',
-    )
-    expect(activity.labels).toEqual(['triage', 'child'])
-    const out = encodeActivity(activity, 'en', '1.0.0')
-    expect(out['labels']).toEqual(['triage', 'child'])
-    expect(out).not.toHaveProperty('process')
-    expect(processOf(activity)).toBe('triage')
+  it('keeps the process of a start page as written, not as a label (C3)', () => {
+    for (const process of ['triage', 'main', 'follow-up-visit']) {
+      const activity = decodeActivity(
+        { id: 'a', process, labels: ['child'], nodes: [{ id: 's', type: 'start' }] },
+        'en',
+      )
+      expect(activity.process).toBe(process)
+      expect(activity.labels).toEqual(['child'])
+      const out = encodeActivity(activity, 'en', '1.0.0')
+      expect(out['process']).toBe(process)
+      expect(out['labels']).toEqual(['child'])
+      expect(processOf(activity)).toBe(process)
+    }
   })
 
-  it('keeps an old process that is not a CPG name as the process of a drawn page', () => {
-    const activity = decodeActivity(
-      { id: 'a', process: 'main', nodes: [{ id: 's', type: 'start' }] },
-      'en',
-    )
-    expect(activity.labels).toEqual(['main'])
-    expect(processOf(activity)).toBe('main')
+  it('round-trips a legacy project with process: (a CPG name and a custom name) byte for byte', () => {
+    const p = sampleProject()
+    p.activities['reg-page'] = { ...startPage('reg-page'), process: 'registration' }
+    p.activities['visit-page'] = { ...startPage('visit-page'), process: 'follow-up-visit' }
+    p.interventions[0]!.activities.push({ ref: 'reg-page' }, { ref: 'visit-page' })
+    const files = writeProject(p)
+    const reg = fileText(files['activities/reg-page.activity.yaml'])!
+    const visit = fileText(files['activities/visit-page.activity.yaml'])!
+    expect(reg).toContain('process: registration\n')
+    expect(visit).toContain('process: follow-up-visit\n')
+    expect(reg).not.toContain('labels')
+    expect(visit).not.toContain('labels')
+    const back = readProject(files).project
+    expect(back.activities['reg-page']!.process).toBe('registration')
+    expect(back.activities['visit-page']!.process).toBe('follow-up-visit')
+    expect(back.activities['visit-page']!.nodes['s']!.type).toBe('start')
+    expect(writeProject(back)).toEqual(files)
   })
 })
 
@@ -188,14 +274,58 @@ describe('segments in tricc.yaml', () => {
     expect(writeProject(back.project)).toEqual(files)
   })
 
-  it('reads a start page as activity_start in a project with segments, unless an intervention lists it', () => {
-    const p = withSegments([{ process: 'registration', activity: 'drawn' }])
-    p.activities['drawn'] = startPage('drawn', ['registration'])
-    p.activities['listed'] = startPage('listed', ['triage'])
-    p.interventions.push({ id: 'old', activities: [{ ref: 'listed' }] })
-    const back = readProject(writeProject(p)).project
-    expect(back.activities['drawn']!.nodes['s']!.type).toBe('activity_start')
-    expect(back.activities['listed']!.nodes['s']!.type).toBe('start')
+  it('keeps a start page as written in a project with segments (C3)', () => {
+    const p = withSegments([{ activity: 'drawn' }])
+    p.activities['drawn'] = { ...startPage('drawn'), process: 'registration' }
+    const files = writeProject(p)
+    const back = readProject(files).project
+    expect(back.activities['drawn']!.nodes['s']!.type).toBe('start')
+    expect(back.activities['drawn']!.process).toBe('registration')
+    // The entry takes the page's process (tricc_oo page_process).
+    expect(numberSegments(back.interventions[0]!.segments!, back)[0]!.number).toBe(300)
+    expect(writeProject(back)).toEqual(files)
+  })
+
+  it('reads, writes and checks tricc.yaml processes (C2)', () => {
+    const p = withSegments([{ process: 'follow-up-visit', activity: 'reg' }])
+    p.processes = [{ id: 'follow-up-visit', after: 'registration' }, { id: 'pre-check' }]
+    const files = writeProject(p)
+    const yaml = fileText(files['tricc.yaml'])!
+    expect(yaml).toContain(
+      [
+        'processes:',
+        '  - id: follow-up-visit',
+        '    after: registration',
+        '  - id: pre-check',
+      ].join('\n'),
+    )
+    const back = readProject(files).project
+    expect(back.processes).toEqual(p.processes)
+    expect(writeProject(back)).toEqual(files)
+    expect(rules(back)).not.toContain('E_SEGMENT_PROCESS')
+    back.processes = [{ id: 'x', after: 'follow-up' }]
+    const issue = validateProject(back).find(
+      (i) => i.rule === 'E_SEGMENT_PROCESS' && i.location.field === 'processes',
+    )
+    expect(issue?.message).toContain(
+      "tricc.yaml processes 'x': after 'follow-up' is not a CPG process",
+    )
+  })
+
+  it('round-trips an explicit null binding (C7)', () => {
+    const p = withSegments([
+      { process: 'triage', dispatch: 't', inputs: { danger: null, b: 'true' } },
+    ])
+    const files = writeProject(p)
+    expect(fileText(files['tricc.yaml'])).toContain('          danger: null\n')
+    const back = readProject(files).project
+    expect(back.interventions[0]!.segments![0]!.inputs).toEqual({ danger: null, b: 'true' })
+  })
+
+  it('never writes segments: [] (C5)', () => {
+    const p = withSegments([])
+    p.interventions[0]!.activities = [{ ref: 'hp-cough' }]
+    expect(fileText(writeProject(p)['tricc.yaml'])).not.toContain('segments')
   })
 
   it('leaves start pages alone in a project without segments', () => {
@@ -229,15 +359,8 @@ describe('segment rules', () => {
     expect(rules(p)).not.toContain('E_SEGMENT_PROCESS')
   })
 
-  it('E_SEGMENT_PROCESS: a dispatch entry names its process', () => {
+  it('E_SEGMENT_PROCESS: a dispatch with no process and no table to take it from', () => {
     expect(rules(withSegments([{ dispatch: 't' }]))).toContain('E_SEGMENT_PROCESS')
-  })
-
-  it('E_SEGMENT_PROCESS: a drawn start page with no process label', () => {
-    const p = sampleProject()
-    p.activities['drawn'] = startPage('drawn')
-    p.interventions[0]!.activities.push({ ref: 'drawn' })
-    expect(rules(p)).toContain('E_SEGMENT_PROCESS')
   })
 
   it('E_SEGMENT_PROCESS_FULL: more than nine entries of one process', () => {
@@ -248,14 +371,33 @@ describe('segment rules', () => {
     )
   })
 
-  it('E_SEGMENT_MIXED: segments and a listed start page', () => {
+  it('E_SEGMENT_MIXED: segments and a listed start page that no entry runs (C4)', () => {
     const p = withSegments([{ process: 'registration', activity: 'reg' }])
-    p.activities['drawn'] = startPage('drawn', ['triage'])
+    p.activities['drawn'] = { ...startPage('drawn'), process: 'triage' }
     p.interventions[0]!.activities = [{ ref: 'drawn' }]
     const issue = validateProject(p).find((i) => i.rule === 'E_SEGMENT_MIXED')
     expect(issue?.message).toBe(
-      pendingMessage('E_SEGMENT_MIXED', { intervention: 'sick-child', activity: 'drawn' }),
+      "Intervention 'sick-child' lists its segments and also 'drawn', a page rooted by start. Add a segment row for it, or clear its process labels to make it an ordinary activity.",
     )
+  })
+
+  it('accepts a listed start page that an entry runs, directly or through a dispatch (C4)', () => {
+    const p = withSegments([{ process: 'registration', activity: 'reg' }, { activity: 'drawn' }])
+    p.activities['drawn'] = { ...startPage('drawn'), process: 'triage' }
+    p.interventions[0]!.activities = [{ ref: 'drawn' }]
+    expect(rules(p)).not.toContain('E_SEGMENT_MIXED')
+    expect(mixedDrawnPages(p.interventions[0]!, p)).toEqual([])
+    p.interventions[0]!.segments = [{ process: 'triage', dispatch: 'pick' }]
+    p.decisionTables = {
+      pick: {
+        id: 'pick',
+        hitPolicy: 'first',
+        inputs: [],
+        outputs: [{ name: 'target', type: 'activity' }],
+        rules: [['drawn']],
+      },
+    }
+    expect(rules(p)).not.toContain('E_SEGMENT_MIXED')
   })
 
   it('reports a segment naming no activity of the project', () => {
@@ -281,13 +423,14 @@ describe('segment helpers', () => {
       { process: 'registration', activity: 'b' },
       { process: 'history-and-physical', activity: 'c' },
     ]
-    expect(insertSegment(entries, { process: 'registration', activity: 'd' }, {})).toEqual([
+    const ctx = { activities: {} }
+    expect(insertSegment(entries, { process: 'registration', activity: 'd' }, ctx)).toEqual([
       entries[0],
       entries[1],
       { process: 'registration', activity: 'd' },
       entries[2],
     ])
-    expect(insertSegment(entries, { activity: 'x' }, {})).toEqual([...entries, { activity: 'x' }])
+    expect(insertSegment(entries, { activity: 'x' }, ctx)).toEqual([...entries, { activity: 'x' }])
   })
 
   it('lists where an activity runs as a segment', () => {
@@ -295,33 +438,69 @@ describe('segment helpers', () => {
       { process: 'registration', activity: 'reg' },
       { process: 'registration', dispatch: 'variant' },
     ])
-    expect(segmentUses(p, 'reg', (t) => (t === 'variant' ? ['reg', null] : []))).toEqual([
-      { interventionId: 'sick-child', process: 'registration', number: 30, via: 'activity' },
+    p.decisionTables = {
+      variant: {
+        id: 'variant',
+        hitPolicy: 'first',
+        inputs: [],
+        outputs: [{ name: 'target', type: 'activity' }],
+        rules: [['reg'], ['null']],
+      },
+    }
+    expect(segmentUses(p, 'reg')).toEqual([
+      { interventionId: 'sick-child', process: 'registration', number: 300, via: 'activity' },
       {
         interventionId: 'sick-child',
         process: 'registration',
-        number: 31,
+        number: 301,
         via: 'dispatch',
         table: 'variant',
       },
     ])
   })
 
-  it('makes a drawn segment page ordinary when its process labels are cleared', () => {
+  /** A legacy intervention listing three drawn pages and an ordinary activity. */
+  function legacy(): Project {
     const p = sampleProject()
-    p.activities['drawn'] = startPage('drawn', ['registration', 'child'])
-    p.interventions[0]!.activities.push({ ref: 'drawn' })
-    expect(ordinaryActivityPlan(p, 'drawn', ['registration', 'child', 'adult'])).toBeUndefined()
-    const plan = ordinaryActivityPlan(p, 'drawn', ['child'])!
+    p.activities['reg-page'] = { ...startPage('reg-page'), process: 'registration' }
+    p.activities['tri-page'] = { ...startPage('tri-page'), process: 'triage' }
+    p.activities['hp-page'] = { ...startPage('hp-page'), process: 'history-and-physical' }
+    p.interventions[0]!.activities = [
+      { ref: 'hp-page' },
+      { ref: 'hp-cough' },
+      { ref: 'reg-page' },
+      { ref: 'tri-page' },
+    ]
+    return p
+  }
+
+  it('turns segments on with every drawn page as a row, in run order (C5)', () => {
+    const p = legacy()
+    const iv = withSegmentsOn(p.interventions[0]!, p, [{ process: 'registration' }])
+    expect(iv.activities).toEqual([{ ref: 'hp-cough' }])
+    expect(iv.segments).toEqual([
+      { process: 'triage', activity: 'tri-page' },
+      { process: 'registration', activity: 'reg-page' },
+      { process: 'registration' },
+      { process: 'history-and-physical', activity: 'hp-page' },
+    ])
+    // The pages do not change (C3), and no page is left E_SEGMENT_MIXED.
+    expect(p.activities['reg-page']!.nodes['s']!.type).toBe('start')
+    p.interventions[0] = iv
+    expect(rules(p)).not.toContain('E_SEGMENT_MIXED')
+  })
+
+  it('makes a drawn segment page ordinary, and its interventions get every drawn page as a row (C5)', () => {
+    const p = legacy()
+    expect(ordinaryActivityPlan(p, 'hp-cough')).toBeUndefined()
+    const plan = ordinaryActivityPlan(p, 'reg-page')!
     expect(plan.root).toEqual({ id: 's', type: 'activity_start', ui: { x: 0, y: 0 } })
     expect(plan.interventions).toHaveLength(1)
-    expect(plan.interventions[0]!.activities.map((r) => r.ref)).toEqual([
-      'triage-danger-signs',
-      'hp-cough',
-    ])
+    expect(plan.interventions[0]!.activities).toEqual([{ ref: 'hp-cough' }])
     expect(plan.interventions[0]!.segments).toEqual([
-      { process: 'registration', activity: 'drawn' },
+      { process: 'triage', activity: 'tri-page' },
+      { process: 'registration', activity: 'reg-page' },
+      { process: 'history-and-physical', activity: 'hp-page' },
     ])
-    expect(ordinaryActivityPlan(p, 'hp-cough', [])).toBeUndefined()
   })
 })

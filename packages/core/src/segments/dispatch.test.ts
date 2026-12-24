@@ -5,21 +5,23 @@ import * as Y from 'yjs'
 import { createBlock, readProject, writeProject } from '../format/serialize/index.js'
 import { minimalActivity, sampleProject } from '../format/__fixtures__.js'
 import { parseTableCell } from '../lang/table-cell.js'
-import type { DecisionTable, Project, SegmentEntry } from '../model/types.js'
+import type { DecisionTable, Project } from '../model/types.js'
 import { validateProject } from '../validate/project.js'
 import {
   buildForOutput,
   dispatchTargets,
   foldStatic,
   isDispatchTable,
+  dispatchProvides,
+  expectedOf,
   outputContexts,
-  resolveDispatch,
+  resolveEntry,
   type OutputContext,
 } from './dispatch.js'
 
 /** The registration example of tricc#207 §1.1, its text cells quoted as FEEL needs them. */
 const VARIANT = `id: registration_variant
-hit_policy: unique
+hit_policy: first
 runtime_abstract: null
 on_no_match: error
 inputs:
@@ -158,19 +160,95 @@ describe('dispatch rules', () => {
     expect(rules(p)).toContain('E_DISPATCH_TABLE_UNKNOWN')
   })
 
-  it('E_DISPATCH_KIND and E_DISPATCH_ARGS', () => {
+  it('E_DISPATCH_ARGS: a value for a parameter the row target does not declare (C12)', () => {
     const p = project()
     const t = p.decisionTables!['registration_variant']!
     t.outputs.push({ name: 'args.site', type: 'string' })
-    t.rules = t.rules.map((r) => [...r, 'axillary'])
-    expect(rules(p)).toContain('E_DISPATCH_ARGS')
+    t.rules = t.rules.map((r, i) => [...r, i === 1 ? 'axillary' : ''])
+    const args = validateProject(p).filter((i) => i.rule === 'E_DISPATCH_ARGS')
+    expect(args).toHaveLength(1)
+    expect(args[0]!.message).toContain(
+      "row 2 gives args.site, and 'registration-fhir' declares no parameter 'site'",
+    )
+    expect(args[0]!.location).toMatchObject({ row: 1, column: 3 })
+    p.activities['registration-fhir']!.params = [{ name: 'site', type: 'text' }]
+    expect(rules({ ...p })).not.toContain('E_DISPATCH_ARGS')
+  })
+
+  it('E_DISPATCH_KIND: any runtime_abstract, as abstract blocks are not built (C10)', () => {
+    const p = project()
+    const t = p.decisionTables!['registration_variant']!
     t.runtimeAbstract = 'registration'
-    expect(rules(p)).toContain('E_DISPATCH_KIND')
-    p.activities['abstract-reg'] = createBlock({ id: 'abstract-reg' })
-    t.runtimeAbstract = 'abstract-reg'
     const kinds = validateProject(p).filter((i) => i.rule === 'E_DISPATCH_KIND')
     expect(kinds).toHaveLength(1)
-    expect(kinds[0]!.message).toContain('not a block')
+    expect(kinds[0]!.message).toContain("has runtime_abstract 'registration'")
+    p.activities['abstract-reg'] = createBlock({ id: 'abstract-reg' })
+    t.runtimeAbstract = 'abstract-reg'
+    expect(rules(p)).toContain('E_DISPATCH_KIND')
+    t.runtimeAbstract = null
+    expect(rules(p)).not.toContain('E_DISPATCH_KIND')
+  })
+
+  it('E_DISPATCH_HIT_POLICY: collect (C13)', () => {
+    const p = project()
+    p.decisionTables!['registration_variant']!.hitPolicy = 'collect'
+    expect(rules(p)).toContain('E_DISPATCH_HIT_POLICY')
+  })
+
+  it('E_DISPATCH_INPUT_UNBOUND: an unbound input whose column has no concept (C7)', () => {
+    const p = project()
+    const entry = p.interventions[0]!.segments![0]!
+    entry.inputs = { output: 'Output()' }
+    const issue = validateProject(p).find((i) => i.rule === 'E_DISPATCH_INPUT_UNBOUND')
+    expect(issue?.message).toBe(
+      "intervention 'sick-child' segment 1: input 'registry' of table 'registration_variant' is not bound, and its column has no concept to read. Bind the input on the dispatch (null binds no value), or give the table's column a concept.",
+    )
+    entry.inputs = { output: 'Output()', registry: null }
+    expect(rules(p)).not.toContain('E_DISPATCH_INPUT_UNBOUND')
+    delete entry.inputs['registry']
+    p.decisionTables!['registration_variant']!.inputs[0]!.concept = 'has_registry'
+    expect(rules(p)).not.toContain('E_DISPATCH_INPUT_UNBOUND')
+  })
+
+  it('E_CALL_ARG_UNKNOWN: binding names are case-sensitive (C11)', () => {
+    const p = project()
+    p.interventions[0]!.segments![0]!.inputs = {
+      Registry: 'true',
+      output: 'Output()',
+      registry: 'true',
+    }
+    expect(rules(p)).toContain('E_CALL_ARG_UNKNOWN')
+  })
+
+  it('reads an empty, null or - target as null, and writes YAML null (C9)', () => {
+    const t: DecisionTable = {
+      id: 'g',
+      hitPolicy: 'first',
+      inputs: [{ name: 'x', type: 'boolean' }],
+      outputs: [{ name: 'target', type: 'activity' }],
+      rules: [
+        ['true', ''],
+        ['false', '-'],
+        ['-', 'null'],
+        ['-', 'danger'],
+      ],
+    }
+    expect(dispatchTargets(t)).toEqual([null, null, null, 'danger'])
+    const text = encodeTableFile(t)
+    expect(text).toContain('["true",  null]')
+    expect(text).not.toContain('"-"]')
+    expect(text).toContain('["-",     null]')
+    expect(dispatchTargets(decodeTableFile(text, 'tables/g.yaml'))).toEqual([
+      null,
+      null,
+      null,
+      'danger',
+    ])
+    // A target is an id, not a name (C9).
+    const p = project()
+    p.activities['danger']!.name = 'danger_name'
+    p.decisionTables!['registration_variant']!.rules[2]![2] = 'danger_name'
+    expect(rules(p)).toContain('E_DISPATCH_TARGET_UNKNOWN')
   })
 })
 
@@ -208,69 +286,136 @@ describe('static functions (vectors per statement)', () => {
 })
 
 describe('the preview per output', () => {
+  const resolveFor = (
+    p: Project,
+    table: DecisionTable,
+    inputs: Record<string, string | null>,
+    key: string,
+  ) => expectedOf(resolveEntry(table, inputs, context(p, key), parseTableCell))
+
   it('picks the registration row per output', () => {
     const p = project()
     const table = p.decisionTables!['registration_variant']!
-    const pick = (key: string) => resolveDispatch(table, BINDINGS, context(p, key), parseTableCell)
-    expect(pick('cht')).toMatchObject({ chosen: 0, target: 'registration', runtime: false })
-    expect(pick('cht_hf')).toMatchObject({ chosen: 0, target: 'registration' })
-    expect(pick('fhir')).toMatchObject({ chosen: 1, target: 'registration-fhir' })
-    expect(pick('xlsform')).toMatchObject({ chosen: 2, target: 'registration-2' })
-  })
-
-  it('takes the first row of a table with no inputs, and reports a null target', () => {
-    const p = project()
-    const gate: DecisionTable = {
-      id: 'g',
-      hitPolicy: 'first',
-      inputs: [],
-      outputs: [{ name: 'target', type: 'activity' }],
-      rules: [['null'], ['danger']],
-    }
-    expect(resolveDispatch(gate, {}, context(p, 'cht'), parseTableCell)).toMatchObject({
-      chosen: 0,
-      target: null,
-      noMatch: true,
+    expect(resolveFor(p, table, BINDINGS, 'cht')).toEqual({
+      kind: 'static',
+      target: 'registration',
     })
-  })
-
-  it('leaves the rows of a binding on patient data to run time', () => {
-    const p = project()
-    const table = p.decisionTables!['registration_variant']!
-    const r = resolveDispatch(
-      table,
-      { registry: '"has_registry"', output: 'Output()' },
-      context(p, 'fhir'),
-      parseTableCell,
-    )
-    expect(r).toMatchObject({ candidates: [1, 2], runtime: true })
-    expect(r.chosen).toBeUndefined()
+    expect(resolveFor(p, table, BINDINGS, 'cht_hf')).toEqual({
+      kind: 'static',
+      target: 'registration',
+    })
+    expect(resolveFor(p, table, BINDINGS, 'fhir')).toEqual({
+      kind: 'static',
+      target: 'registration-fhir',
+    })
+    expect(resolveFor(p, table, BINDINGS, 'xlsform')).toEqual({
+      kind: 'static',
+      target: 'registration-2',
+    })
   })
 
   it('builds the chosen target and what it calls, and drops the others', () => {
     const p = project()
-    const segments = p.interventions[0]!.segments as SegmentEntry[]
-    const cht = buildForOutput(p, segments, [], context(p, 'cht'), parseTableCell)
+    const iv = p.interventions[0]!
+    const cht = buildForOutput(p, iv, context(p, 'cht'), parseTableCell)
     expect([...cht.built].sort()).toEqual(['danger', 'hp-cough', 'registration'])
     expect(cht.dropped).toEqual(['registration-2', 'registration-fhir'])
-    expect(cht.rows[0]).toMatchObject({ number: 30, activity: 'registration' })
-    const fhir = buildForOutput(p, segments, [], context(p, 'fhir'), parseTableCell)
+    expect(cht.rows[0]).toMatchObject({
+      number: 300,
+      activities: ['registration'],
+      conditional: false,
+    })
+    const fhir = buildForOutput(p, iv, context(p, 'fhir'), parseTableCell)
     expect(fhir.dropped).toEqual(['danger', 'registration', 'registration-2'])
   })
 
-  it('builds every row left with runtime_segment_dispatch, the first one without', () => {
+  it('a switch with runtime_segment_dispatch, the first row and W_DISPATCH_FIRST without', () => {
     const p = project()
-    const segments: SegmentEntry[] = [
-      {
-        process: 'registration',
-        dispatch: 'registration_variant',
-        inputs: { registry: '"has_registry"', output: 'Output()' },
-      },
-    ]
-    const fhir = buildForOutput(p, segments, [], context(p, 'fhir'), parseTableCell)
+    p.decisionTables!['registration_variant']!.hitPolicy = 'first'
+    const iv = {
+      id: 'sick-child',
+      activities: [],
+      segments: [
+        {
+          process: 'registration',
+          dispatch: 'registration_variant',
+          inputs: { registry: '"has_registry"', output: 'Output()' },
+        },
+      ],
+    }
+    const fhir = buildForOutput(p, iv, context(p, 'fhir'), parseTableCell)
+    expect(fhir.rows[0]!.dispatch?.kind).toBe('switch')
     expect([...fhir.built].sort()).toEqual(['registration-2', 'registration-fhir'])
-    const cht = buildForOutput(p, segments, [], context(p, 'xlsform'), parseTableCell)
-    expect([...cht.built]).toEqual(['registration-fhir'])
+    const xls = buildForOutput(p, iv, context(p, 'xlsform'), parseTableCell)
+    expect(xls.rows[0]!.dispatch?.kind).toBe('first')
+    expect([...xls.built]).toEqual(['registration-fhir'])
+    expect(xls.messages.map((m) => m.code)).toEqual(['W_DISPATCH_FIRST'])
+    expect(xls.messages[0]!.message).toContain(
+      "xlsform: intervention 'sick-child' segment 1: rows 2, 3 of table 'registration_variant' are left under conditions on patient data",
+    )
+  })
+
+  it('an on / off segment is conditional on every output (C1)', () => {
+    const p = project()
+    p.decisionTables!['gate'] = {
+      id: 'gate',
+      hitPolicy: 'first',
+      onNoMatch: 'skip',
+      inputs: [{ name: 'danger', type: 'boolean' }],
+      outputs: [{ name: 'target', type: 'activity' }],
+      rules: [['true', 'danger']],
+    }
+    const iv = {
+      id: 'sick-child',
+      activities: [],
+      segments: [{ process: 'triage', dispatch: 'gate', inputs: { danger: '"danger_sign"' } }],
+    }
+    for (const key of ['cht', 'fhir', 'xlsform']) {
+      const b = buildForOutput(p, iv, context(p, key), parseTableCell)
+      expect(b.rows[0]).toMatchObject({ activities: ['danger'], conditional: true })
+      expect(b.rows[0]!.dispatch?.kind).toBe('onoff')
+      expect(b.messages).toEqual([])
+    }
+  })
+
+  it('leaves out an activity whose applicability folds to false (dimmed)', () => {
+    const p = project()
+    p.activities['hp-cough']!.applicability = { expression: "Output() != 'cht'" }
+    const cht = buildForOutput(p, p.interventions[0]!, context(p, 'cht'), parseTableCell)
+    expect(cht.rows[1]!.activities).toEqual([])
+    expect(cht.dropped).toContain('hp-cough')
+    const fhir = buildForOutput(p, p.interventions[0]!, context(p, 'fhir'), parseTableCell)
+    expect(fhir.rows[1]!.activities).toEqual(['hp-cough'])
+    // A target whose applicability is false counts as null.
+    p.activities['registration']!.applicability = { expression: "HasCapability('nope')" }
+    const r = buildForOutput(p, p.interventions[0]!, context(p, 'cht'), parseTableCell)
+    expect(r.rows[0]!.activities).toEqual([])
+    expect(r.dropped).toContain('registration')
+  })
+
+  it('W_DISPATCH_PROVIDES: the targets of a switch ask different concepts', () => {
+    const p = project()
+    p.activities['registration-fhir']!.nodes['q'] = { id: 'q', type: 'text', name: 'contact_name' }
+    p.decisionTables!['registration_variant']!.hitPolicy = 'first'
+    const iv = {
+      id: 'sick-child',
+      activities: [],
+      segments: [
+        {
+          process: 'registration',
+          dispatch: 'registration_variant',
+          inputs: { registry: '"has_registry"', output: 'Output()' },
+        },
+      ],
+    }
+    const fhir = buildForOutput(p, iv, context(p, 'fhir'), parseTableCell)
+    expect(fhir.messages.map((m) => m.code)).toEqual(['W_DISPATCH_PROVIDES'])
+    expect(fhir.messages[0]!.message).toContain(
+      'missing from the encounter when the target runs: registration-2: contact_name',
+    )
+    expect(dispatchProvides(p, ['registration-fhir', 'registration-2'])).toBe(
+      'registration-2: contact_name',
+    )
   })
 })
 
