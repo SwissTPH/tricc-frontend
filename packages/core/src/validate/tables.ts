@@ -5,7 +5,6 @@ import {
   isDispatchTable,
 } from '../segments/dispatch.js'
 import { pendingMessage } from '../segments/pending-lang.js'
-import { effectiveParams } from '../params/effective.js'
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
 import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
@@ -433,7 +432,8 @@ function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
     for (const [param, j] of args) {
       const value = (table.rules[row]?.[table.inputs.length + j] ?? '').trim()
       if (value === '' || value === '-' || value === 'null') continue
-      if (target !== null && effectiveParams(project, target).some((p) => p.name === param))
+      // The target's `params` as saved, as tricc_oo reads them: not what is only computed (C12).
+      if (target !== null && project.activities[target]!.params?.some((p) => p.name === param))
         continue
       out.push(
         issue(

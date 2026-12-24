@@ -8,6 +8,7 @@ import { bundledStatements, statementSet, withStatement } from '../capabilities/
 import type { Statement } from '../capabilities/statement.js'
 import { minimalActivity, sampleProject } from '../format/__fixtures__.js'
 import { parseTableCell } from '../lang/table-cell.js'
+import { effectiveParams } from '../params/effective.js'
 import type { DecisionTable, Project } from '../model/types.js'
 import { validateProject } from '../validate/project.js'
 import {
@@ -189,6 +190,22 @@ describe('dispatch rules', () => {
     expect(args[0]!.location).toMatchObject({ row: 1, column: 3 })
     p.activities['registration-fhir']!.params = [{ name: 'site', type: 'string' }]
     expect(rules({ ...p })).not.toContain('E_DISPATCH_ARGS')
+  })
+
+  it('E_DISPATCH_ARGS reads the parameters the target declares, not the computed ones (C12)', () => {
+    const p = project()
+    const t = p.decisionTables!['registration_variant']!
+    t.outputs.push({ name: 'args.site', type: 'string' })
+    t.rules = t.rules.map((r, i) => [...r, i === 1 ? 'axillary' : ''])
+    // registration-fhir uses a block that leaves `site` unset: `site` is computed on it.
+    p.activities['site-block'] = minimalActivity('site-block')
+    p.activities['site-block']!.params = [{ name: 'site', type: 'string' }]
+    p.activities['registration-fhir']!.nodes['b'] = { id: 'b', type: 'block', link: 'site-block' }
+    p.activities['registration-fhir']!.nodeOrder.push('b')
+    expect(effectiveParams(p, 'registration-fhir').map((e) => [e.name, e.computed])).toEqual([
+      ['site', true],
+    ])
+    expect(rules(p)).toContain('E_DISPATCH_ARGS')
   })
 
   it('E_DISPATCH_KIND: any runtime_abstract, as abstract blocks are not built (C10)', () => {
