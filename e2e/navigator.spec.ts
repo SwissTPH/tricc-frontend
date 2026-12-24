@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * Segments and activities are two tabs; each opens a grid of cards whose search narrows it.
+ * Activities are one tab (segments-and-dispatch): a grid of cards whose search narrows it.
  * New and Import work from the open tab.
  */
 
@@ -42,7 +42,7 @@ async function expectInsideViewport(page: Page, testId: string): Promise<void> {
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1)
 }
 
-test('the grid search reaches an activity or segment in a long list', async ({ page }) => {
+test('the grid search reaches an activity in a long list', async ({ page }) => {
   await createProject(page, 'Long list')
 
   for (let i = 0; i < 24; i++) {
@@ -59,35 +59,6 @@ test('the grid search reaches an activity or segment in a long list', async ({ p
   await page.getByTestId('library-card-activity-15').click()
   await expect(page.getByTestId('activity-editor')).toBeVisible()
 
-  await page.getByTestId('tab-processes').click()
-  const processes = [
-    'alpha-segment',
-    'bravo-segment',
-    'charlie-segment',
-    'delta-segment',
-    'echo-segment',
-    'foxtrot-segment',
-    'golf-segment',
-    'hotel-segment',
-    'india-segment',
-    'juliet-segment',
-    'kilo-segment',
-    'lima-segment',
-    'mike-segment',
-    'november-segment',
-  ]
-  for (const name of processes) {
-    await page.getByTestId('add-process').click()
-    await page.getByTestId('new-segment-process').selectOption({ label: 'Other / custom…' })
-    await page.getByTestId('new-segment-custom-process').fill(name)
-    await page.getByTestId('create-segment').click()
-  }
-  await expect(page.getByTestId('tab-processes')).toHaveAttribute('aria-selected', 'true')
-
-  await page.getByTestId('tab-processes').click()
-  await page.getByTestId('library-search-process').fill('hotel')
-  await expect(page.getByTestId('library-card-hotel-segment-process')).toBeVisible()
-  await expect(page.getByTestId('library-grid-process').locator('li')).toHaveCount(1)
   await expectInsideViewport(page, 'activity-navigator')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     (page.viewportSize()?.width ?? 0) + 1,
@@ -133,52 +104,6 @@ test('a plus opens a dialog and nothing is created until it is confirmed', async
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('activity-editor')).toBeVisible()
   await expect(page.locator('.tricc-editor__header h1')).toHaveText('Weight measurement')
-
-  await page.getByTestId('tab-processes').click()
-  await page.getByTestId('add-process').click()
-  await expect(modal).toContainText('New segment')
-  await expect(page.getByTestId('create-segment')).toBeDisabled()
-  await page.getByTestId('library-modal-backdrop').click({ position: { x: 8, y: 8 } })
-  await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('library-none-process')).toBeVisible()
-
-  await page.getByTestId('add-process').click()
-  await page.getByTestId('new-segment-process').selectOption('registration')
-  await expect(page.getByTestId('new-segment-id')).toHaveText('registration-process')
-  await page.getByTestId('create-segment').click()
-  await expect(page.getByTestId('activity-editor')).toBeVisible()
-  await expect(page.getByTestId('activity-process')).toHaveValue('registration')
-})
-
-test('a new segment takes a custom process and a name at creation', async ({ page }) => {
-  await createProject(page, 'Segment form')
-  await page.getByTestId('tab-processes').click()
-  await page.getByTestId('add-process').click()
-
-  const picker = page.getByTestId('new-segment-process')
-  await expect(picker).toBeFocused()
-  await picker.selectOption({ label: 'Other / custom…' })
-  await page.getByTestId('new-segment-custom-process').fill('home-visit')
-  // The name follows the process until the author types their own.
-  await expect(page.getByTestId('new-segment-name')).toHaveValue('Home visit')
-  await page.getByTestId('new-segment-name').fill('First home visit')
-  await expect(page.getByTestId('new-segment-id')).toHaveText('first-home-visit')
-  await page.getByTestId('create-segment').click()
-
-  await expect(page.locator('.tricc-editor__header h1')).toHaveText('First home visit')
-  await page.getByTestId('configure-activity').click()
-  await expect(page.getByTestId('act-title')).toHaveValue('First home visit')
-  await expect(page.getByTestId('act-process')).toHaveValue('home-visit')
-  await page.getByTestId('activity-settings-save').click()
-
-  // The project's own process is offered next time, beside the CPG list.
-  await page.getByTestId('add-process').click()
-  await expect(
-    page
-      .getByTestId('new-segment-process')
-      .locator('optgroup[label="Used in this project"] option'),
-  ).toHaveText(['home-visit'])
-  await page.getByTestId('library-cancel').click()
 })
 
 test('import adds a file to the open tab and waits for confirmation', async ({ page }) => {
@@ -263,8 +188,8 @@ test('import adds a file to the open tab and waits for confirmation', async ({ p
   await expect(page.getByTestId('crumb-village-visit')).toBeVisible()
   await expect(page.getByTestId('node-s')).toBeVisible()
 
-  await page.getByTestId('tab-processes').click()
-  await page.getByTestId('import-process-file').setInputFiles(airway)
+  await page.getByTestId('tab-activities').click()
+  await page.getByTestId('import-activity-file').setInputFiles(airway)
   await page.getByTestId('import-confirm').click()
   await expect(page.locator('.tricc-editor__header h1')).toHaveText('Airway')
   await page.getByTestId('node-start').click()
@@ -327,9 +252,9 @@ test('one draw.io import lands each page as a process or an activity', async ({ 
   await page.getByTestId('import-confirm').click()
 
   // The process opens first, titled from its start shape, not from the page tab.
-  await expect(page.getByTestId('tab-processes')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.tricc-editor__header h1')).toHaveText('Registration')
-  await expect(page.getByTestId('activity-process')).toHaveValue('registration')
+  await expect(page.getByTestId('activity-process')).toContainText('registration')
 
   await page.getByTestId('tab-activities').click()
   await page.getByTestId('library-card-page-2').click()
