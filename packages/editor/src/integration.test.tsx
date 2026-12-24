@@ -11,6 +11,7 @@ import {
   createTriccRuntime,
   DEFAULT_PREFERENCES,
   readProject,
+  type DecisionTable,
   type DiagramStyle,
   type OpenProject,
   type Project,
@@ -22,7 +23,12 @@ import {
   MemoryPersistence,
   memoryAdapters,
 } from '@tricc/adapters-memory'
-import { OpenProjectProvider, TriccRuntimeProvider } from './runtime/context.js'
+import {
+  OpenProjectProvider,
+  TriccRuntimeProvider,
+  useMutate,
+  useProjectSnapshot,
+} from './runtime/context.js'
 import { useSave } from './runtime/useSave.js'
 import { ProjectOverview } from './project/Overview.js'
 import { ActivityEditor } from './activity/ActivityEditor.js'
@@ -32,6 +38,7 @@ import { LibraryView, type LibraryKind } from './project/LibraryView.js'
 import { DictionaryView } from './terminology/DictionaryView.js'
 import { ActivitySettings, goToCallers } from './activity/ActivitySettings.js'
 import { nextTrail } from './project/Breadcrumbs.js'
+import { SegmentsTable } from './project/SegmentsTable.js'
 import { cqlText, typeCql } from './cql/testing.js'
 
 /**
@@ -2494,5 +2501,115 @@ describe('event starts', () => {
         (i) => i.rule === 'create_task.also-static',
       ),
     ).toMatchObject([{ location: { activityId: 'triage', nodeId: 'task' } }])
+  })
+})
+
+describe('dispatch segments (phase 2)', () => {
+  const VARIANT: DecisionTable = {
+    id: 'registration_variant',
+    hitPolicy: 'unique',
+    runtimeAbstract: null,
+    inputs: [
+      { name: 'registry', type: 'boolean' },
+      { name: 'output', type: 'string' },
+    ],
+    outputs: [{ name: 'target', type: 'activity' }],
+    rules: [
+      ['true', '"cht", "cht_hf"', 'registration'],
+      ['true', '-', 'registration-fhir'],
+      ['false', '-', 'registration-2'],
+    ],
+  }
+
+  async function withDispatch(inputs?: Record<string, string>): Promise<Harness> {
+    const project = seed()
+    for (const id of ['registration', 'registration-fhir', 'registration-2'])
+      project.activities[id] = createActivity({ id, title: id })
+    project.decisionTables = { registration_variant: structuredClone(VARIANT) }
+    project.interventions = [
+      {
+        id: 'iv',
+        trigger: { mode: 'on-demand' },
+        activities: [],
+        segments: [
+          {
+            process: 'registration',
+            dispatch: 'registration_variant',
+            ...(inputs ? { inputs } : {}),
+          },
+        ],
+      },
+    ]
+    return harness(project)
+  }
+
+  function Table({ onOpen }: { onOpen: (id: string) => void }) {
+    const project = useProjectSnapshot()
+    const mutate = useMutate()
+    const iv = project.interventions[0]!
+    return (
+      <SegmentsTable
+        intervention={iv}
+        project={project}
+        readOnly={false}
+        onOpen={onOpen}
+        onChange={(segments) => mutate((tx) => tx.updateIntervention({ ...iv, segments }))}
+      />
+    )
+  }
+
+  it('shows the table under the row, and each row opens its target', async () => {
+    const user = userEvent.setup()
+    const opened: string[] = []
+    const h = await withDispatch()
+    renderWith(h, <Table onOpen={(id) => opened.push(id)} />)
+
+    expect(screen.getByTestId('segment-kind-iv-0')).toHaveValue('dispatch')
+    expect(screen.getByTestId('segment-iv-0-table')).toBeInTheDocument()
+    expect(screen.getByTestId('segment-iv-0-rule-1')).toHaveTextContent('registration-fhir')
+    await user.click(screen.getByTestId('segment-iv-0-rule-1-open'))
+    expect(opened).toEqual(['registration-fhir'])
+  })
+
+  it('makes an activity row a dispatch, and binds its inputs', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) =>
+      tx.updateIntervention({ ...iv, segments: [{ process: 'registration', activity: 'triage' }] }),
+    )
+    renderWith(h, <Table onOpen={() => {}} />)
+
+    await user.selectOptions(screen.getByTestId('segment-kind-iv-0'), 'dispatch')
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
+      { process: 'registration', dispatch: 'registration_variant' },
+    ])
+    typeCql(screen.getByTestId('segment-iv-0-binding-output'), 'Output()')
+    await waitFor(() =>
+      expect(h.open.document.snapshot().interventions[0]!.segments![0]!.inputs).toEqual({
+        output: 'Output()',
+      }),
+    )
+  })
+
+  it('previews per output: highlights the row taken and dims what the output does not build', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch({ registry: "HasCapability('patient')", output: 'Output()' })
+    renderWith(h, <Table onOpen={() => {}} />)
+
+    await user.selectOptions(screen.getByTestId('segment-output-iv'), 'cht')
+    await waitFor(() =>
+      expect(screen.getByTestId('segment-iv-0-rule-0')).toHaveAttribute('data-chosen', 'true'),
+    )
+    expect(screen.getByTestId('segment-iv-0-rule-1')).toHaveAttribute('data-dimmed', 'true')
+    expect(screen.getByTestId('segment-dropped-iv')).toHaveTextContent(
+      'Not built for cht: registration-2, registration-fhir',
+    )
+
+    await user.selectOptions(screen.getByTestId('segment-output-iv'), 'fhir')
+    expect(screen.getByTestId('segment-iv-0-rule-1')).toHaveAttribute('data-chosen', 'true')
+    expect(screen.getByTestId('segment-dropped-iv')).toHaveTextContent(
+      'Not built for fhir: registration, registration-2',
+    )
   })
 })

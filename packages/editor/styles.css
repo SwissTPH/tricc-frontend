@@ -4275,3 +4275,41 @@ figcaption .tricc-activity-diff--removed {
   white-space: nowrap;
   user-select: none;
 }
+
+/* Intervention segments and dispatch (feature/20261224-segments-and-dispatch.md) */
+.tricc-segments__table,
+.tricc-dispatch__rows {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.tricc-segments__table th,
+.tricc-segments__table td,
+.tricc-dispatch__rows th,
+.tricc-dispatch__rows td {
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.tricc-segments__output {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.tricc-segments__dropped,
+.tricc-dispatch__unbound {
+  font-size: 12px;
+  color: var(--tricc-text-muted);
+}
+.tricc-dimmed,
+.tricc-dispatch__rows [data-dimmed='true'] {
+  opacity: 0.45;
+}
+.tricc-dispatch__rows [data-chosen='true'] {
+  background: color-mix(in srgb, var(--tricc-primary) 15%, transparent);
+  font-weight: 600;
+}
+.tricc-dispatch {
+  border-left: 2px solid var(--tricc-border);
+  padding-left: 8px;
+}

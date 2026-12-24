@@ -3,6 +3,7 @@ import {
   activityKind,
   isProcessLabel,
   processOf,
+  projectDispatchTargets,
   resolve,
   segmentUses,
   sortProcessLabelsFirst,
@@ -154,7 +155,7 @@ function LabelChips({ labels, activityId }: { labels: string[]; activityId: stri
  * by intervention, then the interventions that list it as a drawn segment page.
  */
 function segmentInText(project: Project, activityId: string, listedBy: string[]): string {
-  const parts = segmentUses(project, activityId).map(
+  const parts = segmentUses(project, activityId, (t) => projectDispatchTargets(project, t)).map(
     (use) =>
       `${use.interventionId} (${use.process ?? 'no process'}${use.number !== undefined ? ` ${use.number}` : ''}${use.via === 'dispatch' ? `, by ${use.table}` : ''})`,
   )
