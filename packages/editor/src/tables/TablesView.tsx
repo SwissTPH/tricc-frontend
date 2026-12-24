@@ -49,6 +49,7 @@ const TYPE_TEXT: Record<TableColumnType, string> = {
   decimal: 'Number',
   boolean: 'Yes/no',
   quantity: 'Quantity',
+  activity: 'Activity (dispatch target)',
 }
 
 /**

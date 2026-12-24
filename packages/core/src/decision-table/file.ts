@@ -23,12 +23,22 @@ export function encodeTableFile(table: DecisionTable): string {
   const head: Record<string, unknown> = { id: table.id }
   if (table.title) head['title'] = table.title
   head['hit_policy'] = table.hitPolicy
+  if (table.runtimeAbstract !== undefined) head['runtime_abstract'] = table.runtimeAbstract
+  if (table.onNoMatch !== undefined) head['on_no_match'] = table.onNoMatch
   head['inputs'] = table.inputs.map(encodeColumn)
   head['outputs'] = table.outputs.map(encodeColumn)
   let text = toYaml(head)
   if (table.rules.length === 0) return `${text}rules: []\n`
   text += 'rules:\n'
-  const quoted = table.rules.map((rule) => rule.map((cell) => JSON.stringify(cell)))
+  // A `null` target in an `activity` column is YAML null (nothing called), not the text "null".
+  const activityColumns = new Set(
+    table.outputs.flatMap((c, j) => (c.type === 'activity' ? [table.inputs.length + j] : [])),
+  )
+  const quoted = table.rules.map((rule) =>
+    rule.map((cell, i) =>
+      activityColumns.has(i) && cell.trim() === 'null' ? 'null' : JSON.stringify(cell),
+    ),
+  )
   const widths: number[] = []
   for (const row of quoted) row.forEach((q, i) => (widths[i] = Math.max(widths[i] ?? 0, q.length)))
   for (const row of quoted) {
@@ -78,6 +88,14 @@ export function decodeTableFile(text: string, path: string): DecisionTable {
     rules: decodeRules(doc['rules'], path),
   }
   if (typeof doc['title'] === 'string' && doc['title']) table.title = doc['title']
+  if ('runtime_abstract' in doc) {
+    const ra = doc['runtime_abstract']
+    table.runtimeAbstract = typeof ra === 'string' && ra.trim() ? ra.trim() : null
+  }
+  const noMatch = doc['on_no_match']
+  if (noMatch === 'error' || noMatch === 'skip') table.onNoMatch = noMatch
+  else if (noMatch !== undefined && noMatch !== null)
+    throw new Error(`${path}: on_no_match "${String(noMatch)}" is not error or skip.`)
   return table
 }
 

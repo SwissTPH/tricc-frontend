@@ -136,7 +136,14 @@ export function unassignedActivities(project: Project): string[] {
   const used = new Set<string>()
   for (const iv of project.interventions) {
     for (const ref of iv.activities) used.add(ref.ref)
-    for (const entry of iv.segments ?? []) if (entry.activity) used.add(entry.activity)
+    for (const entry of iv.segments ?? []) {
+      if (entry.activity) used.add(entry.activity)
+      // A dispatch's targets: the cells of its table's `activity` column.
+      const table = entry.dispatch ? project.decisionTables?.[entry.dispatch] : undefined
+      const column = table ? table.outputs.findIndex((c) => c.type === 'activity') : -1
+      if (table && column >= 0)
+        for (const rule of table.rules) used.add((rule[table.inputs.length + column] ?? '').trim())
+    }
   }
   for (const activity of Object.values(project.activities))
     for (const id of calledActivities(activity)) used.add(id)

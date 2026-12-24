@@ -29,6 +29,11 @@ export function setDecisionTable(doc: Y.Doc, table: DecisionTable): void {
   setScalar(m, 'title', table.title || undefined)
   setScalar(m, 'hitPolicy', table.hitPolicy)
   setScalar(m, 'path', table.path)
+  if (table.runtimeAbstract === undefined) {
+    if (m.has('runtimeAbstract')) m.delete('runtimeAbstract')
+  } else if (m.get('runtimeAbstract') !== table.runtimeAbstract)
+    m.set('runtimeAbstract', table.runtimeAbstract)
+  setScalar(m, 'onNoMatch', table.onNoMatch)
   if (JSON.stringify(m.get('inputs')) !== JSON.stringify(table.inputs))
     setPlain(m, 'inputs', table.inputs)
   if (JSON.stringify(m.get('outputs')) !== JSON.stringify(table.outputs))

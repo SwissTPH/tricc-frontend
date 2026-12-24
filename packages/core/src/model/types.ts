@@ -633,7 +633,14 @@ export const HIT_POLICIES = ['first', 'unique', 'rule_order'] as const
 export type HitPolicy = (typeof HIT_POLICIES)[number]
 
 /** The value type of a decision table column. */
-export const TABLE_COLUMN_TYPES = ['string', 'integer', 'decimal', 'boolean', 'quantity'] as const
+export const TABLE_COLUMN_TYPES = [
+  'string',
+  'integer',
+  'decimal',
+  'boolean',
+  'quantity',
+  'activity',
+] as const
 export type TableColumnType = (typeof TABLE_COLUMN_TYPES)[number]
 
 export interface TableColumn {
@@ -662,6 +669,13 @@ export interface DecisionTable {
   outputs: TableColumn[]
   /** One row per rule: one cell per input, then one per output. Cells are kept as written. */
   rules: string[][]
+  /**
+   * A dispatch table (one `activity` output, tricc#207 §1.1): `null` for a static dispatch, or the
+   * id of the abstract block every target implements (a choice at run time). Absent: not written.
+   */
+  runtimeAbstract?: string | null
+  /** A dispatch table: no row (or a `null` target) is an error (default) or calls nothing. */
+  onNoMatch?: 'error' | 'skip'
   /** Where the file was read from, when not `tables/<id>.yaml`. */
   path?: string
 }

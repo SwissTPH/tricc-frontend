@@ -7,7 +7,9 @@ import {
   usesSegments,
 } from '../segments/segments.js'
 import { pendingMessage } from '../segments/pending-lang.js'
-import { issue, type Issue } from './types.js'
+import { issue, type Issue, type IssueLocation } from './types.js'
+import { isDispatchTable } from '../segments/dispatch.js'
+import { E_CALL_ARG_UNKNOWN } from '../lang/call-binding.js'
 
 /**
  * The rules of an intervention's `segments` (tricc#207 §2.1, §5), with the library's codes:
@@ -47,6 +49,8 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
         `${extra.map((k) => `'${k}'`).join(', ')} ${extra.length === 1 ? 'is' : 'are'} not a field of a segment` +
           (extra.includes('applicability') ? ' (a conditional segment is a dispatch)' : ''),
       )
+    if (entry.dispatch)
+      out.push(...dispatchEntryIssues(project, iv, entry.dispatch, entry.inputs, loc))
     if (entry.activity && !project.activities[entry.activity]) {
       out.push(
         issue(
@@ -110,4 +114,42 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
     }
   }
   return out
+}
+
+/**
+ * A dispatch entry: its table is a dispatch table of the project (`E_DISPATCH_TABLE_UNKNOWN`), and
+ * each binding names an input of it (`E_CALL_ARG_UNKNOWN`, tricc#207 §1.2).
+ */
+function dispatchEntryIssues(
+  project: Project,
+  iv: Intervention,
+  tableId: string,
+  inputs: Record<string, string> | undefined,
+  loc: IssueLocation,
+): Issue[] {
+  const table = project.decisionTables?.[tableId]
+  if (!table || !isDispatchTable(table)) {
+    return [
+      issue(
+        'E_DISPATCH_TABLE_UNKNOWN',
+        'error',
+        pendingMessage('E_DISPATCH_TABLE_UNKNOWN', {
+          where: `Intervention '${iv.id}'`,
+          table: tableId,
+        }) + (table ? ` ('${tableId}' has no activity output.)` : ''),
+        { ...loc, tableId },
+      ),
+    ]
+  }
+  const names = new Set(table.inputs.map((c) => c.name))
+  return Object.keys(inputs ?? {})
+    .filter((name) => !names.has(name))
+    .map((name) =>
+      issue(
+        E_CALL_ARG_UNKNOWN,
+        'error',
+        `Intervention '${iv.id}' dispatches with the table '${tableId}': it has no input '${name}' (its inputs: ${[...names].join(', ') || 'none'}). Remove the binding, or fix its name.`,
+        { ...loc, tableId },
+      ),
+    )
 }

@@ -1,3 +1,7 @@
+import { dispatchColumn, dispatchTargets, isDispatchTable } from '../segments/dispatch.js'
+import { pendingMessage } from '../segments/pending-lang.js'
+import { activityKind } from '../model/activity-kind.js'
+import { effectiveParams } from '../params/effective.js'
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
 import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
@@ -68,6 +72,10 @@ export function validateTables(project: Project, cells?: CellParser): Issue[] {
       )
     }
     issues.push(...columnIssues(project, table, retrievals, conceptNames))
+    if (isDispatchTable(table)) {
+      issues.push(...dispatchTableIssues(project, table))
+      continue
+    }
     if (used.length === 0) {
       issues.push(
         issue(
@@ -137,6 +145,16 @@ function callIssues(
     ]
   }
   const table = tables[call.table]
+  if (table && isDispatchTable(table)) {
+    return [
+      issue(
+        'E_DISPATCH_TABLE_IN_EXPRESSION',
+        'error',
+        pendingMessage('E_DISPATCH_TABLE_IN_EXPRESSION', { call: call.name, table: table.id }),
+        where,
+      ),
+    ]
+  }
   if (!table) {
     return [
       issue(
@@ -258,7 +276,8 @@ function columnIssues(
 ): Issue[] {
   const out: Issue[] = []
   const at = (column: number): IssueLocation => ({ tableId: table.id, column })
-  if (table.inputs.length === 0 || table.outputs.length === 0) {
+  // A dispatch table may have no inputs: its first row always matches (tricc#207 §1.1).
+  if ((table.inputs.length === 0 && !isDispatchTable(table)) || table.outputs.length === 0) {
     out.push(
       issue(
         'E_DMN_SHAPE',
@@ -281,6 +300,16 @@ function columnIssues(
       )
     }
     seen.add(col.name)
+    if (col.type === 'activity' && i < table.inputs.length) {
+      out.push(
+        issue(
+          'E_DMN_TYPE',
+          'error',
+          `Table "${table.id}", input "${col.name}": an activity column is an output (the target of a dispatch).`,
+          at(i),
+        ),
+      )
+    }
     if (col.type === 'quantity' && col.unit && col.concept && validateUnit(col.unit).valid) {
       const value = nameUnit(project, col.concept)
       if (value.kind === 'quantity' && !convert(1, value.unit, col.unit).ok) {
@@ -340,4 +369,98 @@ function conceptNameSet(project: Project): Set<string> {
     for (const n of Object.values(a.nodes)) if (n.name !== undefined) names.add(n.name)
   }
   return names
+}
+
+/**
+ * The rules of a dispatch table (tricc#207 §1.1, §3.3, §4.1, §5): `E_DISPATCH_HIT_POLICY`,
+ * `E_DISPATCH_TARGET_UNKNOWN`, `E_DISPATCH_KIND` and `E_DISPATCH_ARGS`. Abstract blocks
+ * (block-kinds RFC) do not exist yet: `runtime_abstract` must name a building block, and every
+ * target must be a block; the kind itself is not checked.
+ */
+function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
+  const out: Issue[] = []
+  const at: IssueLocation = { tableId: table.id }
+  if (table.hitPolicy !== 'unique' && table.hitPolicy !== 'first') {
+    out.push(
+      issue(
+        'E_DISPATCH_HIT_POLICY',
+        'error',
+        pendingMessage('E_DISPATCH_HIT_POLICY', { table: table.id, policy: table.hitPolicy }),
+        { ...at, field: 'hitPolicy' },
+      ),
+    )
+  }
+  const column = table.inputs.length + dispatchColumn(table)
+  const targets = dispatchTargets(table)
+  targets.forEach((target, row) => {
+    if (target === null || project.activities[target]) return
+    out.push(
+      issue(
+        'E_DISPATCH_TARGET_UNKNOWN',
+        'error',
+        pendingMessage('E_DISPATCH_TARGET_UNKNOWN', { table: table.id, row: row + 1, target }),
+        { ...at, row, column },
+      ),
+    )
+  })
+  const argColumns = table.outputs.filter((c) => c.name.startsWith('args.'))
+  const abstract = table.runtimeAbstract
+  if (typeof abstract === 'string') {
+    const block = project.activities[abstract]
+    const kind = (reason: string) =>
+      out.push(
+        issue(
+          'E_DISPATCH_KIND',
+          'error',
+          pendingMessage('E_DISPATCH_KIND', { table: table.id, reason }),
+          {
+            ...at,
+            field: 'runtime_abstract',
+          },
+        ),
+      )
+    if (!block || activityKind(block) !== 'block')
+      kind(`runtime_abstract '${abstract}' is not a building block of the project`)
+    const notBlocks = [...new Set(targets)].filter(
+      (t): t is string =>
+        !!t && !!project.activities[t] && activityKind(project.activities[t]!) !== 'block',
+    )
+    if (notBlocks.length > 0)
+      kind(`${notBlocks.join(', ')} ${notBlocks.length === 1 ? 'is' : 'are'} not a block`)
+    if (argColumns.length > 0)
+      out.push(
+        issue(
+          'E_DISPATCH_ARGS',
+          'error',
+          pendingMessage('E_DISPATCH_ARGS', {
+            table: table.id,
+            reason: `the columns ${argColumns.map((c) => c.name).join(', ')} set arguments per row, which a choice at run time cannot`,
+          }),
+          at,
+        ),
+      )
+  } else {
+    for (const col of argColumns) {
+      const name = col.name.slice('args.'.length)
+      const without = [...new Set(targets)].filter(
+        (t): t is string =>
+          !!t &&
+          !!project.activities[t] &&
+          !effectiveParams(project, t).some((p) => p.name === name),
+      )
+      if (without.length === 0) continue
+      out.push(
+        issue(
+          'E_DISPATCH_ARGS',
+          'error',
+          pendingMessage('E_DISPATCH_ARGS', {
+            table: table.id,
+            reason: `${without.join(', ')} ${without.length === 1 ? 'does' : 'do'} not declare the setting '${name}'`,
+          }),
+          { ...at, column: table.inputs.length + table.outputs.indexOf(col) },
+        ),
+      )
+    }
+  }
+  return out
 }

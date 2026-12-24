@@ -522,6 +522,8 @@ export function tableToY(table: DecisionTable): Y.Map<unknown> {
   m.set('inputs', structuredClone(table.inputs))
   m.set('outputs', structuredClone(table.outputs))
   if (table.path) m.set('path', table.path)
+  if (table.runtimeAbstract !== undefined) m.set('runtimeAbstract', table.runtimeAbstract)
+  if (table.onNoMatch !== undefined) m.set('onNoMatch', table.onNoMatch)
   const rules = new Y.Array<Y.Array<string>>()
   rules.insert(0, table.rules.map(ruleToY))
   m.set('rules', rules)
@@ -548,6 +550,12 @@ export function tableFromY(m: Y.Map<unknown>): DecisionTable {
   if (typeof title === 'string' && title) table.title = title
   const path = m.get('path')
   if (typeof path === 'string') table.path = path
+  if (m.has('runtimeAbstract')) {
+    const ra = m.get('runtimeAbstract')
+    table.runtimeAbstract = typeof ra === 'string' ? ra : null
+  }
+  const noMatch = m.get('onNoMatch')
+  if (noMatch === 'error' || noMatch === 'skip') table.onNoMatch = noMatch
   return table
 }
 
