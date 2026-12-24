@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  CPG_PROCESSES,
   activityKind,
   moveTextsToConcepts,
   createActivity,
@@ -13,8 +12,8 @@ import {
   readActivityFile,
   resolve,
   type ConceptKey,
+  type ActivityKind,
   type ParsedActivity,
-  type Project,
   slugify,
 } from '@tricc/core'
 import { useCanWrite, useMutate, useProjectSnapshot } from '../runtime/context.js'
@@ -32,23 +31,15 @@ import {
   retrievalRows,
   type LogicList,
 } from '../logic/LogicView.js'
-import {
-  EMPTY_SEGMENT,
-  NewSegmentFields,
-  createSegment,
-  plannedSegment,
-  type SegmentDraft,
-} from './NewSegmentFields.js'
 import { errorMessage } from '../lib/error-message.js'
 
-type LibraryTab = 'process' | 'activity' | 'block'
+/** The navigator lists: one Activities list (drawn segment pages included), and the blocks. */
+type LibraryTab = 'activity' | 'block'
 
-type LibraryDraft =
-  | { kind: 'activity'; name: string }
-  | { kind: 'block'; name: string }
-  | { kind: 'process'; segment: SegmentDraft }
+type LibraryDraft = { kind: 'activity'; name: string } | { kind: 'block'; name: string }
 
-type ImportRow = ParsedActivity & { filename: string; kind: LibraryTab }
+/** An imported page, with what its root makes it (a drawn segment page, an activity, a block). */
+type ImportRow = ParsedActivity & { filename: string; kind: ActivityKind }
 
 interface ImportPreview {
   /** The tab the import was started from. Every page is imported as what its start says. */
@@ -110,10 +101,10 @@ export function ActivityNavigator({
   blocksOpen?: boolean
   /** Shows the Building blocks list in the main area, from its tab. */
   onOpenBlocks?: () => void
-  /** The Segments or Activities grid open in the main area. */
-  libraryOpen?: 'process' | 'activity'
-  /** Shows the Segments or Activities grid in the main area, from its tab. */
-  onOpenLibrary?: (kind: 'process' | 'activity') => void
+  /** The Activities grid open in the main area. */
+  libraryOpen?: 'activity'
+  /** Shows the Activities grid in the main area, from its tab. */
+  onOpenLibrary?: (kind: 'activity') => void
   /** Whether the Logic tab's view fills the main area, and which of its lists is open. */
   logicOpen?: boolean
   logicList?: LogicList
@@ -196,15 +187,15 @@ export function ActivityNavigator({
     0,
   )
   const selectedActivity = selected ? project.activities[selected] : undefined
+  // Drawn segment pages are activities: one Activities list (segments-and-dispatch §3).
   const selectedKind: LibraryTab | undefined = selectedActivity
-    ? activityKind(selectedActivity)
+    ? tabOf(activityKind(selectedActivity))
     : undefined
 
   // Opening an entry shows the tab it belongs to. A manual tab click stays until the
   // open entry changes, so looking at the other list does not jump back.
   useEffect(() => {
-    // Drawn segment pages are activities: one Activities list (segments-and-dispatch §3).
-    if (selectedKind) setTab(selectedKind === 'process' ? 'activity' : selectedKind)
+    if (selectedKind) setTab(selectedKind)
   }, [selected, selectedKind])
 
   // The dictionary and media tabs follow the main area: open there, selected here.
@@ -228,9 +219,7 @@ export function ActivityNavigator({
   const taken = new Set(ids)
 
   const openDraft = (kind: LibraryTab) => {
-    if (kind === 'activity') setDraft({ kind, name: uniqueId('activity', taken) })
-    else if (kind === 'block') setDraft({ kind, name: uniqueId('block', taken) })
-    else setDraft({ kind, segment: EMPTY_SEGMENT })
+    setDraft({ kind, name: uniqueId(kind, taken) })
   }
 
   const confirmDraft = () => {
@@ -245,21 +234,13 @@ export function ActivityNavigator({
       onSelect(id)
       return
     }
-    if (draft.kind === 'block') {
-      const title = draft.name.trim()
-      const base = slugify(title)
-      if (!base) return
-      const id = uniqueId(base, taken)
-      mutate((tx) => tx.addActivity(createBlock({ id, title, language: lang })))
-      setDraft(null)
-      onSelect(id)
-      return
-    }
-    const plan = plannedSegment(draft.segment, taken)
-    if (!plan) return
-    mutate((tx) => tx.addActivity(createSegment(plan, lang)))
+    const title = draft.name.trim()
+    const base = slugify(title)
+    if (!base) return
+    const id = uniqueId(base, taken)
+    mutate((tx) => tx.addActivity(createBlock({ id, title, language: lang })))
     setDraft(null)
-    onSelect(plan.id)
+    onSelect(id)
   }
 
   const cancelDraft = useCallback(() => setDraft(null), [])
@@ -312,7 +293,7 @@ export function ActivityNavigator({
     const files = list ? [...list] : []
     if (fileRef.current) fileRef.current.value = ''
     if (files.length === 0) return
-    const kind: LibraryTab = tab === 'process' ? 'process' : tab === 'block' ? 'block' : 'activity'
+    const kind: LibraryTab = tab === 'block' ? 'block' : 'activity'
     const reserved = new Set(Object.keys(project.activities))
     const rows: ImportRow[] = []
     const errors: ImportPreview['errors'] = []
@@ -340,7 +321,7 @@ export function ActivityNavigator({
       // A page with a main start is a process, any other page an activity. One import
       // takes both, whichever tab it was started from.
       for (const item of parsed) {
-        const itemKind: LibraryTab = activityKind(item.activity)
+        const itemKind = activityKind(item.activity)
         reserved.add(item.activity.id)
         rows.push({ ...item, filename: file.name, kind: itemKind })
       }
@@ -377,15 +358,15 @@ export function ActivityNavigator({
       for (const row of rows) tx.addActivity(staged.activities[row.activity.id]!)
     })
     setPreview(null)
-    // Open the first entry of the first group shown: processes, then activities.
+    // Open the first entry of the first group shown (drawn segment pages, then activities), on
+    // the list it belongs to: a drawn page is in the one Activities list.
     const first = rows.find((row) => row.kind === 'process') ?? rows[0]!
-    setTab(first.kind)
+    setTab(tabOf(first.kind))
     onSelect(first.activity.id)
   }
 
-  const addLabel =
-    tab === 'activity' ? 'New activity' : tab === 'block' ? TERMS.newBlock : 'New segment'
-  const importLabel = `Import ${tab === 'activity' ? 'an activity' : tab === 'block' ? 'a block' : 'a segment'}`
+  const addLabel = tab === 'block' ? TERMS.newBlock : 'New activity'
+  const importLabel = `Import ${tab === 'block' ? 'a block' : 'an activity'}`
   // Expand sits at the end of the list row: collapsed, the row scrolls sideways.
   const expandButton = (
     <Button
@@ -520,13 +501,7 @@ export function ActivityNavigator({
                   variant="outline"
                   size="sm"
                   type="button"
-                  data-testid={
-                    tab === 'activity'
-                      ? 'add-activity'
-                      : tab === 'block'
-                        ? 'add-building-block'
-                        : 'add-process'
-                  }
+                  data-testid={tab === 'block' ? 'add-building-block' : 'add-activity'}
                   title={addLabel}
                   onClick={() => {
                     setPreview(null)
@@ -562,11 +537,6 @@ export function ActivityNavigator({
           </>
         )}
       </div>
-      <datalist id="cpg-processes">
-        {CPG_PROCESSES.map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
 
       {tab === 'logic' ? (
         <section id="logic-panel" role="tabpanel" aria-labelledby="tab-logic">
@@ -670,7 +640,6 @@ export function ActivityNavigator({
       ) : null}
       {draft && canWrite && (
         <LibraryDraftDialog
-          project={project}
           draft={draft}
           taken={taken}
           onChange={setDraft}
@@ -793,7 +762,7 @@ function LibraryPanel({
       role="tabpanel"
       id={`${tab}-panel`}
       aria-label={panelLabel}
-      aria-labelledby={`tab-${tab === 'process' ? 'processes' : tab === 'block' ? 'blocks' : 'activities'}`}
+      aria-labelledby={`tab-${tab === 'block' ? 'blocks' : 'activities'}`}
     >
       <div className="tricc-nav__row">
         {filter}
@@ -806,7 +775,7 @@ function LibraryPanel({
       </div>
       {shown.length === 0 && needle !== '' && (
         <p className="tricc-nav__empty" data-testid={`${tab}-no-match`}>
-          No {tab === 'process' ? 'segments' : tab === 'block' ? 'blocks' : 'activities'} match.
+          No {tab === 'block' ? 'blocks' : 'activities'} match.
         </p>
       )}
       {shown.length === 0 && needle === '' ? empty : null}
@@ -815,18 +784,16 @@ function LibraryPanel({
 }
 
 /**
- * The name, or the process this activity starts, is chosen before anything is created.
+ * The name is chosen before anything is created.
  * Cancel, Escape, and the backdrop leave the library unchanged.
  */
 function LibraryDraftDialog({
-  project,
   draft,
   taken,
   onChange,
   onCancel,
   onConfirm,
 }: {
-  project: Project
   draft: LibraryDraft
   taken: Set<string>
   onChange: (draft: LibraryDraft) => void
@@ -834,13 +801,8 @@ function LibraryDraftDialog({
   onConfirm: () => void
 }) {
   const cardRef = useRef<HTMLFormElement>(null)
-  const activityBase = draft.kind !== 'process' ? slugify(draft.name) : ''
-  const savedAs =
-    draft.kind !== 'process'
-      ? activityBase
-        ? uniqueId(activityBase, taken)
-        : ''
-      : (plannedSegment(draft.segment, taken)?.id ?? '')
+  const activityBase = slugify(draft.name)
+  const savedAs = activityBase ? uniqueId(activityBase, taken) : ''
 
   useEffect(() => {
     const card = cardRef.current
@@ -893,54 +855,31 @@ function LibraryDraftDialog({
           if (savedAs) onConfirm()
         }}
       >
-        <h2 id="library-modal-title">
-          {draft.kind === 'activity'
-            ? 'New activity'
-            : draft.kind === 'block'
-              ? TERMS.newBlock
-              : 'New segment'}
-        </h2>
+        <h2 id="library-modal-title">{draft.kind === 'block' ? TERMS.newBlock : 'New activity'}</h2>
         {draft.kind === 'block' && <p className="tricc-import-note">{TERMS.blockOrGoto}</p>}
-        {draft.kind !== 'process' ? (
-          <label>
-            {draft.kind === 'block' ? 'Label' : 'Name'}
-            <Input
-              data-testid={draft.kind === 'block' ? 'new-block-name' : 'new-activity-name'}
-              value={draft.name}
-              autoComplete="off"
-              onChange={(event) => onChange({ kind: draft.kind, name: event.target.value })}
-            />
-          </label>
-        ) : (
-          <NewSegmentFields
-            project={project}
-            draft={draft.segment}
-            taken={taken}
-            onChange={(segment) => onChange({ kind: 'process', segment })}
+        <label>
+          {draft.kind === 'block' ? 'Label' : 'Name'}
+          <Input
+            data-testid={draft.kind === 'block' ? 'new-block-name' : 'new-activity-name'}
+            value={draft.name}
+            autoComplete="off"
+            onChange={(event) => onChange({ kind: draft.kind, name: event.target.value })}
           />
-        )}
-        {draft.kind !== 'process' && (
-          <p className="tricc-library-modal__id">
-            {savedAs ? (
-              <>
-                Saved as <span data-testid={`new-${draft.kind}-id`}>{savedAs}</span>
-              </>
-            ) : (
-              'Enter a name to continue.'
-            )}
-          </p>
-        )}
+        </label>
+        <p className="tricc-library-modal__id">
+          {savedAs ? (
+            <>
+              Saved as <span data-testid={`new-${draft.kind}-id`}>{savedAs}</span>
+            </>
+          ) : (
+            'Enter a name to continue.'
+          )}
+        </p>
         <div className="tricc-library-modal__actions">
           <Button
             size="sm"
             type="submit"
-            data-testid={
-              draft.kind === 'activity'
-                ? 'create-activity'
-                : draft.kind === 'block'
-                  ? 'create-block'
-                  : 'create-segment'
-            }
+            data-testid={draft.kind === 'block' ? 'create-block' : 'create-activity'}
             disabled={!savedAs}
           >
             Create
@@ -1041,7 +980,7 @@ function ImportDialog({
                 <section key={group} data-testid={`import-group-${group}`}>
                   <h3>
                     {group === 'process'
-                      ? 'Segments'
+                      ? 'Drawn segment pages'
                       : group === 'block'
                         ? TERMS.blocks
                         : 'Activities'}{' '}
@@ -1130,4 +1069,9 @@ function listOverflows(el: HTMLElement, expanded: boolean): boolean {
 
 function cssEscape(value: string): string {
   return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(value) : value.replace(/"/g, '\\"')
+}
+
+/** The navigator list a page is shown in: a drawn segment page is an activity (§3). */
+function tabOf(kind: ActivityKind): LibraryTab {
+  return kind === 'block' ? 'block' : 'activity'
 }

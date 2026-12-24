@@ -3,7 +3,6 @@ import {
   activityKind,
   isProcessLabel,
   processOf,
-  projectDispatchTargets,
   resolve,
   segmentUses,
   sortProcessLabelsFirst,
@@ -12,8 +11,8 @@ import {
 import { useProjectSnapshot } from '../runtime/context.js'
 import { Input } from '../components/ui/input.js'
 
-/** Kept for the routes: both open the one Activities list. */
-export type LibraryKind = 'process' | 'activity'
+/** The one Activities list; the `segments` route opens it too. */
+export type LibraryKind = 'activity'
 
 /**
  * The Activities tab opens this grid (feature/20261224-segments-and-dispatch.md §3): every page but
@@ -103,10 +102,10 @@ export function LibraryView({
                 >
                   <span className="tricc-library__title">{title(id)}</span>
                   <code className="tricc-library__id">{activity.name ?? id}</code>
-                  <LabelChips labels={activity.labels ?? []} activityId={id} />
+                  <LabelChips labels={activity.labels ?? []} activityId={id} project={project} />
                   {drawn && (
                     <span className="tricc-library__process" data-testid={`library-drawn-${id}`}>
-                      Drawn segment page: starts {processOf(activity) ?? 'no process'}
+                      Drawn segment page: starts {processOf(activity, project.processes) ?? 'main'}
                     </span>
                   )}
                   <span className="tricc-library__meta">
@@ -132,15 +131,24 @@ export function LibraryView({
 }
 
 /** Process labels as process chips, first; other labels as plain tags. */
-function LabelChips({ labels, activityId }: { labels: string[]; activityId: string }) {
+function LabelChips({
+  labels,
+  activityId,
+  project,
+}: {
+  labels: string[]
+  activityId: string
+  project: Project
+}) {
   if (labels.length === 0) return null
+  const isProcess = (l: string) => isProcessLabel(l, project.processes)
   return (
     <span className="tricc-library__labels">
-      {sortProcessLabelsFirst(labels).map((label) => (
+      {sortProcessLabelsFirst(labels, project.processes).map((label) => (
         <span
           key={label}
-          className={isProcessLabel(label) ? 'tricc-nav__process' : 'tricc-library__tag'}
-          data-kind={isProcessLabel(label) ? 'process' : 'label'}
+          className={isProcess(label) ? 'tricc-nav__process' : 'tricc-library__tag'}
+          data-kind={isProcess(label) ? 'process' : 'label'}
           data-testid={`library-label-${activityId}-${label}`}
         >
           {label}
@@ -155,7 +163,7 @@ function LabelChips({ labels, activityId }: { labels: string[]; activityId: stri
  * by intervention, then the interventions that list it as a drawn segment page.
  */
 function segmentInText(project: Project, activityId: string, listedBy: string[]): string {
-  const parts = segmentUses(project, activityId, (t) => projectDispatchTargets(project, t)).map(
+  const parts = segmentUses(project, activityId).map(
     (use) =>
       `${use.interventionId} (${use.process ?? 'no process'}${use.number !== undefined ? ` ${use.number}` : ''}${use.via === 'dispatch' ? `, by ${use.table}` : ''})`,
   )
