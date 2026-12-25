@@ -2,7 +2,7 @@
 
 | Field             | Value                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------- |
-| **Status**        | Approved (2026-12-23, in conversation)                                                      |
+| **Status**        | Implemented (2026-12-23, not merged)                                                        |
 | **Branch target** | `feature/offline-building-blocks` → `develop`                                               |
 | **Scope**         | `@tricc/core`, `@tricc/editor`, `@tricc/adapters-local`, new `@tricc/app-shell`, `apps/local` |
 | **Related**       | `tricc_platform` `feature/20261223-offline-proposals.md` (the platform side, which uses all of this); `20261213-proposed-changes.md` (proposals, `ProposalFilesPort`); `20261216-organisations-sharing.md` (`proposal.write`, `branchCapabilities`) |
@@ -126,9 +126,10 @@ In `proposal/policy.ts`, next to `branchCapabilities`:
 
 ### 4. Phases
 
-1. `@tricc/app-shell`, used by `apps/local` (the platform's phase 1 needs it).
+1. `@tricc/app-shell`, used by `apps/local` (the platform's phase 1 needs it). **Done 2026-12-23.**
 2. `hold` / `ChangeHeldError` / `onHeld`, `capabilitiesFor`, editor handling of held changes.
-3. `OfflineChoiceDialog`, `OutboxProposalFiles`.
+   **Done 2026-12-23.**
+3. `OfflineChoiceDialog`, `OutboxProposalFiles`. **Done 2026-12-23.**
 
 Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
 
@@ -140,6 +141,40 @@ Each phase is a release (`0.4.0`, …) that `tricc_platform` picks up.
   worker do not belong with the browser adapters).
 - 2026-12-23: held changes are a `transact` option in `@tricc/core`, not a wrapper in the host:
   the editor never catches a refused change today.
+- 2026-12-23 (implementation): the plugin is the subpath export `@tricc/app-shell/vite` (it uses
+  Node's `fs`), `registerAppShell` the package root. The plugin marks the built `index.html` with
+  `<meta name="tricc-app-shell">`; `registerAppShell` registers only when it is there, which is how
+  it stays a no-op in `vite dev` and tests without reading `import.meta.env` in a library.
+- 2026-12-23 (implementation): kept files other than `assets/` (icons) go to the network first,
+  like pages; the worker matches the cache with `ignoreVary`, since a module script sends `Origin`
+  and a server may answer `Vary: Origin` (the local e2e failed offline without it).
+
+- 2026-12-23 (implementation): undo and redo change the guideline without `transact`, so a held
+  document holds them too (`UndoController` takes a check run before each; nothing to undo asks
+  nothing).
+- 2026-12-23 (implementation): the guideline writes are listed in `ports/identity.ts` as
+  `GUIDELINE_WRITE_CAPABILITIES` (`project.write`, `terminology.write`, `settings.write`).
+  `capabilitiesFor('read', …)` is `REVIEW_CAPABILITIES` intersected with what was given, so a
+  viewer does not gain `comment.write` by reading offline.
+- 2026-12-23 (implementation): the editor drops held changes in one place for event handlers and
+  canvas callbacks: `OpenProjectProvider` cancels a `ChangeHeldError` reaching `window` (`error`,
+  `unhandledrejection`). The palette and Ctrl+Z run through `unlessHeld`. A controlled field shows
+  the stored value again by itself; `NameInput` (a draft field) resets its draft. `isChangeHeld`
+  also recognises the error from another copy of `@tricc/core`.
+- 2026-12-23 (implementation): `ProposalFilesPort` moves from `@tricc/editor` to `@tricc/core`
+  (`proposal/port.ts`), so `@tricc/adapters-local` can implement it without the editor; the editor
+  still exports the type. `remove` takes `Pick<Proposal, 'tag'> & { id?: string }`, as the editor
+  already passes the whole proposal.
+- 2026-12-23 (implementation): `OutboxProposalFiles.read` shows the queued calls over the inner
+  answer (a queued write as its file, a queued remove hides it). The editor drops a stored
+  proposal whose file the server does not list, so without this an offline proposal would vanish
+  at the first read after reconnecting, before `flush()`. A call that reaches the server removes an
+  older queued call for the same proposal. An answered error on a direct call is thrown as before
+  (not queued); `OutboxEntry.error` keeps `status` when the error carries a numeric `status`.
+- 2026-12-23 (implementation): `onReconnect` resolves to a boolean (`true`: the server answered);
+  `false` or a failure shows *Still offline*. The host closes the dialog. *Read only* calls `onRead`
+  then `onClose`; *Work in a proposal* calls `onPropose`, then shows a New proposal form and the
+  open proposals, and `onClose` once one is started or opened.
 
 ## Open questions
 

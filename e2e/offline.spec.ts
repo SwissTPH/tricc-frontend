@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test'
+
+/**
+ * The app kept in the browser (feature/20261223-offline-building-blocks.md §3): once opened, the
+ * local app starts again without a connection.
+ */
+
+test('the app starts offline once it has been opened', async ({ page, context }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('new-project')).toBeVisible()
+  // The worker has kept the build's files and controls the page.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    if (navigator.serviceWorker.controller) return
+    await new Promise<void>((resolve) =>
+      navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }),
+    )
+  })
+
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByTestId('new-project')).toBeVisible()
+
+  // A project made offline opens too: nothing the app needs comes from a server.
+  await page.getByTestId('new-project').click()
+  await page.getByTestId('new-project-name').fill('Offline')
+  await page.getByTestId('create-project').click()
+  await expect(page.getByTestId('save-status')).toBeVisible()
+  await context.setOffline(false)
+})

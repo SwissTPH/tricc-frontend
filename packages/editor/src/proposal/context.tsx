@@ -32,30 +32,12 @@ import {
   type ProposalSource,
   type ProposalStore,
   type ProjectDocumentOptions,
-  type ProjectRef,
+  type ProposalFilesPort,
 } from '@tricc/core'
 import { ActiveDocumentContext, useRuntime } from '../runtime/context.js'
 import { useAudit } from '../audit/context.js'
 
-/**
- * Where proposal files go with the project's own files (`ProposalFiles` in `@tricc/core`):
- * `proposals/<tag>.proposal.json`, so a folder, a repository or an export carries them.
- */
-export interface ProposalFilesPort {
-  write(ref: ProjectRef, proposal: Proposal, source: ProposalSource): Promise<void>
-  remove(ref: ProjectRef, proposal: Pick<Proposal, 'tag'>): Promise<void>
-  read(ref: ProjectRef): Promise<{
-    proposals: { proposal: Proposal; source: ProposalSource }[]
-    unreadable: { path: string; reason: string }[]
-  }>
-  /**
-   * Call `onChange` when someone else may have saved or deleted a proposal file of the project
-   * (the platform's `proposals` event); the provider then reads the files again. Returns the
-   * unsubscribe. Optional: without it the files are read again when the list opens and when
-   * the tab gets the focus back.
-   */
-  subscribe?(ref: ProjectRef, onChange: () => void): () => void
-}
+export type { ProposalFilesPort }
 
 export interface ProposalsApi {
   /** Whether a provider is mounted: without one, the proposal tools are hidden. */

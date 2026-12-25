@@ -17,7 +17,7 @@ import {
 } from './codec.js'
 import { Mutations } from './mutations/index.js'
 import { UndoController } from './undo.js'
-import { CapabilityError } from './errors.js'
+import { CapabilityError, ChangeHeldError } from './errors.js'
 
 export { CapabilityError }
 
@@ -29,6 +29,13 @@ export interface ProjectDocumentOptions {
    * guideline's discussions (feature/20261213-proposed-changes.md §5). `destroy` leaves it open.
    */
   discussionDoc?: Y.Doc
+  /**
+   * Consulted at the start of every change, after the capability check: `true` holds it back.
+   * Nothing is applied, the `onHeld` listeners fire and `ChangeHeldError` is thrown, so the host
+   * can ask the author how to work (offline: a proposal, reconnect or read only). `can()` ignores
+   * it: controls stay enabled (feature/20261223-offline-building-blocks.md §1 B).
+   */
+  hold?: () => boolean
 }
 
 export type Unsubscribe = () => void
@@ -46,6 +53,8 @@ export class ProjectDocument {
   readonly discussionDoc: Y.Doc
   readonly undo: UndoController
   private readonly caps: () => CapabilitySet
+  private readonly hold: (() => boolean) | undefined
+  private readonly heldListeners = new Set<() => void>()
   private cached: { version: number; value: Project } | undefined
   /** The last snapshot built, and what changed in the document since (R1). */
   private last: Project | undefined
@@ -60,7 +69,9 @@ export class ProjectDocument {
     this.discussionDoc = discussionDoc
     this.ownsDiscussions = opts.discussionDoc === undefined
     this.caps = opts.capabilities ?? (() => ALL_CAPABILITIES)
-    this.undo = new UndoController(doc, LOCAL_ORIGIN)
+    this.hold = opts.hold
+    // Undo and redo change the guideline too: a held document holds them.
+    this.undo = new UndoController(doc, LOCAL_ORIGIN, undefined, () => this.checkHold())
     const bump = () => {
       this.version++
       this.cached = undefined
@@ -141,6 +152,8 @@ export class ProjectDocument {
    */
   transact<T>(fn: (tx: Mutations) => T, origin: unknown = LOCAL_ORIGIN): T {
     this.require('project.write')
+    // Before anything is built, so a held change applies no part of itself.
+    this.checkHold()
     // The snapshot before the change: what the first mutation reads as "before" (R2). After the
     // first call, the document has moved on from it.
     const tx = new Mutations(this.doc, this.snapshot())
@@ -175,6 +188,21 @@ export class ProjectDocument {
     return this.caps().has(capability)
   }
 
+  /**
+   * Called when a change is held (`ProjectDocumentOptions.hold`), before `ChangeHeldError` is
+   * thrown: the host opens its question here.
+   */
+  onHeld(listener: () => void): Unsubscribe {
+    this.heldListeners.add(listener)
+    return () => this.heldListeners.delete(listener)
+  }
+
+  private checkHold(): void {
+    if (!this.hold?.()) return
+    for (const l of [...this.heldListeners]) l()
+    throw new ChangeHeldError()
+  }
+
   /** Fires after every transaction, local or remote. */
   subscribe(listener: () => void): Unsubscribe {
     this.listeners.add(listener)
@@ -197,6 +225,7 @@ export class ProjectDocument {
   destroy(): void {
     this.undo.destroy()
     this.listeners.clear()
+    this.heldListeners.clear()
     this.doc.destroy()
     this.discussionDoc.off('afterTransaction', this.onDiscussion)
     if (this.ownsDiscussions) this.discussionDoc.destroy()
