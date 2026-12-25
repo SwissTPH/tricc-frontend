@@ -350,6 +350,7 @@ async function projectWithIntervention(page: Page, name: string): Promise<void> 
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('configure-intervention-intervention').click()
   await page.getByTestId('iv-title-intervention').fill('Young infant')
+  await page.getByTestId('iv-tab-starts-intervention').click()
   await page.getByTestId('iv-cql-intervention').fill('"age_in_days" < 60')
   await page.getByTestId('intervention-settings-intervention-save').click()
   await expect(page.getByTestId('intervention-settings-intervention')).toHaveCount(0)

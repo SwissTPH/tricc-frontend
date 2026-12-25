@@ -31,6 +31,15 @@ async function openEditor(page: Page, iv = 'intervention'): Promise<void> {
   }
 }
 
+/** Show a tab of the open intervention editor (General, Starts, Segments, Settings, Scope). */
+async function openTab(
+  page: Page,
+  tab: 'general' | 'starts' | 'segments' | 'settings' | 'scope',
+  iv = 'intervention',
+): Promise<void> {
+  await page.getByTestId(`iv-tab-${tab}-${iv}`).click()
+}
+
 /**
  * Add a row to the intervention's Segments table: the activity, then the process, which moves the
  * row to its place in the run order.
@@ -41,6 +50,7 @@ async function addSegment(
   { iv = 'intervention', process = 'triage' } = {},
 ): Promise<void> {
   await openEditor(page, iv)
+  await openTab(page, 'segments', iv)
   const row = await page.locator(`[data-testid^="segment-row-${iv}-"]`).count()
   await page.getByTestId(`add-process-to-${iv}`).click()
   await page.getByTestId(`segment-activity-${iv}-${row}`).selectOption(activityId)
@@ -78,6 +88,7 @@ test('builds an intervention from scratch and it survives a reload', async ({ pa
 
   await page.getByTestId('iv-title-intervention').fill('Sick child consultation')
   await page.getByTestId('iv-name-intervention').fill('sick-child')
+  await openTab(page, 'starts')
   await page.getByTestId('iv-intent-intervention').fill('Children under five')
   await page.getByTestId('iv-cql-intervention').fill('AgeInMonths() < 60')
   await expect(page.getByTestId('intervention-settings-intervention-save')).toBeVisible()
@@ -120,6 +131,7 @@ test('the condition stays on the intervention, not on the activity reference', a
   await page.getByTestId('add-intervention').click()
   await addSegment(page, 'triage')
 
+  await openTab(page, 'starts')
   await page.getByTestId('iv-cql-intervention').fill('AgeInMonths() < 60')
 
   await expect(page.getByTestId('iv-cql-intervention')).toHaveText('AgeInMonths() < 60')
@@ -132,6 +144,7 @@ test('a reserved trigger mode is selectable but blocks export', async ({ page })
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('configure-intervention-intervention').click()
 
+  await openTab(page, 'starts')
   await page.getByTestId('iv-trigger-intervention').selectOption('planned')
   await closeEditor(page)
   await page.getByTestId('tab-validation').click()
@@ -207,6 +220,7 @@ test('activities are one list, and a process label marks where an activity can s
   await page.getByTestId('nav-overview').click()
   await page.getByTestId('add-intervention').click()
   await openEditor(page)
+  await openTab(page, 'segments')
   await page.getByTestId('add-process-to-intervention').click()
   await page.getByTestId('segment-process-intervention-0').selectOption('triage')
   await expect(
@@ -249,6 +263,7 @@ test('the intervention table lists segments as sub-rows, filters, and opens one'
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('add-intervention').click()
   await addSegment(page, 'triage')
+  await openTab(page, 'general')
   await page.getByTestId('iv-labels-intervention').fill('malaria,')
   await closeEditor(page)
 
@@ -313,6 +328,7 @@ test('edits an event start in the intervention settings and it survives a reload
   await page.getByTestId('add-intervention').click()
   await addSegment(page, 'triage', { iv: 'intervention-2' })
 
+  await openTab(page, 'starts', 'intervention-2')
   await expect(page.getByTestId('iv-on-demand-intervention-2')).toBeChecked()
   await page.getByTestId('iv-es-add-intervention-2').click()
   await expect(page.getByTestId('iv-on-demand-intervention-2')).not.toBeChecked()
@@ -329,6 +345,7 @@ test('edits an event start in the intervention settings and it survives a reload
   await page.reload()
 
   await page.getByTestId('configure-intervention-intervention-2').click()
+  await openTab(page, 'starts', 'intervention-2')
   await expect(page.getByTestId('iv-on-demand-intervention-2')).not.toBeChecked()
   await expect(page.getByTestId('iv-es-parent-intervention-2-0')).toHaveValue('intervention')
   await expect(page.getByTestId('iv-es-due-intervention-2-0')).toHaveValue('3 d')
