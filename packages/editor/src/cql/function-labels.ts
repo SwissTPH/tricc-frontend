@@ -97,6 +97,23 @@ export const FUNCTION_LABELS: Record<string, FunctionLabel> = {
   Count: { label: 'number of', help: 'How many values the list holds.', params: ['values'] },
   DiagnosisList: { label: 'list of diagnoses', help: 'The diagnoses found so far.', params: [] },
   Today: { label: 'today', help: "Today's date.", params: [] },
+  // Static functions (tricc#207 §1.3): known when the form is built, one value per output.
+  // TODO(tricc#207): from the catalogue once @tricc/lang > 1.3.0 lists them (segments/pending-lang.ts).
+  Output: {
+    label: 'output being built',
+    help: "The key of the output being built: 'cht', 'cht_hf', 'fhir', 'opensrp'… Known when the form is built.",
+    params: [],
+  },
+  HasCapability: {
+    label: 'output can',
+    help: 'True when the output being built has this feature or context (its capability statement). Known when the form is built.',
+    params: ['name'],
+  },
+  OutputOption: {
+    label: 'output setting',
+    help: 'The value of tricc.yaml outputs.<key>.<path> for the output being built, after its defaults; null when unset.',
+    params: ['path'],
+  },
   Now: { label: 'now', help: 'The current date and time.', params: [] },
   GetContentVersion: {
     label: 'content version',

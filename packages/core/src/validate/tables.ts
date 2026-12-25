@@ -1,3 +1,10 @@
+import {
+  argsColumns,
+  dispatchColumn,
+  dispatchTargets,
+  isDispatchTable,
+} from '../segments/dispatch.js'
+import { pendingMessage } from '../segments/pending-lang.js'
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
 import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
@@ -68,6 +75,10 @@ export function validateTables(project: Project, cells?: CellParser): Issue[] {
       )
     }
     issues.push(...columnIssues(project, table, retrievals, conceptNames))
+    if (isDispatchTable(table)) {
+      issues.push(...dispatchTableIssues(project, table))
+      continue
+    }
     if (used.length === 0) {
       issues.push(
         issue(
@@ -137,6 +148,16 @@ function callIssues(
     ]
   }
   const table = tables[call.table]
+  if (table && isDispatchTable(table)) {
+    return [
+      issue(
+        'E_DISPATCH_TABLE_IN_EXPRESSION',
+        'error',
+        pendingMessage('E_DISPATCH_TABLE_IN_EXPRESSION', { call: call.name, table: table.id }),
+        where,
+      ),
+    ]
+  }
   if (!table) {
     return [
       issue(
@@ -258,7 +279,8 @@ function columnIssues(
 ): Issue[] {
   const out: Issue[] = []
   const at = (column: number): IssueLocation => ({ tableId: table.id, column })
-  if (table.inputs.length === 0 || table.outputs.length === 0) {
+  // A dispatch table may have no inputs: its first row always matches (tricc#207 §1.1).
+  if ((table.inputs.length === 0 && !isDispatchTable(table)) || table.outputs.length === 0) {
     out.push(
       issue(
         'E_DMN_SHAPE',
@@ -281,6 +303,16 @@ function columnIssues(
       )
     }
     seen.add(col.name)
+    if (col.type === 'activity' && i < table.inputs.length) {
+      out.push(
+        issue(
+          'E_DMN_TYPE',
+          'error',
+          `Table "${table.id}", input "${col.name}": an activity column is an output (the target of a dispatch).`,
+          at(i),
+        ),
+      )
+    }
     if (col.type === 'quantity' && col.unit && col.concept && validateUnit(col.unit).valid) {
       const value = nameUnit(project, col.concept)
       if (value.kind === 'quantity' && !convert(1, value.unit, col.unit).ok) {
@@ -340,4 +372,85 @@ function conceptNameSet(project: Project): Set<string> {
     for (const n of Object.values(a.nodes)) if (n.name !== undefined) names.add(n.name)
   }
   return names
+}
+
+/**
+ * The rules of a dispatch table (tricc#207 §1.1, §5, contract C9, C10, C12, C13, as tricc_oo
+ * `check_targets`): `E_DISPATCH_HIT_POLICY` (only unique or first), `E_DISPATCH_TARGET_UNKNOWN`
+ * (a target names an activity or block by id), `E_DISPATCH_KIND` (abstract blocks are not built:
+ * any `runtime_abstract` is refused) and `E_DISPATCH_ARGS` (an `args.<p>` value for a parameter the
+ * row's target does not declare, or on a row that calls nothing).
+ */
+function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
+  const out: Issue[] = []
+  const at: IssueLocation = { tableId: table.id }
+  const where = `tables/${table.id}.yaml`
+  if (table.hitPolicy !== 'unique' && table.hitPolicy !== 'first') {
+    out.push(
+      issue(
+        'E_DISPATCH_HIT_POLICY',
+        'error',
+        pendingMessage('E_DISPATCH_HIT_POLICY', { table: table.id, policy: table.hitPolicy }),
+        { ...at, field: 'hitPolicy' },
+      ),
+    )
+  }
+  if (typeof table.runtimeAbstract === 'string' && table.runtimeAbstract !== '') {
+    out.push(
+      issue(
+        'E_DISPATCH_KIND',
+        'error',
+        pendingMessage('E_DISPATCH_KIND', {
+          where,
+          table: table.id,
+          abstract: table.runtimeAbstract,
+        }),
+        { ...at, field: 'runtime_abstract' },
+      ),
+    )
+  }
+  const column = table.inputs.length + dispatchColumn(table)
+  const targets = dispatchTargets(table)
+  const args = Object.entries(argsColumns(table))
+  targets.forEach((target, row) => {
+    if (target !== null && !project.activities[target]) {
+      out.push(
+        issue(
+          'E_DISPATCH_TARGET_UNKNOWN',
+          'error',
+          pendingMessage('E_DISPATCH_TARGET_UNKNOWN', {
+            where,
+            row: row + 1,
+            table: table.id,
+            target,
+          }),
+          { ...at, row, column },
+        ),
+      )
+      return
+    }
+    for (const [param, j] of args) {
+      const value = (table.rules[row]?.[table.inputs.length + j] ?? '').trim()
+      if (value === '' || value === '-' || value === 'null') continue
+      // The target's `params` as saved, as tricc_oo reads them: not what is only computed (C12).
+      if (target !== null && project.activities[target]!.params?.some((p) => p.name === param))
+        continue
+      out.push(
+        issue(
+          'E_DISPATCH_ARGS',
+          'error',
+          pendingMessage('E_DISPATCH_ARGS', {
+            table: table.id,
+            reason:
+              `row ${row + 1} gives args.${param}, and ` +
+              (target !== null
+                ? `'${target}' declares no parameter '${param}'`
+                : 'it calls nothing'),
+          }),
+          { ...at, row, column: table.inputs.length + j },
+        ),
+      )
+    }
+  })
+  return out
 }

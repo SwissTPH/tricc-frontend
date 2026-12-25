@@ -127,7 +127,7 @@ export function ProjectWorkspace({
   /** The decision table open in the Tables list. */
   const [tableId, setTableId] = useState<string | undefined>(tableIdOf(start))
   const [blocks, setBlocks] = useState(start.view === 'blocks')
-  /** The Segments or Activities grid, from its navigator tab. */
+  /** The Activities grid, from its navigator tab (the `segments` route opens it too). */
   const [library, setLibrary] = useState<LibraryKind | null>(libraryOf(start))
   const [concept, setConcept] = useState<ConceptKey | undefined>(
     start.view === 'dictionary' ? start.concept : undefined,
@@ -139,7 +139,7 @@ export function ProjectWorkspace({
 
   /** Where the author is now, in the order the body below picks what to show. */
   const current = useMemo<WorkspaceRoute>(() => {
-    if (library) return { view: library === 'process' ? 'segments' : 'activities' }
+    if (library) return { view: 'activities' }
     if (blocks) return { view: 'blocks' }
     if (media) return { view: 'media' }
     if (logic) {
@@ -350,7 +350,8 @@ export function ProjectWorkspace({
     // Each view opens on its list, as the Activities tab does: a table left open is closed.
     setTableId(undefined)
     setBlocks(view === 'blocks')
-    setLibrary(view === 'segments' ? 'process' : view === 'activities' ? 'activity' : null)
+    // `segments` is an older link: drawn segment pages are in the one Activities list now.
+    setLibrary(view === 'segments' || view === 'activities' ? 'activity' : null)
     setConcept(undefined)
   }, [])
 
@@ -395,11 +396,9 @@ export function ProjectWorkspace({
               ? 'Media'
               : blocks
                 ? TERMS.blocks
-                : library === 'process'
-                  ? 'Segments'
-                  : library === 'activity'
-                    ? 'Activities'
-                    : undefined
+                : library === 'activity'
+                  ? 'Activities'
+                  : undefined
       }
       {...(onHome ? { onHome } : {})}
       onProject={() => {
@@ -422,6 +421,7 @@ export function ProjectWorkspace({
         <ActivityNavigator
           onSelect={openActivity}
           selected={sideView ? undefined : activityId}
+          overviewOpen={!sideView && !activityId}
           dictionaryOpen={dictionary}
           dictionarySystem={dictionary ? dictionarySystem : undefined}
           onOpenDictionary={(system) => {
@@ -451,7 +451,7 @@ export function ProjectWorkspace({
           blocksOpen={blocks}
           onOpenBlocks={() => showView('blocks')}
           libraryOpen={library ?? undefined}
-          onOpenLibrary={(kind) => showView(kind === 'process' ? 'segments' : 'activities')}
+          onOpenLibrary={() => showView('activities')}
         />
         {library ? (
           <LibraryView key={library} kind={library} onOpen={openActivity} />
@@ -538,7 +538,7 @@ function tableIdOf(route: WorkspaceRoute): string | undefined {
 }
 
 function libraryOf(route: WorkspaceRoute): LibraryKind | null {
-  return route.view === 'segments' ? 'process' : route.view === 'activities' ? 'activity' : null
+  return route.view === 'segments' || route.view === 'activities' ? 'activity' : null
 }
 
 /** The palette's "Go to" commands: the overview and the side views of the workspace. */
@@ -556,12 +556,6 @@ function GoToCommands({
       label: 'Go to overview',
       keywords: ['home', 'project'],
       run: onOverview,
-    },
-    {
-      id: 'nav.segments',
-      group: 'Go to',
-      label: 'Go to segments',
-      run: () => onShowView('segments'),
     },
     {
       id: 'nav.activities',

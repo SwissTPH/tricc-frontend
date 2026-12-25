@@ -17,7 +17,7 @@ import {
 } from '@codemirror/view'
 import { bracketMatching } from '@codemirror/language'
 import { insertNewline, standardKeymap } from '@codemirror/commands'
-import type { Project } from '@tricc/core'
+import { bundledStatements, outputContexts, projectStatements, type Project } from '@tricc/core'
 import { presentCql } from './present.js'
 import {
   NAME_SCOPES,
@@ -194,9 +194,10 @@ export const CqlSource = forwardRef<
       }),
   }))
 
+  const staticArgs = useMemo(() => staticFunctionArgs(project), [project])
   const ctx = useMemo<CompletionContext>(
-    () => ({ ...complete, project, testId, scope }),
-    [complete, project, testId, scope],
+    () => ({ ...complete, project, testId, scope, staticArgs }),
+    [complete, project, testId, scope, staticArgs],
   )
   const completion =
     !readOnly && typing && cursor !== null ? completionAt(value, cursor, ctx) : undefined
@@ -615,4 +616,24 @@ function tokenAt(text: string, at: number): [number, number] | null {
     offset = end
   }
   return null
+}
+
+/**
+ * What `HasCapability('…` and `OutputOption('…` offer: the features and contexts of the outputs'
+ * capability statements, and the settings of their options (feature/20261224-segments-and-dispatch.md §3).
+ */
+function staticFunctionArgs(project: Project): { capabilities: string[]; options: string[] } {
+  const outputs = outputContexts(project)
+  const capabilities = new Set<string>()
+  const options = new Set<string>()
+  for (const o of outputs) {
+    for (const c of o.capabilities) capabilities.add(c)
+    for (const name of Object.keys(o.options)) options.add(name)
+  }
+  for (const s of [...bundledStatements(), ...projectStatements(project).loaded.values()]) {
+    const props = (s as { options?: { schema?: { properties?: Record<string, unknown> } } }).options
+      ?.schema?.properties
+    for (const name of Object.keys(props ?? {})) options.add(name)
+  }
+  return { capabilities: [...capabilities].sort(), options: [...options].sort() }
 }

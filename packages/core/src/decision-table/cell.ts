@@ -112,6 +112,8 @@ export function parseOutput(
 ): { ok: true; value: CellValue } | { ok: false; error: CellError } {
   if (type === 'string') return { ok: true, value: text }
   const cell = text.trim()
+  // An activity, block or segment id; `null` (or empty) calls nothing (tricc#207 §1.1).
+  if (type === 'activity') return { ok: true, value: cell === '' ? 'null' : cell }
   if (isNumeric(type)) {
     if (!NUMBER.test(cell)) {
       return {

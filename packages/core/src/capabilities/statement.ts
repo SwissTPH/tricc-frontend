@@ -4,6 +4,7 @@
  * the change summary of an update. The same rules as tricc_oo's `converters/capabilities.py`.
  */
 import schema from '@tricc/lang/statement.schema.json' with { type: 'json' }
+import { RUNTIME_SEGMENT_DISPATCH } from '../segments/pending-lang.js'
 
 export type StatementPart = {
   contexts?: string[]
@@ -60,7 +61,14 @@ export const SET_FIELDS = [
 const defs = schema.$defs
 /** The enums of the schema (kept equal to the copied file by reading it). */
 export const STATEMENT_CONTEXTS: readonly string[] = defs.contexts.items.enum
-export const FEATURES: readonly string[] = defs.features.items.enum
+/**
+ * The features of the schema, and `runtime_segment_dispatch`, which tricc#207 adds to it (tricc_oo
+ * `lang/statement.schema.json`) and is not published yet (pending-lang.ts): a pinned statement
+ * that declares it is read, as tricc_oo reads it.
+ */
+export const FEATURES: readonly string[] = [
+  ...new Set([...defs.features.items.enum, RUNTIME_SEGMENT_DISPATCH]),
+]
 const ID = new RegExp(schema.properties.id.pattern)
 const VERSION = new RegExp(schema.properties.version.pattern)
 const OPERATOR = new RegExp(defs.operators.propertyNames.pattern)
