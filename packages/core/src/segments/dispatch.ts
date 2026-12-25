@@ -25,6 +25,7 @@ import {
   type SegmentCode,
 } from './pending-lang.js'
 import { foldStatic, type StaticValue } from './fold.js'
+import type { OutputContext } from './output-context.js'
 import { numberSegments, type SegmentContext } from './segments.js'
 import { dispatchTargets, isDispatchTable, targetOfCell } from './targets.js'
 
@@ -43,16 +44,7 @@ export function projectDispatchTargets(
 
 // ---------------------------------------------------------------- outputs
 
-/** What the static functions read for one output being built (tricc#207 §1.3). */
-export interface OutputContext {
-  /** The statement's `options.key`: `cht`, `cht_hf`, `fhir`, … (`Output()`). */
-  key: string
-  strategy: string
-  /** `features`, `retrieval_contexts` and `populate_contexts` (`HasCapability()`). */
-  capabilities: Set<string>
-  /** `outputs.<key>` after the defaults of the statement's options schema (`OutputOption()`). */
-  options: Record<string, unknown>
-}
+// `OutputContext` lives in output-context.ts, so fold.ts can use it without an import cycle.
 
 interface StatementWithOptions extends Statement {
   options?: {
@@ -118,6 +110,7 @@ export function outputContexts(project: Project): OutputContext[] {
 // ---------------------------------------------------------------- folding
 
 export { foldStatic, type StaticValue } from './fold.js'
+export type { OutputContext } from './output-context.js'
 
 // ---------------------------------------------------------------- resolution (C1, C8)
 

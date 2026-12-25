@@ -20,7 +20,7 @@
  * `@tricc/core` keeps the ANTLR parser out of its main entry (it lives in `@tricc/core/lang`).
  * Anything it does not read does not fold.
  */
-import type { OutputContext } from './dispatch.js'
+import type { OutputContext } from './output-context.js'
 
 /** A folded value; `undefined` means the expression does not fold (known at run time only). */
 export type StaticValue = string | number | boolean | null | undefined
