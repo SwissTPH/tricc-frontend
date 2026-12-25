@@ -81,6 +81,24 @@ describe('ProjectWorkspace', () => {
     expect(reported.length).toBe(count)
   })
 
+  it('selects the Project tab on the overview, not Activities, and goes back to it', async () => {
+    const user = userEvent.setup()
+    const { runtime, open } = await openProject()
+    render(
+      <TriccRuntimeProvider runtime={runtime}>
+        <ProjectWorkspace project={open} />
+      </TriccRuntimeProvider>,
+    )
+    expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'false')
+    await user.click(screen.getByTestId('tab-activities'))
+    expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByTestId('tab-project'))
+    expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'false')
+  })
+
   it('opens the overview, then an activity, the dictionary and media', async () => {
     const user = userEvent.setup()
     const { runtime, open } = await openProject()
