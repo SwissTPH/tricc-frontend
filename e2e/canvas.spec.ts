@@ -1014,14 +1014,15 @@ test('Preferences open over the activity and close back to it: X, Done and Escap
   await expect(page.getByTestId('field-label')).toHaveValue(LONG_LABEL)
 })
 
-test('Preferences are a dialog at most 900px wide: X at the top right, Done at the bottom', async ({
+test('Preferences are a dialog at most 1800px wide: X at the top right, Done at the bottom', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openPreferences(page)
   const card = (await page.getByTestId('preferences').boundingBox())!
-  expect(card.width).toBeLessThanOrEqual(900)
-  expect(card.width).toBeGreaterThan(880)
+  // Narrower than 1800px + margins, the dialog takes the window less 16px on each side.
+  expect(card.width).toBeLessThanOrEqual(1600 - 32)
+  expect(card.width).toBeGreaterThan(1600 - 32 - 20)
   const close = (await page.getByTestId('preferences-close').boundingBox())!
   const done = (await page.getByTestId('preferences-done').boundingBox())!
   expect(close.x + close.width).toBeGreaterThan(card.x + card.width - 40)

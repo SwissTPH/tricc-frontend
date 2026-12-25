@@ -2093,6 +2093,29 @@ describe('project settings and delete', () => {
     expect(h.open.document.snapshot().languages).toEqual({ default: 'en', available: ['en', 'fr'] })
   })
 
+  it('shows the settings one tab at a time, and Save keeps what was typed in each tab', async () => {
+    const user = userEvent.setup()
+    const h = await harness()
+    renderWith(h, <ProjectOverview />)
+    await user.click(screen.getByTestId('configure-project'))
+    // General first; the other panels are hidden, and there is no Sharing tab without sharing.
+    expect(screen.getByTestId('project-settings-panel-general')).toBeVisible()
+    // The languages are on General too.
+    expect(screen.getByTestId('project-languages')).toBeVisible()
+    expect(screen.getByTestId('project-settings-panel-discussions')).not.toBeVisible()
+    expect(screen.queryByTestId('project-settings-tab-sharing')).not.toBeInTheDocument()
+    await user.clear(screen.getByTestId('project-title'))
+    await user.type(screen.getByTestId('project-title'), 'IMCI 2026')
+    await user.click(screen.getByTestId('project-settings-tab-audit'))
+    expect(screen.getByTestId('project-settings-panel-general')).not.toBeVisible()
+    const before = h.open.document.snapshot().audit === true
+    await user.click(screen.getByTestId('project-audit'))
+    await user.click(screen.getByTestId('project-settings-save'))
+    const saved = h.open.document.snapshot()
+    expect(saved.title).toEqual({ en: 'IMCI 2026' })
+    expect(saved.audit === true).toBe(!before)
+  })
+
   it('a concept text in a language the project lacks offers to add the language', async () => {
     const user = userEvent.setup()
     const project = seed()
