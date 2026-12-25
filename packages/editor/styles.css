@@ -4326,3 +4326,15 @@ figcaption .tricc-activity-diff--removed {
   width: 100%;
   min-width: 12em;
 }
+
+/* The intervention editor in tabs: one panel at a time, under the tab bar. */
+.tricc-intervention [data-slot='tabs-list'],
+.tricc-intervention [role='tablist'] {
+  margin-bottom: 12px;
+}
+.tricc-intervention__panel[hidden] {
+  display: none;
+}
+.tricc-intervention__panel {
+  min-height: 240px;
+}
