@@ -757,6 +757,7 @@ describe('intervention editing', () => {
     renderWith(h, <ProjectOverview />)
 
     await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    await user.click(screen.getByTestId('iv-tab-segments-sick-child'))
     await user.click(screen.getByTestId('add-process-to-sick-child'))
     await user.selectOptions(screen.getByTestId('segment-process-sick-child-0'), 'registration')
     const matching = screen.getByTestId('segment-activity-sick-child-0-matching')
@@ -765,6 +766,23 @@ describe('intervention editing', () => {
         .getAllByRole('option')
         .map((o) => o.getAttribute('value')),
     ).toEqual(['triage'])
+  })
+
+  it('shows the intervention editor one tab at a time, General first', async () => {
+    const user = userEvent.setup()
+    const h = await withIntervention()
+    renderWith(h, <ProjectOverview />)
+    await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    expect(screen.getByTestId('iv-panel-general-sick-child')).toBeVisible()
+    expect(screen.getByTestId('iv-title-sick-child')).toBeVisible()
+    for (const tab of ['starts', 'segments', 'settings', 'scope'])
+      expect(screen.getByTestId(`iv-panel-${tab}-sick-child`)).not.toBeVisible()
+    await user.click(screen.getByTestId('iv-tab-starts-sick-child'))
+    expect(screen.getByTestId('iv-panel-starts-sick-child')).toBeVisible()
+    expect(screen.getByTestId('iv-trigger-sick-child')).toBeVisible()
+    expect(screen.getByTestId('iv-panel-general-sick-child')).not.toBeVisible()
+    await user.click(screen.getByTestId('iv-tab-segments-sick-child'))
+    expect(screen.getByTestId('iv-segments-sick-child')).toBeVisible()
   })
 
   it('numbers a repeated process + 1, in list order', async () => {
