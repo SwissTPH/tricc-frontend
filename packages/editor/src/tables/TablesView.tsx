@@ -1013,7 +1013,8 @@ function ActivityCell({
     all.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
     return { activities: all.filter((a) => !a.block), blocks: all.filter((a) => a.block) }
   }, [project.activities, lang])
-  const text = (o: { id: string; label: string }) => (o.label === o.id ? o.id : `${o.label} · ${o.id}`)
+  const text = (o: { id: string; label: string }) =>
+    o.label === o.id ? o.id : `${o.label} · ${o.id}`
   return (
     <select
       data-testid={testId}
