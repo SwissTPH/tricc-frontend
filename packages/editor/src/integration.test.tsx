@@ -2088,7 +2088,6 @@ describe('project settings and delete', () => {
     const h = await harness()
     renderWith(h, <ProjectOverview />)
     await user.click(screen.getByTestId('configure-project'))
-    await user.click(screen.getByTestId('project-settings-tab-languages'))
     await user.type(screen.getByTestId('project-languages'), 'fr,')
     await user.click(screen.getByTestId('project-settings-save'))
     expect(h.open.document.snapshot().languages).toEqual({ default: 'en', available: ['en', 'fr'] })
@@ -2101,7 +2100,9 @@ describe('project settings and delete', () => {
     await user.click(screen.getByTestId('configure-project'))
     // General first; the other panels are hidden, and there is no Sharing tab without sharing.
     expect(screen.getByTestId('project-settings-panel-general')).toBeVisible()
-    expect(screen.getByTestId('project-settings-panel-languages')).not.toBeVisible()
+    // The languages are on General too.
+    expect(screen.getByTestId('project-languages')).toBeVisible()
+    expect(screen.getByTestId('project-settings-panel-discussions')).not.toBeVisible()
     expect(screen.queryByTestId('project-settings-tab-sharing')).not.toBeInTheDocument()
     await user.clear(screen.getByTestId('project-title'))
     await user.type(screen.getByTestId('project-title'), 'IMCI 2026')

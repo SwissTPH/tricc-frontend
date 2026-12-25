@@ -636,7 +636,6 @@ interface SettingsDraft {
  */
 const SETTINGS_TABS = [
   ['general', 'General'],
-  ['languages', 'Languages'],
   ['discussions', 'Discussions'],
   ['tables', 'Table aliases'],
   ['audit', 'Audit log'],
@@ -810,15 +809,6 @@ function ProjectSettings({
               </p>
             </>
           )}
-        </div>
-        <div
-          role="tabpanel"
-          id="project-settings-panel-languages"
-          aria-labelledby="project-settings-tab-languages"
-          className="tricc-project-settings__panel"
-          data-testid="project-settings-panel-languages"
-          hidden={tab !== 'languages'}
-        >
           <div className="tricc-project-settings__labels">
             <LabelsField
               size="small"
