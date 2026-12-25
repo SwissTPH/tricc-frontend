@@ -237,7 +237,17 @@ export interface Activity {
   /** Machine name. `tricc_oo` uses it as the activity name, else the title slug. */
   name?: string
   title?: LocalizedText
+  /**
+   * The process of a page rooted by `start` (a drawn segment page), as written in the file: kept
+   * on read and on write whatever its value (CPG, custom, `main`; contract C3). Not a label.
+   */
   process?: string
+  /**
+   * Free tags, as on an intervention (feature/20261224-segments-and-dispatch.md §1). A label that
+   * is a CPG process name is a process label (`isProcessLabel`): the activity is meant to run as a
+   * segment of that process (pages rooted by `activity_start`; a drawn page keeps `process`).
+   */
+  labels?: string[]
   applicability?: Expression
   /** Parameters, declared and computed alike (feature/20261028-snippets-tab-and-params.md §3). */
   params?: ActivityParam[]
@@ -303,14 +313,49 @@ export interface Intervention {
   /** The `on: event` starts, in file order. */
   eventStarts?: EventStart[]
   trigger?: Trigger
-  /** Flat list. A process page is itself an activity in this list, not a group of pages. */
+  /**
+   * Flat list. Without `segments`, a process page (rooted by `start`) is itself an activity in
+   * this list, not a group of pages. With `segments`, the activities reached otherwise (by a task,
+   * a block); the segments' activities need not be listed.
+   */
   activities: ActivityRef[]
+  /**
+   * `tricc.yaml` `interventions[].segments` (tricc#207 §2.1): which activity runs in which process,
+   * in order. Absent: the intervention works as before, its `start` pages are its segments.
+   */
+  segments?: SegmentEntry[]
   /** Parameter values for everything the intervention lists: the top of every call chain. */
   args?: Record<string, ParamValue>
   /** Scope: the other interventions (ids) this one works with. */
   requires?: string[]
   /** Free tags for finding and grouping interventions while authoring. tricc_oo ignores them. */
   labels?: string[]
+}
+
+/**
+ * One segment of an intervention (tricc#207 §2.1): a CPG `process`, then an `activity` id, or a
+ * `dispatch` (a decision table with an `activity` output) with its `inputs` bound by name. `args`
+ * are the parameter values for the call. Nothing else: a conditional segment is a dispatch.
+ */
+/** A dispatch binding as written in `tricc.yaml`: CQL text, or a YAML scalar. */
+export type SegmentInput = string | number | boolean | null
+
+export interface SegmentEntry {
+  process?: string
+  activity?: string
+  dispatch?: string
+  /**
+   * Dispatch: the table's inputs bound by name, each a CQL expression; `null` is an explicit bound
+   * null (`inputs: {x: null}`, contract C7), kept on round trip. A YAML number or boolean is kept
+   * as such (`{flag: true}` is written back `true`, not `'true'`); it binds its CQL text.
+   */
+  inputs?: Record<string, SegmentInput>
+  args?: Record<string, ParamValue>
+  /**
+   * Keys outside §2.1 (`applicability` included) as read: kept so validation names them
+   * (`E_SEGMENT_ENTRY`) and a save does not lose them.
+   */
+  unknown?: Record<string, unknown>
 }
 
 export interface TriccContext {
@@ -579,6 +624,20 @@ export interface Project {
   outputStrategies?: string[]
   /** `tricc.yaml` `outputs`: the settings per output, by key, written back unchanged. */
   outputs?: Record<string, Record<string, unknown>>
+  /**
+   * `tricc.yaml` `processes`: the project's custom processes (contract C2), in declaration order.
+   * Absent: none.
+   */
+  processes?: CustomProcess[]
+}
+
+/**
+ * A custom process of `tricc.yaml` `processes` (contract C2): numbered after the CPG process
+ * `after` names (its number + 10, + 20 … in declaration order), or from 0 without `after`.
+ */
+export interface CustomProcess {
+  id: string
+  after?: string
 }
 
 /** One loaded capability statement: `tricc.yaml` `capabilities[]`, written back unchanged. */
@@ -600,7 +659,14 @@ export const HIT_POLICIES = ['first', 'unique', 'rule_order'] as const
 export type HitPolicy = (typeof HIT_POLICIES)[number]
 
 /** The value type of a decision table column. */
-export const TABLE_COLUMN_TYPES = ['string', 'integer', 'decimal', 'boolean', 'quantity'] as const
+export const TABLE_COLUMN_TYPES = [
+  'string',
+  'integer',
+  'decimal',
+  'boolean',
+  'quantity',
+  'activity',
+] as const
 export type TableColumnType = (typeof TABLE_COLUMN_TYPES)[number]
 
 export interface TableColumn {
@@ -629,6 +695,13 @@ export interface DecisionTable {
   outputs: TableColumn[]
   /** One row per rule: one cell per input, then one per output. Cells are kept as written. */
   rules: string[][]
+  /**
+   * A dispatch table (one `activity` output, tricc#207 §1.1): `null` for a static dispatch, or the
+   * id of the abstract block every target implements (a choice at run time). Absent: not written.
+   */
+  runtimeAbstract?: string | null
+  /** A dispatch table: no row (or a `null` target) is an error (default) or calls nothing. */
+  onNoMatch?: 'error' | 'skip'
   /** Where the file was read from, when not `tables/<id>.yaml`. */
   path?: string
 }

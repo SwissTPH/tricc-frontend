@@ -2,6 +2,7 @@ import * as Y from 'yjs'
 import type { DecisionTable } from '../../model/types.js'
 import { ruleToY, tableFromY, tableToY } from '../codec.js'
 import { setPlain, setScalar } from '../ytypes.js'
+import { isDispatchTable } from '../../segments/targets.js'
 
 /** Decision tables. */
 
@@ -29,6 +30,14 @@ export function setDecisionTable(doc: Y.Doc, table: DecisionTable): void {
   setScalar(m, 'title', table.title || undefined)
   setScalar(m, 'hitPolicy', table.hitPolicy)
   setScalar(m, 'path', table.path)
+  // `runtime_abstract` and `on_no_match` belong to a dispatch table: with no `activity` output
+  // left (its column now of another type), they go.
+  const dispatch = isDispatchTable(table)
+  const abstract = dispatch ? table.runtimeAbstract : undefined
+  if (abstract === undefined) {
+    if (m.has('runtimeAbstract')) m.delete('runtimeAbstract')
+  } else if (m.get('runtimeAbstract') !== abstract) m.set('runtimeAbstract', abstract)
+  setScalar(m, 'onNoMatch', dispatch ? table.onNoMatch : undefined)
   if (JSON.stringify(m.get('inputs')) !== JSON.stringify(table.inputs))
     setPlain(m, 'inputs', table.inputs)
   if (JSON.stringify(m.get('outputs')) !== JSON.stringify(table.outputs))

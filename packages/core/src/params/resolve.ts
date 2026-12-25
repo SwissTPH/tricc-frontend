@@ -158,17 +158,22 @@ export function interventionParams(
     string,
     { name: string; param: ActivityParam; declaredIn: string; activities: string[] }
   >()
-  for (const ref of iv.activities) {
-    if (!project.activities[ref.ref]) continue
-    for (const p of effectiveParams(project, ref.ref)) {
+  // The listed activities, then the segments' activities (feature/20261224-segments-and-dispatch.md).
+  const refs = [
+    ...iv.activities.map((r) => r.ref),
+    ...(iv.segments ?? []).flatMap((s) => (s.activity ? [s.activity] : [])),
+  ]
+  for (const ref of new Set(refs).values()) {
+    if (!project.activities[ref]) continue
+    for (const p of effectiveParams(project, ref)) {
       const entry = byName.get(p.name)
-      if (entry) entry.activities.push(ref.ref)
+      if (entry) entry.activities.push(ref)
       else
         byName.set(p.name, {
           name: p.name,
           param: p.param,
           declaredIn: p.declaredIn,
-          activities: [ref.ref],
+          activities: [ref],
         })
     }
   }

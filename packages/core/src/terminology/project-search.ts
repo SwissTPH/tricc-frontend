@@ -100,12 +100,15 @@ export function searchProject(
     const title = resolve(activity.title, lang, lang) ?? activityId
     const sites = cql.get(activityId) ?? []
     const applicable = sites.some((site) => !site.nodeId && !site.edgeId)
+    // The title, the id, the name and the labels: "registration" finds the registration activities.
+    const named =
+      has(title) || has(activityId) || has(activity.name) || (activity.labels ?? []).some(has)
     if (activityKind(activity) === 'process') {
       const process = processOf(activity)
-      if (has(title) || has(activityId) || has(process) || applicable) {
+      if (named || has(process) || applicable) {
         out.processes.push({ activityId, title, ...(process ? { process } : {}) })
       }
-    } else if (has(title) || has(activityId) || applicable) {
+    } else if (named || applicable) {
       out.activities.push({ activityId, title })
     }
     for (const nodeId of activity.nodeOrder) {

@@ -383,8 +383,7 @@ function ProjectInfo({
       <h3>Contents</h3>
       <ul>
         {row('account_tree', 'Interventions', project.interventions.length, 'interventions')}
-        {row('linear_scale', 'Segments', segments, 'segments', 'segments')}
-        {row('description', 'Activities', plain, 'activities', 'activities')}
+        {row('description', 'Activities', segments + plain, 'activities', 'activities')}
         {row('extension', 'Building blocks', blocks, 'blocks', 'blocks')}
         {row('menu_book', 'Data dictionary concepts', concepts, 'dictionary', 'dictionary')}
         {row('image', 'Media', images, 'media', 'media')}

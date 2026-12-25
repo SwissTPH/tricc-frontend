@@ -14,6 +14,8 @@ export function LabelsField({
   disabled,
   size,
   helperText = 'Separate labels with a comma.',
+  chipKind,
+  openOnFocus,
 }: {
   value: string[]
   onChange: (labels: string[]) => void
@@ -23,6 +25,10 @@ export function LabelsField({
   disabled?: boolean
   size?: 'small' | 'medium'
   helperText?: string
+  /** A label drawn differently (a process chip): its `data-kind`, and the primary colour. */
+  chipKind?: (label: string) => string | undefined
+  /** Offer the suggestions on focus, not only while typing. */
+  openOnFocus?: boolean
 }) {
   const [input, setInput] = useState('')
   const [open, setOpen] = useState(false)
@@ -37,7 +43,7 @@ export function LabelsField({
       value={value}
       inputValue={input}
       // Suggestions only while typing, so the list never sits over the dialog's buttons.
-      open={open && input.trim() !== ''}
+      open={open && (openOnFocus || input.trim() !== '')}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
       onInputChange={(_, text) => {
@@ -54,7 +60,18 @@ export function LabelsField({
       renderValue={(selected, getItemProps) =>
         selected.map((option, index) => {
           const { key, ...rest } = getItemProps({ index })
-          return <Chip key={key} label={option} size="small" {...rest} />
+          const kind = chipKind?.(option)
+          return (
+            <Chip
+              key={key}
+              label={option}
+              size="small"
+              color={kind ? 'primary' : 'default'}
+              data-kind={kind}
+              data-testid={`${testId}-chip-${option}`}
+              {...rest}
+            />
+          )
         })
       }
       renderInput={(params) => (

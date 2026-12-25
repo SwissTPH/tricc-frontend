@@ -7,6 +7,7 @@ import { IMPLEMENTED_TRIGGER_MODES } from '../format/schema/project.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { validateActivity, MACHINE_NAME } from './activity.js'
 import { validateParams } from './params.js'
+import { validateSegments } from './segments.js'
 import { validateRetrievals } from './retrievals.js'
 import { validateTables } from './tables.js'
 import type { CellParser } from '../decision-table/cell.js'
@@ -61,6 +62,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...duplicateActivityNames(project))
   issues.push(...validateCrossActivity(project))
   issues.push(...validateInterventions(project))
+  issues.push(...validateSegments(project))
   issues.push(...validateTerminology(project))
   issues.push(...validateFlavours(project))
   issues.push(...validateTranslations(project))
@@ -400,7 +402,7 @@ function validateInterventions(project: Project): Issue[] {
       )
     }
 
-    if (iv.activities.length === 0) {
+    if (iv.activities.length === 0 && !iv.segments?.length) {
       issues.push(
         issue(
           'intervention.empty',

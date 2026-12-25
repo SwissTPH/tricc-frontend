@@ -31,6 +31,7 @@ import { INTERVENTION_SCOPE_URL } from '../terminology/designation.js'
 import { toLocalized, fromLocalized, sortKeys, type LocalizedText } from './schema/localized.js'
 import { toExpression, fromExpression, type Expression } from './schema/expression.js'
 import { liftRootAttributes, rootNode } from '../model/activity-kind.js'
+import { normalizeLabels } from '../model/labels.js'
 import { NODE_FIELDS, type CustomField, type FieldKind, type NodeField } from './node-fields.js'
 
 /**
@@ -189,7 +190,12 @@ export function decodeActivity(input: unknown, lang: string): Activity {
   if (raw.name !== undefined) a.name = raw.name
   const title = loc(raw.title, lang)
   if (title) a.title = title
+  // `process` is kept as written (contract C3): it is no label.
   if (raw.process !== undefined) a.process = raw.process
+  const labels = normalizeLabels(
+    typeof raw.labels === 'string' ? raw.labels.split(',') : (raw.labels ?? []),
+  )
+  if (labels.length > 0) a.labels = labels
   const app = expr(raw.applicability, lang) ?? {}
   const intent = loc(raw.intent, lang)
   if (intent) app.intent = { ...app.intent, ...intent }
@@ -470,6 +476,7 @@ export function encodeActivity(
   put(o, 'name', a.name)
   put(o, 'title', a.title && fromLocalized(a.title, lang))
   put(o, 'process', a.process)
+  put(o, 'labels', a.labels?.length ? [...a.labels] : undefined)
   // tricc_oo reads `applicability` as a CQL string, so the intent is its own key.
   if (a.applicability?.expression) put(o, 'applicability', a.applicability.expression)
   const intent = a.applicability?.intent

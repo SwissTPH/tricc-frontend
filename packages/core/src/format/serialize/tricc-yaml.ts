@@ -1,12 +1,15 @@
 import type {
   Activity,
   CapabilityEntry,
+  CustomProcess,
   EventStart,
   Intervention,
   Project,
   ProjectImage,
   ProjectOwner,
   ProjectRepository,
+  SegmentEntry,
+  SegmentInput,
 } from '../../model/types.js'
 import {
   activityPath,
@@ -92,6 +95,7 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   if (project.repository) o['repository'] = encodeRepository(project.repository)
   if (project.capabilities?.length) o['capabilities'] = project.capabilities.map(encodeCapability)
   if (project.outputs) o['outputs'] = structuredClone(project.outputs)
+  if (project.processes?.length) o['processes'] = project.processes.map(encodeProcess)
   // Building blocks are listed like activities; interventions never list them.
   const blocks = Object.keys(project.activities)
     .sort()
@@ -103,7 +107,8 @@ export function encodeTriccYaml(project: Project): Record<string, unknown> {
   const drafts: Record<string, unknown>[] = []
   for (const iv of project.interventions) {
     const encoded = encodeIntervention(iv, project, lang)
-    if (encoded.files.length > 0) interventions.push(encoded.item)
+    // An intervention that lists segments is complete without an activity list (tricc#207 §2.1).
+    if (encoded.files.length > 0 || iv.segments?.length) interventions.push(encoded.item)
     else drafts.push(encoded.draft)
   }
   o['interventions'] = interventions
@@ -139,6 +144,8 @@ function encodeIntervention(
   const intent = writeText(iv.applicability?.intent, lang)
   if (intent.text) item['intent'] = intent.text
   if (intent.map) item['intents'] = intent.map
+  // Never `segments: []` (contract C5): tricc_oo rejects an empty list.
+  if (iv.segments?.length) item['segments'] = iv.segments.map(encodeSegment)
   if (files.length > 0) item['activity'] = files
 
   item['start'] = encodeStarts(iv)
@@ -155,6 +162,78 @@ function encodeIntervention(
     if (iv.applicability?.expression) draft['condition'] = iv.applicability.expression
   }
   return { files, item, draft }
+}
+
+/** One `segments` entry, keys in the order of tricc#207 §2.1. */
+function encodeSegment(entry: SegmentEntry): Record<string, unknown> {
+  const o: Record<string, unknown> = {}
+  if (entry.process !== undefined) o['process'] = entry.process
+  if (entry.activity !== undefined) o['activity'] = entry.activity
+  if (entry.dispatch !== undefined) o['dispatch'] = entry.dispatch
+  // An explicit null binding is written as YAML null (contract C7).
+  if (entry.inputs && Object.keys(entry.inputs).length > 0) o['inputs'] = { ...entry.inputs }
+  if (entry.args && Object.keys(entry.args).length > 0) o['args'] = structuredClone(entry.args)
+  for (const [key, value] of Object.entries(entry.unknown ?? {}))
+    if (!(key in o)) o[key] = structuredClone(value)
+  return o
+}
+
+const SEGMENT_KEYS = new Set(['process', 'activity', 'dispatch', 'inputs', 'args'])
+
+/** `segments`: a list of mappings. Not a list: absent. A scalar entry is kept as an empty one. */
+export function readSegments(value: unknown): SegmentEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.map((raw) => {
+    const entry: SegmentEntry = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return entry
+    const rec = raw as Record<string, unknown>
+    for (const key of ['process', 'activity', 'dispatch'] as const) {
+      const v = rec[key]
+      if (typeof v === 'string' && v.trim() !== '') entry[key] = v.trim()
+    }
+    const inputs = rec['inputs']
+    if (inputs && typeof inputs === 'object' && !Array.isArray(inputs)) {
+      const out: Record<string, SegmentInput> = {}
+      // A number or boolean keeps its YAML type, so a save writes it back unchanged.
+      for (const [name, v] of Object.entries(inputs as Record<string, unknown>))
+        out[name] =
+          v === null || v === undefined
+            ? null
+            : typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+              ? v
+              : String(v)
+      if (Object.keys(out).length > 0) entry.inputs = out
+    }
+    const args = readArgs(rec['args'])
+    if (args) entry.args = args
+    const unknown = Object.entries(rec).filter(([key]) => !SEGMENT_KEYS.has(key))
+    if (unknown.length > 0) entry.unknown = Object.fromEntries(unknown)
+    return entry
+  })
+}
+
+/** One `processes` entry: `id`, then `after` when given. */
+function encodeProcess(p: CustomProcess): Record<string, unknown> {
+  return p.after !== undefined ? { id: p.id, after: p.after } : { id: p.id }
+}
+
+/**
+ * `tricc.yaml` `processes` (contract C2): the custom processes, in order. An entry without a text
+ * `id` is kept with an empty id (validation reports it). Not a list: absent.
+ */
+export function readProcesses(raw: unknown): CustomProcess[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return raw.map((item) => {
+    const rec =
+      item && typeof item === 'object' && !Array.isArray(item)
+        ? (item as Record<string, unknown>)
+        : typeof item === 'string'
+          ? { id: item }
+          : {}
+    const p: CustomProcess = { id: typeof rec['id'] === 'string' ? rec['id'].trim() : '' }
+    if (typeof rec['after'] === 'string' && rec['after'].trim()) p.after = rec['after'].trim()
+    return p
+  })
 }
 
 /**
@@ -205,6 +284,7 @@ export interface TriccYamlRead {
   capabilities?: CapabilityEntry[]
   outputStrategies?: string[]
   outputs?: Project['outputs']
+  processes?: CustomProcess[]
   owner?: ProjectOwner
   /**
    * Interventions whose `start` says `on: follow_up`, the name of `on: event` before 2026-12-07
@@ -324,6 +404,8 @@ export function readTriccYamlMeta(
   if (outputStrategies) result.outputStrategies = outputStrategies
   const outputs = readOutputs(doc['outputs'])
   if (outputs) result.outputs = outputs
+  const processes = readProcesses(doc['processes'])
+  if (processes) result.processes = processes
   return result
 }
 
@@ -469,7 +551,7 @@ function readIntervention(
       }
     }
   }
-  if (refs.length === 0) {
+  if (refs.length === 0 && !Array.isArray(rec['segments'])) {
     throw new Error(
       `Intervention "${id}" has no activity files. In tricc.yaml, point activity at an existing activities/<id>.activity.yaml path or a .drawio file.`,
     )
@@ -559,6 +641,8 @@ function finishIntervention(
   if (requires.length > 0) iv.requires = requires
   const labels = readLabels(rec['labels'])
   if (labels) iv.labels = labels
+  const segments = readSegments(rec['segments'])
+  if (segments) iv.segments = segments
   if (intent || starts?.condition) {
     iv.applicability = {}
     if (intent) iv.applicability.intent = intent

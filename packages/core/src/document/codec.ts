@@ -237,6 +237,7 @@ export function activityToY(a: Activity): Y.Map<unknown> {
   m.set('id', a.id)
   setScalar(m, 'name', a.name)
   setScalar(m, 'process', a.process)
+  setPlain(m, 'labels', a.labels?.length ? a.labels : undefined)
   if (a.title) m.set('title', localizedToY(a.title))
   if (a.applicability) m.set('applicability', expressionToY(a.applicability))
   setPlain(m, 'params', a.params?.length ? a.params : undefined)
@@ -282,6 +283,9 @@ export function activityFromY(m: Y.Map<unknown>): Activity {
   if (title) a.title = title
   const name = m.get('name') as string | undefined
   if (name !== undefined) a.name = name
+  const labels = m.get('labels') as Activity['labels']
+  if (labels?.length) a.labels = [...labels]
+  // The process of a page rooted by `start`, as written (contract C3).
   const process = m.get('process') as string | undefined
   if (process !== undefined) a.process = process
   const app = expressionFromY(m.get('applicability') as Y.Map<unknown> | undefined)
@@ -321,6 +325,7 @@ export function interventionToY(i: Intervention): Y.Map<unknown> {
   setPlain(m, 'args', i.args && Object.keys(i.args).length ? i.args : undefined)
   setPlain(m, 'requires', i.requires?.length ? i.requires : undefined)
   setPlain(m, 'labels', i.labels?.length ? i.labels : undefined)
+  setPlain(m, 'segments', i.segments)
   const activities = new Y.Array<Y.Map<unknown>>()
   activities.insert(
     0,
@@ -360,6 +365,8 @@ export function interventionFromY(m: Y.Map<unknown>): Intervention {
   if (requires?.length) i.requires = [...requires]
   const labels = m.get('labels') as Intervention['labels']
   if (labels?.length) i.labels = [...labels]
+  const segments = m.get('segments') as Intervention['segments']
+  if (segments) i.segments = structuredClone(segments)
   return i
 }
 
@@ -515,6 +522,8 @@ export function tableToY(table: DecisionTable): Y.Map<unknown> {
   m.set('inputs', structuredClone(table.inputs))
   m.set('outputs', structuredClone(table.outputs))
   if (table.path) m.set('path', table.path)
+  if (table.runtimeAbstract !== undefined) m.set('runtimeAbstract', table.runtimeAbstract)
+  if (table.onNoMatch !== undefined) m.set('onNoMatch', table.onNoMatch)
   const rules = new Y.Array<Y.Array<string>>()
   rules.insert(0, table.rules.map(ruleToY))
   m.set('rules', rules)
@@ -541,6 +550,12 @@ export function tableFromY(m: Y.Map<unknown>): DecisionTable {
   if (typeof title === 'string' && title) table.title = title
   const path = m.get('path')
   if (typeof path === 'string') table.path = path
+  if (m.has('runtimeAbstract')) {
+    const ra = m.get('runtimeAbstract')
+    table.runtimeAbstract = typeof ra === 'string' ? ra : null
+  }
+  const noMatch = m.get('onNoMatch')
+  if (noMatch === 'error' || noMatch === 'skip') table.onNoMatch = noMatch
   return table
 }
 
@@ -569,6 +584,7 @@ export function projectToDoc(project: Project, doc: Y.Doc): void {
     setPlain(meta, 'capabilityFiles', project.capabilityFiles)
     setPlain(meta, 'outputStrategies', project.outputStrategies)
     setPlain(meta, 'outputs', project.outputs)
+    setPlain(meta, 'processes', project.processes?.length ? project.processes : undefined)
     setPlain(meta, 'libraryPaths', project.libraryPaths)
     setPlain(meta, 'aliases', project.aliases)
     setScalar(meta, 'audit', project.audit)
@@ -842,6 +858,9 @@ function readDoc(
   const outputs = meta.get('outputs')
   if (outputs && typeof outputs === 'object')
     project.outputs = structuredClone(outputs) as Project['outputs']
+  const processes = meta.get('processes')
+  if (Array.isArray(processes) && processes.length)
+    project.processes = structuredClone(processes) as Project['processes']
   const libraryPaths = meta.get('libraryPaths')
   if (libraryPaths && typeof libraryPaths === 'object' && Object.keys(libraryPaths).length)
     project.libraryPaths = structuredClone(libraryPaths) as Record<string, string>

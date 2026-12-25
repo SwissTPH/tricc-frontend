@@ -901,17 +901,13 @@ test('a quantity keeps its unit', async ({ page }) => {
   await expect(page.getByTestId('field-max')).toHaveValue('200')
 })
 
-test('a goto selects an activity, and never a process activity', async ({ page }) => {
+test('a goto selects another activity', async ({ page }) => {
   await newActivity(page, 'Goto guideline')
-  // A second normal activity to jump to, and a process activity that must not be offered.
+  // A second activity to jump to.
   await page.getByTestId('nav-overview').click()
   await page.getByTestId('add-activity').click()
   await page.getByTestId('create-activity').click()
   await page.getByTestId('nav-overview').click()
-  await page.getByTestId('tab-processes').click()
-  await page.getByTestId('add-process').click()
-  await page.getByTestId('new-segment-process').selectOption('triage')
-  await page.getByTestId('create-segment').click()
 
   await page.getByTestId('tab-activities').click()
   await page.getByTestId(`library-card-${FIRST_ACTIVITY}`).click()
@@ -920,8 +916,6 @@ test('a goto selects an activity, and never a process activity', async ({ page }
   const picker = page.getByTestId('field-link')
   await picker.click()
   await expect(page.getByTestId('field-link-option-activity-2')).toBeVisible()
-  // The process activity is an entry point, not a jump target.
-  await expect(page.getByTestId('field-link-option-triage-process')).toHaveCount(0)
   // And an activity cannot jump to itself.
   await expect(page.getByTestId(`field-link-option-${FIRST_ACTIVITY}`)).toHaveCount(0)
 

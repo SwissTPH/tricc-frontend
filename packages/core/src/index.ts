@@ -131,3 +131,8 @@ export {
   type OpenProject,
   type CapabilityRegistryFactory,
 } from './runtime.js'
+
+// Intervention segments and dispatch (feature/20261224-segments-and-dispatch.md)
+export * from './segments/segments.js'
+export * from './segments/pending-lang.js'
+export * from './segments/dispatch.js'
