@@ -4320,3 +4320,9 @@ figcaption .tricc-activity-diff--removed {
   justify-content: center;
   padding-inline: 6px;
 }
+
+/* A cell of a dispatch table's activity column: the activity picker fills the cell. */
+.tricc-table-grid__activity {
+  width: 100%;
+  min-width: 12em;
+}

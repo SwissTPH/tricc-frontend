@@ -2,8 +2,11 @@ import { useMemo, useRef, useState } from 'react'
 import {
   HIT_POLICIES,
   TABLE_COLUMN_TYPES,
+  activityKind,
   evaluateTable,
   projectRetrievals,
+  resolve,
+  targetOfCell,
   unitName,
   tableProblems,
   tableUsage,
@@ -558,16 +561,29 @@ function TableEditor({
                       const problem = problemAt(r, c)
                       return (
                         <td key={c} className={c < inputs ? undefined : 'tricc-table-grid__output'}>
-                          <CommitInput
-                            testId={`table-cell-${r}-${c}`}
-                            value={rule[c] ?? ''}
-                            disabled={!canWrite}
-                            problem={problem}
-                            label={`Row ${r + 1}, ${col.name}`}
-                            onCommit={(value) =>
-                              mutate((tx) => tx.setTableCell(table.id, r, c, value))
-                            }
-                          />
+                          {c >= inputs && col.type === 'activity' ? (
+                            <ActivityCell
+                              testId={`table-cell-${r}-${c}`}
+                              value={rule[c] ?? ''}
+                              disabled={!canWrite}
+                              problem={problem}
+                              label={`Row ${r + 1}, ${col.name}`}
+                              onCommit={(value) =>
+                                mutate((tx) => tx.setTableCell(table.id, r, c, value))
+                              }
+                            />
+                          ) : (
+                            <CommitInput
+                              testId={`table-cell-${r}-${c}`}
+                              value={rule[c] ?? ''}
+                              disabled={!canWrite}
+                              problem={problem}
+                              label={`Row ${r + 1}, ${col.name}`}
+                              onCommit={(value) =>
+                                mutate((tx) => tx.setTableCell(table.id, r, c, value))
+                              }
+                            />
+                          )}
                         </td>
                       )
                     })}
@@ -965,6 +981,78 @@ function ColumnHeader({
 }
 
 /** A text box that commits on blur or Enter, so typing is one undo step and one sync. */
+/**
+ * A cell of an `activity` output column (a dispatch table, feature/20261224-segments-and-dispatch.md):
+ * a picker over the project's activities and blocks, by title, with "nothing" (`null`, the row
+ * calls nothing). A value that names no activity stays shown, marked unknown, until changed.
+ */
+function ActivityCell({
+  value,
+  onCommit,
+  disabled,
+  testId,
+  problem,
+  label,
+}: {
+  value: string
+  onCommit: (value: string) => void
+  disabled?: boolean
+  testId: string
+  problem?: TableProblem | undefined
+  label?: string
+}) {
+  const project = useProjectSnapshot()
+  const lang = project.languages.default
+  const target = targetOfCell(value)
+  const options = useMemo(() => {
+    const all = Object.values(project.activities).map((a) => ({
+      id: a.id,
+      label: resolve(a.title, lang, lang) ?? a.id,
+      block: activityKind(a) === 'block',
+    }))
+    all.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+    return { activities: all.filter((a) => !a.block), blocks: all.filter((a) => a.block) }
+  }, [project.activities, lang])
+  const text = (o: { id: string; label: string }) => (o.label === o.id ? o.id : `${o.label} · ${o.id}`)
+  return (
+    <select
+      data-testid={testId}
+      aria-label={label}
+      aria-invalid={problem ? true : undefined}
+      title={problem?.message}
+      className={`tricc-table-grid__activity${problem ? ' tricc-table-grid__invalid' : ''}`}
+      value={target ?? 'null'}
+      disabled={disabled}
+      onChange={(e) => {
+        if (e.target.value !== (target ?? 'null')) onCommit(e.target.value)
+      }}
+    >
+      <option value="null">— nothing (null)</option>
+      {target !== null && !project.activities[target] && (
+        <option value={target}>{target} (unknown)</option>
+      )}
+      {options.activities.length > 0 && (
+        <optgroup label="Activities">
+          {options.activities.map((o) => (
+            <option key={o.id} value={o.id}>
+              {text(o)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {options.blocks.length > 0 && (
+        <optgroup label="Blocks">
+          {options.blocks.map((o) => (
+            <option key={o.id} value={o.id}>
+              {text(o)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  )
+}
+
 function CommitInput({
   value,
   onCommit,
