@@ -30,14 +30,18 @@ export class MemorySharing implements SharingPort {
       organisation?: { id: string; name: string }
       members?: { id: string; name: string; role: SharingRole; email?: string }[]
       directory?: { id: string; name: string; email?: string }[]
+      /** The caller's organisations (the Organisation owner picker). */
+      organisations?: { id: string; name: string }[]
     } = {},
   ) {
     this.organisation = seed.organisation
+    this.ownOrganisations = seed.organisations ?? (seed.organisation ? [seed.organisation] : [])
     for (const m of seed.members ?? []) this.members.set(m.id, { ...m, source: 'member' })
     for (const d of seed.directory ?? []) this.directory.set(d.id, { ...d, source: 'directory' })
   }
 
-  readonly organisation: { id: string; name: string } | undefined
+  organisation: { id: string; name: string } | undefined
+  readonly ownOrganisations: { id: string; name: string }[]
 
   private check(projectId: string) {
     if (projectId !== this.projectId) throw new Error('That project is not available.')
@@ -116,6 +120,24 @@ export class MemorySharing implements SharingPort {
     if (owners.length === 1 && owners[0]!.id === userId)
       throw new Error('The last owner cannot be removed.')
     this.members.delete(userId)
+  }
+
+  async organisations(projectId: string): Promise<{ id: string; name: string }[]> {
+    this.check(projectId)
+    return [...this.ownOrganisations]
+  }
+
+  async setOrganisation(projectId: string, organisationId: string | null): Promise<void> {
+    this.check(projectId)
+    if (organisationId === null) {
+      this.organisation = undefined
+      this.orgAccess = null
+      return
+    }
+    const org = this.ownOrganisations.find((o) => o.id === organisationId)
+    if (!org) throw new Error('You are not a member of that organisation.')
+    if (this.organisation?.id !== org.id) this.orgAccess = null
+    this.organisation = org
   }
 }
 
