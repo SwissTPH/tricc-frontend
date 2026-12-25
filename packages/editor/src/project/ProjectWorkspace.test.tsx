@@ -86,7 +86,15 @@ describe('ProjectWorkspace', () => {
     const { runtime, open } = await openProject()
     render(
       <TriccRuntimeProvider runtime={runtime}>
-        <ProjectWorkspace project={open} />
+        <ProjectWorkspace
+          project={open}
+          frame={({ crumbs, body }) => (
+            <div>
+              <header>{crumbs}</header>
+              <main>{body}</main>
+            </div>
+          )}
+        />
       </TriccRuntimeProvider>,
     )
     expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'true')

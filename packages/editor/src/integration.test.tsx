@@ -2801,14 +2801,19 @@ describe('dispatch segments (phase 2)', () => {
     h.open.document.undo.undo()
     const undone = h.open.document.snapshot()
     expect(undone.decisionTables?.['triage_dispatch']).toBeUndefined()
-    expect(undone.interventions[0]!.segments).toEqual([{ process: 'registration', activity: 'triage' }])
+    expect(undone.interventions[0]!.segments).toEqual([
+      { process: 'registration', activity: 'triage' },
+    ])
   })
 
   it('offers "New dispatch table…" beside the existing tables, with a free id', async () => {
     const h = await withDispatch()
     const iv = h.open.document.snapshot().interventions[0]!
     h.open.document.transact((tx) =>
-      tx.updateIntervention({ ...iv, segments: [{ process: 'registration', dispatch: 'registration_variant' }] }),
+      tx.updateIntervention({
+        ...iv,
+        segments: [{ process: 'registration', dispatch: 'registration_variant' }],
+      }),
     )
     renderWith(h, <Table onOpen={() => {}} />)
     const picker = screen.getByTestId('segment-dispatch-iv-0')

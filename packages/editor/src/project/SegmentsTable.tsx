@@ -36,7 +36,10 @@ const NEW_TABLE = '__new__'
  * A new dispatch table for a segment row: `<activity>_dispatch` (a free table id), hit policy
  * `first`, one `output` input, and one row that runs `activity` (`null`: nothing) for any output.
  */
-export function starterDispatchTable(project: Project, activity: string | undefined): DecisionTable {
+export function starterDispatchTable(
+  project: Project,
+  activity: string | undefined,
+): DecisionTable {
   const base = `${(activity ?? 'segment').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^[^A-Za-z]+/, '') || 'segment'}_dispatch`
   const taken = project.decisionTables ?? {}
   let id = base
