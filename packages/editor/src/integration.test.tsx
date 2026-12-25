@@ -2773,20 +2773,59 @@ describe('dispatch segments (phase 2)', () => {
     expect(screen.getByTestId('segment-iv-0-null-registry')).toBeInTheDocument()
   })
 
-  it('never writes dispatch: "" when the project has no dispatch table', async () => {
+  it('starts a dispatch table when the project has none: one undo removes it again', async () => {
     const h = await withDispatch()
     const iv = h.open.document.snapshot().interventions[0]!
     h.open.document.transact((tx) => {
       tx.removeDecisionTable('registration_variant')
       tx.updateIntervention({ ...iv, segments: [{ process: 'registration', activity: 'triage' }] })
     })
+    h.open.document.undo.breakGesture()
     renderWith(h, <Table onOpen={() => {}} />)
     const kind = screen.getByTestId('segment-kind-iv-0')
-    expect(within(kind).getByRole('option', { name: 'Dispatch' })).toBeDisabled()
+    expect(within(kind).getByRole('option', { name: 'Dispatch' })).toBeEnabled()
     fireEvent.change(kind, { target: { value: 'dispatch' } })
-    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
+    const snapshot = h.open.document.snapshot()
+    // The row runs the new table, which runs the same activity for every output: nothing changes.
+    expect(snapshot.interventions[0]!.segments).toEqual([
+      { process: 'registration', dispatch: 'triage_dispatch', inputs: { output: 'Output()' } },
+    ])
+    expect(snapshot.decisionTables?.['triage_dispatch']).toEqual({
+      id: 'triage_dispatch',
+      hitPolicy: 'first',
+      inputs: [{ name: 'output', type: 'string' }],
+      outputs: [{ name: 'target', type: 'activity' }],
+      rules: [['-', 'triage']],
+    })
+    expect(screen.getByTestId('segment-dispatch-iv-0')).toHaveValue('triage_dispatch')
+    h.open.document.undo.undo()
+    const undone = h.open.document.snapshot()
+    expect(undone.decisionTables?.['triage_dispatch']).toBeUndefined()
+    expect(undone.interventions[0]!.segments).toEqual([
       { process: 'registration', activity: 'triage' },
     ])
+  })
+
+  it('offers "New dispatch table…" beside the existing tables, with a free id', async () => {
+    const h = await withDispatch()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) =>
+      tx.updateIntervention({
+        ...iv,
+        segments: [{ process: 'registration', dispatch: 'registration_variant' }],
+      }),
+    )
+    renderWith(h, <Table onOpen={() => {}} />)
+    const picker = screen.getByTestId('segment-dispatch-iv-0')
+    fireEvent.change(picker, { target: { value: '__new__' } })
+    const snapshot = h.open.document.snapshot()
+    expect(snapshot.decisionTables?.['registration_variant']).toBeDefined()
+    expect(snapshot.interventions[0]!.segments![0]).toEqual({
+      process: 'registration',
+      dispatch: 'segment_dispatch',
+      inputs: { output: 'Output()' },
+    })
+    expect(snapshot.decisionTables?.['segment_dispatch']?.rules).toEqual([['-', 'null']])
   })
 
   it('keeps the settings panel on its row when a row above it is removed', async () => {

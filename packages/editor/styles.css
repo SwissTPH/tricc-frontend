@@ -4313,3 +4313,10 @@ figcaption .tricc-activity-diff--removed {
   border-left: 2px solid var(--tricc-border);
   padding-left: 8px;
 }
+/* The Project tab of the navigator: an icon only, before Activities. */
+.tricc-nav__tab--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 6px;
+}

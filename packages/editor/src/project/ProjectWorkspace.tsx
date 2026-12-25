@@ -421,6 +421,7 @@ export function ProjectWorkspace({
         <ActivityNavigator
           onSelect={openActivity}
           selected={sideView ? undefined : activityId}
+          overviewOpen={!sideView && !activityId}
           dictionaryOpen={dictionary}
           dictionarySystem={dictionary ? dictionarySystem : undefined}
           onOpenDictionary={(system) => {

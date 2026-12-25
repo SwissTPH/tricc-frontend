@@ -73,9 +73,16 @@ export function ActivityNavigator({
   logicOpen,
   logicList,
   onOpenLogic,
+  overviewOpen,
 }: {
   selected: string | undefined
   onSelect: (id: string | undefined) => void
+  /**
+   * Whether the project overview fills the main area: the Project tab is then the selected one,
+   * not Activities (whose list stays shown below). Clicking the Project tab opens the overview
+   * (`onSelect(undefined)`).
+   */
+  overviewOpen?: boolean
   /** Whether the data dictionary fills the main area. */
   dictionaryOpen?: boolean
   /** The dictionary open in the main area (canonical url). */
@@ -393,8 +400,21 @@ export function ActivityNavigator({
           <button
             type="button"
             role="tab"
+            id="tab-project"
+            aria-selected={overviewOpen === true}
+            aria-label="Project"
+            title="Project: interventions and settings"
+            data-testid="tab-project"
+            className="tricc-nav__tab--icon"
+            onClick={() => onSelect(undefined)}
+          >
+            <Icon name="home" size={18} />
+          </button>
+          <button
+            type="button"
+            role="tab"
             id="tab-activities"
-            aria-selected={tab === 'activity'}
+            aria-selected={tab === 'activity' && !overviewOpen}
             data-testid="tab-activities"
             onClick={() => {
               setTab('activity')
