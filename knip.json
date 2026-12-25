@@ -5,6 +5,10 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/bench-rescans.mjs"]
+    },
+    "apps/local": {
+      "vite": false,
+      "entry": ["src/main.tsx", "vite.config.ts"]
     }
   }
 }
