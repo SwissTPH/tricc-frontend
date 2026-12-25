@@ -11,6 +11,7 @@ import {
   processChoices,
   resolve,
   type CustomProcess,
+  type DecisionTable,
   type DispatchResolution,
   type Intervention,
   type PreviewMessage,
@@ -26,6 +27,28 @@ import { ArgumentForm, rowsFor } from '../blocks/ArgumentForm.js'
 import { CqlExpressionField } from '../cql/CqlExpressionField.js'
 import { useLang } from '../cql/lang.js'
 import { useOpenTable } from '../cql/project-functions.js'
+import { useMutate } from '../runtime/context.js'
+
+/** The "New dispatch table…" choice of a row's table picker. */
+const NEW_TABLE = '__new__'
+
+/**
+ * A new dispatch table for a segment row: `<activity>_dispatch` (a free table id), hit policy
+ * `first`, one `output` input, and one row that runs `activity` (`null`: nothing) for any output.
+ */
+export function starterDispatchTable(project: Project, activity: string | undefined): DecisionTable {
+  const base = `${(activity ?? 'segment').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^[^A-Za-z]+/, '') || 'segment'}_dispatch`
+  const taken = project.decisionTables ?? {}
+  let id = base
+  for (let n = 2; id in taken; n++) id = `${base}_${n}`
+  return {
+    id,
+    hitPolicy: 'first',
+    inputs: [{ name: 'output', type: 'string' }],
+    outputs: [{ name: 'target', type: 'activity' }],
+    rules: [['-', activity ?? 'null']],
+  }
+}
 
 /**
  * The Segments table of an intervention (feature/20261224-segments-and-dispatch.md §3): one row
@@ -55,6 +78,7 @@ export function SegmentsTable({
   onOpen?: (activityId: string) => void
 }) {
   const id = intervention.id
+  const mutate = useMutate()
   const segments = intervention.segments ?? []
   const rows = numberSegments(segments, project)
   /** The row whose settings are open: follows its row when rows move or go (by identity). */
@@ -75,6 +99,25 @@ export function SegmentsTable({
   const set = (next: SegmentEntry[], moved: (index: number) => number | undefined = (i) => i) => {
     setArgsOpen((open) => (open === null ? null : (moved(open) ?? null)))
     onChange(next.length > 0 ? next : undefined)
+  }
+  /**
+   * Start a dispatch table for row `index` and run it there, in one undo step. The table has one
+   * input, `output`, bound to `Output()`, and one row that runs the row's activity for every
+   * output (or nothing when the row had none), so the segment runs as before until the table is
+   * edited.
+   */
+  const addDispatchTable = (index: number, entry: SegmentEntry) => {
+    const table = starterDispatchTable(project, entry.activity)
+    const next: SegmentEntry = { ...entry, dispatch: table.id, inputs: { output: 'Output()' } }
+    delete next.activity
+    delete next.args
+    mutate((tx) => {
+      tx.addDecisionTable(table)
+      tx.updateIntervention({
+        ...intervention,
+        segments: segments.map((e, i) => (i === index ? next : e)),
+      })
+    })
   }
   const without = (index: number) => segments.filter((_, i) => i !== index)
   const remove = (index: number) =>
@@ -205,8 +248,8 @@ export function SegmentsTable({
                           const next: SegmentEntry = { ...entry }
                           delete next.args
                           if (e.target.value === 'dispatch') {
-                            // Offered only when the project has a dispatch table: never `dispatch: ''`.
-                            if (!dispatchTables[0]) return
+                            // No dispatch table yet: start one from this row (never `dispatch: ''`).
+                            if (!dispatchTables[0]) return addDispatchTable(index, entry)
                             delete next.activity
                             next.dispatch = dispatchTables[0]
                           } else {
@@ -219,10 +262,9 @@ export function SegmentsTable({
                         <option value="activity">Activity</option>
                         <option
                           value="dispatch"
-                          disabled={!isDispatch && dispatchTables.length === 0}
                           title={
                             dispatchTables.length === 0
-                              ? 'No table with an activity output yet: create one in the Tables view'
+                              ? 'Starts a dispatch table that runs this activity; edit it to choose by output or patient data'
                               : undefined
                           }
                         >
@@ -237,6 +279,7 @@ export function SegmentsTable({
                           disabled={readOnly}
                           onChange={(e) => {
                             if (!e.target.value) return
+                            if (e.target.value === NEW_TABLE) return addDispatchTable(index, entry)
                             const next: SegmentEntry = { ...entry, dispatch: e.target.value }
                             delete next.inputs
                             replace(index, next, !entry.process)
@@ -252,6 +295,7 @@ export function SegmentsTable({
                               {t}
                             </option>
                           ))}
+                          <option value={NEW_TABLE}>New dispatch table…</option>
                         </select>
                       ) : (
                         <ActivitySelect
