@@ -242,6 +242,25 @@ describe('helpers', () => {
     testId: 't',
   }
 
+  it('offers the static functions, and their arguments from the capability statements', () => {
+    expect(completionAt('Outp', 4, ctx)?.items.map((i) => i.key)).toContain('OutputOption')
+    expect(completionAt('Outp', 4, ctx)?.items.map((i) => i.key)).toContain('Output')
+    expect(completionAt('HasCap', 6, ctx)?.items[0]).toMatchObject({
+      key: 'HasCapability',
+      insert: 'HasCapability(name)',
+    })
+    const args = {
+      ...ctx,
+      staticArgs: { capabilities: ['patient', 'custom'], options: ['app_id'] },
+    }
+    expect(completionAt("HasCapability('pa", 17, args)).toMatchObject({
+      kind: 'function',
+      from: 15,
+      items: [{ key: 'patient', insert: "patient'" }],
+    })
+    expect(completionAt("OutputOption('", 14, args)?.items.map((i) => i.key)).toEqual(['app_id'])
+  })
+
   it('completes names, settings, tables and functions', () => {
     expect(completionAt('"wei', 4, ctx)).toMatchObject({
       kind: 'name',

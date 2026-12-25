@@ -7,3 +7,6 @@ bun.lock
 
 # Markdown (specs, docs) is written by hand and never reformatted
 *.md
+
+# Shared with tricc_oo (tests/data/dispatch_vectors.json): copied byte for byte, never reformatted
+packages/core/src/segments/fixtures/dispatch_vectors.json

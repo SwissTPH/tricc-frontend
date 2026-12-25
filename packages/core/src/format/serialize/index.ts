@@ -315,6 +315,7 @@ function readFromTriccYaml(files: ProjectFiles, triccRaw: string): ReadResult {
   if (meta.capabilities) loaded.capabilities = meta.capabilities
   if (meta.outputStrategies) loaded.outputStrategies = meta.outputStrategies
   if (meta.outputs) loaded.outputs = meta.outputs
+  if (meta.processes) loaded.processes = meta.processes
   const renamedImages = readImages(loaded, files)
   mergeImages(loaded, meta.drawioImages, Object.values(meta.drawioActivities))
   for (const [id, activity] of Object.entries(meta.drawioActivities)) {

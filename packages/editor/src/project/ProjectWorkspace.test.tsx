@@ -68,8 +68,8 @@ describe('ProjectWorkspace', () => {
     await user.click(screen.getByTestId('tab-dictionary'))
     expect(reported.at(-1)).toMatchObject({ view: 'dictionary' })
     rerender(view(reported.at(-1)!))
-    await user.click(screen.getByTestId('tab-processes'))
-    expect(reported.at(-1)).toEqual({ view: 'segments' })
+    await user.click(screen.getByTestId('tab-activities'))
+    expect(reported.at(-1)).toEqual({ view: 'activities' })
     rerender(view(reported.at(-1)!))
     const count = reported.length
 
@@ -79,6 +79,32 @@ describe('ProjectWorkspace', () => {
     rerender(view({ view: 'activity', trail: ['triage'] }))
     expect(screen.getByTestId('activity-editor')).toBeInTheDocument()
     expect(reported.length).toBe(count)
+  })
+
+  it('selects the Project tab on the overview, not Activities, and goes back to it', async () => {
+    const user = userEvent.setup()
+    const { runtime, open } = await openProject()
+    render(
+      <TriccRuntimeProvider runtime={runtime}>
+        <ProjectWorkspace
+          project={open}
+          frame={({ crumbs, body }) => (
+            <div>
+              <header>{crumbs}</header>
+              <main>{body}</main>
+            </div>
+          )}
+        />
+      </TriccRuntimeProvider>,
+    )
+    expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'false')
+    await user.click(screen.getByTestId('tab-activities'))
+    expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByTestId('tab-project'))
+    expect(screen.getByTestId('tab-project')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'false')
   })
 
   it('opens the overview, then an activity, the dictionary and media', async () => {
@@ -119,7 +145,7 @@ describe('ProjectWorkspace', () => {
     expect(screen.getByTestId('project-overview')).toBeInTheDocument()
   })
 
-  it('shows the segments and activities as a grid from their tabs, and opens a card', async () => {
+  it('shows the activities as a grid from their tab, and opens a card', async () => {
     const user = userEvent.setup()
     const { runtime, open } = await openProject()
     render(
@@ -135,10 +161,6 @@ describe('ProjectWorkspace', () => {
         />
       </TriccRuntimeProvider>,
     )
-
-    await user.click(screen.getByTestId('tab-processes'))
-    expect(screen.getByTestId('library-view-process')).toBeInTheDocument()
-    expect(screen.getByTestId('crumb-extra')).toHaveTextContent('Segments')
 
     await user.click(screen.getByTestId('tab-activities'))
     expect(screen.getByTestId('library-view-activity')).toBeInTheDocument()
@@ -157,7 +179,7 @@ describe('ProjectWorkspace', () => {
     expect(screen.getByTestId('crumb-triage')).toHaveTextContent('Triage')
   })
 
-  it('opens the segments and activities grids from the overview Info panel', async () => {
+  it('opens the activities grid from the overview Info panel', async () => {
     const user = userEvent.setup()
     const { runtime, open } = await openProject()
     render(
@@ -175,11 +197,7 @@ describe('ProjectWorkspace', () => {
     )
 
     const info = () => screen.getByTestId('project-info')
-    await user.click(within(info()).getByRole('button', { name: 'Segments' }))
-    expect(screen.getByTestId('library-view-process')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-processes')).toHaveAttribute('aria-selected', 'true')
-
-    await user.click(screen.getByTestId('nav-overview'))
+    expect(within(info()).queryByRole('button', { name: 'Segments' })).not.toBeInTheDocument()
     await user.click(within(info()).getByRole('button', { name: 'Activities' }))
     expect(screen.getByTestId('library-view-activity')).toBeInTheDocument()
     expect(screen.getByTestId('tab-activities')).toHaveAttribute('aria-selected', 'true')

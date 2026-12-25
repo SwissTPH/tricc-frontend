@@ -347,6 +347,7 @@ const TYPE_REF: Record<TableColumnType, string> = {
   quantity: 'number',
   decimal: 'number',
   boolean: 'boolean',
+  activity: 'string',
 }
 
 /** One decision per table, its inputs read by name (or by concept, when it has one). */

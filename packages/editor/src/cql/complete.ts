@@ -60,7 +60,15 @@ export interface CompletionContext {
   bodyParams?: { name: string; type: string }[]
   /** The project's functions offered here (in a body: not itself nor those calling it). */
   functions?: CallableFunction[]
+  /**
+   * The arguments of the static functions (tricc#207 §1.3): capability names for
+   * `HasCapability('…`, option paths for `OutputOption('…`.
+   */
+  staticArgs?: { capabilities: string[]; options: string[] }
 }
+
+/** `HasCapability('` or `OutputOption('` just before the cursor, with what is typed. */
+const STATIC_ARG = /\b(HasCapability|OutputOption)\(\s*'([A-Za-z0-9_.-]*)$/
 
 const LIMIT = 30
 
@@ -86,6 +94,24 @@ export function completionAt(
         testId: `${ctx.testId}-table-${t.id}`,
       }))
     return items.length ? { kind: 'table', from: typing.from, items } : undefined
+  }
+
+  const staticArg = STATIC_ARG.exec(before)
+  if (staticArg && ctx.staticArgs) {
+    const [, fn, typed] = staticArg as unknown as [string, string, string]
+    const pool = fn === 'HasCapability' ? ctx.staticArgs.capabilities : ctx.staticArgs.options
+    const closed = after.startsWith("'")
+    const items = pool
+      .filter((name) => name.toLowerCase().startsWith(typed.toLowerCase()))
+      .slice(0, LIMIT)
+      .map((name) => ({
+        key: name,
+        label: name,
+        detail: fn === 'HasCapability' ? 'feature or context' : 'output setting',
+        insert: closed ? name : `${name}'`,
+        testId: `${ctx.testId}-static-${name}`,
+      }))
+    return items.length ? { kind: 'function', from: cursor - typed.length, items } : undefined
   }
 
   const quote = openQuote(before)

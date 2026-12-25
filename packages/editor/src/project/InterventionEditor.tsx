@@ -6,6 +6,8 @@ import {
   interventionParams,
   isProcessActivity,
   processOf,
+  usesSegments,
+  withSegmentsOn,
   resolve,
   showParamValue,
   TRIGGER_MODES,
@@ -14,7 +16,6 @@ import {
 } from '@tricc/core'
 import { useMutate } from '../runtime/context.js'
 import { CqlExpressionField } from '../cql/CqlExpressionField.js'
-import { Typeahead, type TypeaheadOption } from '../components/Typeahead.js'
 import { BinIcon, ConfirmDelete, Dialog, mergeExpression } from '../components/Dialog.js'
 import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
@@ -22,20 +23,15 @@ import { LabelsField } from '../components/LabelsField.js'
 import { Icon } from '../theme/Icon.js'
 import { ArgumentForm } from '../blocks/ArgumentForm.js'
 import { EventStarts } from './EventStarts.js'
-import {
-  EMPTY_SEGMENT,
-  NewSegmentFields,
-  createSegment,
-  plannedSegment,
-  type SegmentDraft,
-} from './NewSegmentFields.js'
+import { SegmentsTable } from './SegmentsTable.js'
 
 /**
  * The intervention editor: a modal opened from the gear on its row of the project table.
  *
  * Everything about the intervention is edited here, including which segments it runs and
- * in what order. Edits are stored as they are made; Save only closes. Adding a segment
- * swaps the dialog for a picker (and back), so one Escape never closes two layers.
+ * in what order. Edits are stored as they are made; Save only closes. In an intervention that
+ * still lists drawn segment pages, Add segment turns `segments:` on: every drawn page becomes a
+ * segment row, in one undo step (contract C5).
  */
 export function InterventionDialog({
   intervention,
@@ -59,11 +55,8 @@ export function InterventionDialog({
 }) {
   const mutate = useMutate()
   const lang = project.languages.default
-  const [newSegment, setNewSegment] = useState<SegmentDraft>(EMPTY_SEGMENT)
-  const [view, setView] = useState<'settings' | 'add'>('settings')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const cancelDelete = useCallback(() => setConfirmingDelete(false), [])
-  const backToSettings = useCallback(() => setView('settings'), [])
 
   const update = (patch: Partial<Intervention>) => {
     mutate((tx) => tx.updateIntervention({ ...intervention, ...patch }))
@@ -71,69 +64,9 @@ export function InterventionDialog({
 
   const title = resolve(intervention.title, lang, lang) ?? intervention.id
   const processes = segmentsOf(intervention, project)
-  const activityIds = Object.keys(project.activities).sort()
-  const used = new Set(intervention.activities.map((a) => a.ref))
-  const processIds = activityIds.filter((id) => isListedProcess(project, id))
-  const addable = processIds.filter((id) => !used.has(id))
-  const taken = new Set(activityIds)
-  const plan = plannedSegment(newSegment, taken)
-
-  if (view === 'add' && !readOnly) {
-    return (
-      <Dialog
-        key="add"
-        testId={`add-process-dialog-${intervention.id}`}
-        titleId={`add-process-title-${intervention.id}`}
-        title="Add a segment"
-        onClose={backToSettings}
-      >
-        <Typeahead
-          testId={`add-activity-to-${intervention.id}`}
-          label="Segment"
-          placeholder="Search segments…"
-          options={addable.map((id) => activityOption(id, project))}
-          emptyMessage="No segment matches, and this project has none by that name."
-          exhaustedMessage={
-            processIds.length === 0
-              ? 'This project has no segments yet. Create one below, or add one with + on the Segments tab.'
-              : 'Every segment in this project is already listed.'
-          }
-          onSelect={(id) => {
-            update({ activities: [...intervention.activities, { ref: id }] })
-            backToSettings()
-          }}
-        />
-        <form
-          className="tricc-add-process"
-          data-testid={`new-segment-${intervention.id}`}
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!plan) return
-            mutate((tx) => {
-              tx.addActivity(createSegment(plan, lang))
-              tx.updateIntervention({
-                ...intervention,
-                activities: [...intervention.activities, { ref: plan.id }],
-              })
-            })
-            setNewSegment(EMPTY_SEGMENT)
-            backToSettings()
-          }}
-        >
-          <h4>New segment</h4>
-          <NewSegmentFields
-            project={project}
-            draft={newSegment}
-            taken={taken}
-            onChange={setNewSegment}
-          />
-          <Button size="sm" type="submit" data-testid="create-segment" disabled={!plan}>
-            Create segment
-          </Button>
-        </form>
-      </Dialog>
-    )
-  }
+  // An intervention that still lists drawn segment pages, and no `segments:`, keeps its list as it
+  // was; any other one has the Segments table (feature/20261224-segments-and-dispatch.md §3).
+  const drawnOnly = !usesSegments(intervention) && processes.length > 0
 
   return (
     <>
@@ -255,10 +188,28 @@ export function InterventionDialog({
           <fieldset className="tricc-iv-segments" data-testid={`iv-segments-${intervention.id}`}>
             <legend>Segments</legend>
             <p>
-              The parts of the encounter this intervention runs, in order. Each segment implements a
-              CPG common process.
+              The parts of the encounter this intervention runs, in order. Each segment runs an
+              activity in a CPG common process.
             </p>
-            {processes.length === 0 && (
+            {!drawnOnly && (
+              <SegmentsTable
+                intervention={intervention}
+                project={project}
+                readOnly={readOnly}
+                onChange={(segments) => update({ segments })}
+                onOpen={(activityId) => {
+                  onClose()
+                  onSelect?.(activityId)
+                }}
+              />
+            )}
+            {processes.length > 0 && !drawnOnly && (
+              <p className="tricc-field-error" data-testid={`iv-drawn-pages-${intervention.id}`}>
+                Drawn segment pages listed too: clear their process labels to make them ordinary
+                activities with a segment row.
+              </p>
+            )}
+            {drawnOnly && processes.length === 0 && (
               <p data-testid={`iv-no-activities-${intervention.id}`}>No segments yet.</p>
             )}
             <ol className="tricc-segment-list" data-testid={`iv-activities-${intervention.id}`}>
@@ -359,13 +310,15 @@ export function InterventionDialog({
                 )
               })}
             </ol>
-            {!readOnly && (
+            {!readOnly && drawnOnly && (
               <Button
                 variant="outline"
                 size="sm"
                 type="button"
                 data-testid={`add-process-to-${intervention.id}`}
-                onClick={() => setView('add')}
+                title="Lists the segments: every drawn page becomes a segment row, and a new row is added"
+                // The first row turns segments on: every drawn page becomes a row too (C5).
+                onClick={() => update(withSegmentsOn(intervention, project, [{}]))}
               >
                 <Icon name="add" size={18} />
                 Add segment
@@ -625,11 +578,4 @@ function moveProcess(
   next[from] = next[target]!
   next[target] = swap
   return next
-}
-
-function activityOption(id: string, project: Project): TypeaheadOption {
-  const activity = project.activities[id]
-  const lang = project.languages.default
-  const title = resolve(activity?.title, lang, lang)
-  return title && title !== id ? { id, label: title, hint: id } : { id, label: id }
 }

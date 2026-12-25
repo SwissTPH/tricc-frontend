@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * An intervention lists activities. The condition lives on the intervention, not on each reference.
+ * An intervention runs segments: a process, then the activity (or dispatch) that runs it. The
+ * condition lives on the intervention, not on each row.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -23,18 +24,27 @@ test.beforeEach(async ({ page }) => {
   await page.reload()
 })
 
-/** Drive the typeahead the way an author does: type, then pick from the list. */
-async function pickActivity(page: Page, testId: string, activityId: string): Promise<void> {
-  await page.getByTestId(testId).fill(activityId)
-  await page.getByTestId(`${testId}-option-${activityId}`).click()
-}
-
-/** Segments are added in the intervention editor: open it (if it is not open) and add one. */
-async function openSegmentPicker(page: Page, iv = 'intervention'): Promise<void> {
+/** Open the intervention editor, if it is not open. */
+async function openEditor(page: Page, iv = 'intervention'): Promise<void> {
   if ((await page.getByTestId(`intervention-settings-${iv}`).count()) === 0) {
     await page.getByTestId(`configure-intervention-${iv}`).click()
   }
+}
+
+/**
+ * Add a row to the intervention's Segments table: the activity, then the process, which moves the
+ * row to its place in the run order.
+ */
+async function addSegment(
+  page: Page,
+  activityId: string,
+  { iv = 'intervention', process = 'triage' } = {},
+): Promise<void> {
+  await openEditor(page, iv)
+  const row = await page.locator(`[data-testid^="segment-row-${iv}-"]`).count()
   await page.getByTestId(`add-process-to-${iv}`).click()
+  await page.getByTestId(`segment-activity-${iv}-${row}`).selectOption(activityId)
+  await page.getByTestId(`segment-process-${iv}-${row}`).selectOption(process)
 }
 
 async function closeEditor(page: Page, iv = 'intervention'): Promise<void> {
@@ -42,21 +52,26 @@ async function closeEditor(page: Page, iv = 'intervention'): Promise<void> {
   await expect(page.getByTestId(`intervention-settings-${iv}`)).toHaveCount(0)
 }
 
-/** A project holding one process activity, which an intervention can list. */
-async function projectWithProcessActivity(page: Page, name: string): Promise<void> {
-  await page.getByTestId('new-project').click()
-  await page.getByTestId('new-project-name').fill(name)
-  await page.getByTestId('create-project').click()
-  await page.getByTestId('tab-processes').click()
-  await page.getByTestId('add-process').click()
-  await page.getByTestId('new-segment-process').selectOption('triage')
-  await page.getByTestId('create-segment').click()
+/** Add an activity from the navigator; its id comes from the name. */
+async function addActivity(page: Page, name: string): Promise<void> {
+  await page.getByTestId('tab-activities').click()
+  await page.getByTestId('add-activity').click()
+  await page.getByTestId('new-activity-name').fill(name)
+  await page.getByTestId('create-activity').click()
   await expect(page.getByTestId('activity-canvas')).toBeVisible()
   await page.getByTestId('nav-overview').click()
 }
 
+/** A project holding one activity, `triage`, which an intervention can run as a segment. */
+async function projectWithActivity(page: Page, name: string): Promise<void> {
+  await page.getByTestId('new-project').click()
+  await page.getByTestId('new-project-name').fill(name)
+  await page.getByTestId('create-project').click()
+  await addActivity(page, 'Triage')
+}
+
 test('builds an intervention from scratch and it survives a reload', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Intervention guideline')
+  await projectWithActivity(page, 'Intervention guideline')
 
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('configure-intervention-intervention').click()
@@ -69,56 +84,51 @@ test('builds an intervention from scratch and it survives a reload', async ({ pa
   await expect(page.getByTestId('intervention-settings-intervention-close')).toBeVisible()
   await page.getByTestId('intervention-settings-intervention-save').click()
   await expect(page.getByTestId('intervention-settings-intervention')).toHaveCount(0)
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
+  await addSegment(page, 'triage')
 
-  await expect(page.getByTestId('intervention-intervention-activity-triage-process')).toBeVisible()
+  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('100')
   await closeEditor(page)
   await expect(page.getByTestId('intervention-intervention')).toContainText(
     'Sick child consultation',
   )
-  await expect(page.getByTestId('segment-intervention-triage-process')).toBeVisible()
+  await expect(page.getByTestId('segment-entry-intervention-0')).toContainText('triage')
 
   await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', {
     timeout: 10_000,
   })
   await page.reload()
 
-  await expect(page.getByTestId('segment-intervention-triage-process')).toBeVisible()
+  await expect(page.getByTestId('segment-entry-intervention-0')).toContainText('triage')
   await expect(page.getByTestId('intervention-intervention-applicability')).toContainText(
     'Children under five',
   )
 })
 
 test('an activity in an intervention is no longer unassigned', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Assignment guideline')
-  await expect(page.getByTestId('unassigned-triage-process')).toBeVisible()
+  await projectWithActivity(page, 'Assignment guideline')
+  await expect(page.getByTestId('unassigned-triage')).toBeVisible()
 
   await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
+  await addSegment(page, 'triage')
+  await closeEditor(page)
 
-  await expect(page.getByTestId('unassigned-triage-process')).toHaveCount(0)
+  await expect(page.getByTestId('unassigned-triage')).toHaveCount(0)
 })
 
 test('the condition stays on the intervention, not on the activity reference', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Conditional guideline')
+  await projectWithActivity(page, 'Conditional guideline')
   await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
+  await addSegment(page, 'triage')
 
-  // Back in the intervention editor once the segment is added.
   await page.getByTestId('iv-cql-intervention').fill('AgeInMonths() < 60')
 
   await expect(page.getByTestId('iv-cql-intervention')).toHaveText('AgeInMonths() < 60')
-  await expect(
-    page.getByTestId('intervention-intervention-activity-triage-process'),
-  ).not.toContainText('conditional')
+  await expect(page.getByTestId('segment-row-intervention-0')).not.toContainText('conditional')
   await expect(page.locator('[data-testid^="iv-activity-cql-"]')).toHaveCount(0)
 })
 
 test('a reserved trigger mode is selectable but blocks export', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Trigger guideline')
+  await projectWithActivity(page, 'Trigger guideline')
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('configure-intervention-intervention').click()
 
@@ -132,7 +142,7 @@ test('a reserved trigger mode is selectable but blocks export', async ({ page })
 })
 
 test('read-only disables intervention editing entirely', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Read only intervention')
+  await projectWithActivity(page, 'Read only intervention')
   await page.getByTestId('add-intervention').click()
 
   await page.getByTestId('mode-menu').click()
@@ -143,13 +153,12 @@ test('read-only disables intervention editing entirely', async ({ page }) => {
   await expect(page.getByTestId('intervention-settings-intervention-save')).toHaveCount(0)
   await page.getByTestId('intervention-settings-intervention-close').click()
   await expect(page.getByTestId('intervention-settings-intervention')).toHaveCount(0)
-  await expect(page.getByTestId('add-activity-to-intervention')).toHaveCount(0)
-  await expect(page.getByTestId('create-segment')).toHaveCount(0)
+  await expect(page.getByTestId('add-process-to-intervention')).toHaveCount(0)
   await expect(page.getByTestId('delete-intervention-intervention')).toHaveCount(0)
 })
 
 test('deleting an intervention asks first', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Delete intervention')
+  await projectWithActivity(page, 'Delete intervention')
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('configure-intervention-intervention').click()
 
@@ -171,145 +180,53 @@ test('deleting an intervention asks first', async ({ page }) => {
   await expect(page.getByTestId('no-interventions')).toBeVisible()
 })
 
-test('the activity picker searches rather than listing everything', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Search guideline')
-  // Two more process activities, so filtering has something to do.
-  for (const _ of [1, 2]) {
-    await page.getByTestId('add-process').click()
-    await page.getByTestId('new-segment-process').selectOption('triage')
-    await page.getByTestId('create-segment').click()
-    await page.getByTestId('nav-overview').click()
-  }
+test('activities are one list, and a process label marks where an activity can start', async ({
+  page,
+}) => {
+  await projectWithActivity(page, 'Labels guideline')
+  await addActivity(page, 'Weight')
 
-  await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-
-  const picker = page.getByTestId('add-activity-to-intervention')
-  // Scoped to the picker's own listbox.
-  const suggestions = page.getByTestId('add-activity-to-intervention-list').getByRole('option')
-
-  await picker.click()
-  await expect(suggestions).toHaveCount(3)
-
-  await picker.fill('triage-process-2')
-  await expect(suggestions).toHaveCount(1)
-  await expect(
-    page.getByTestId('add-activity-to-intervention-option-triage-process-2'),
-  ).toBeVisible()
-})
-
-test('the activity picker is fully keyboard operable', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Keyboard guideline')
-  await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-
-  const picker = page.getByTestId('add-activity-to-intervention')
-  await picker.focus()
-  await expect(picker).toHaveAttribute('aria-expanded', 'true')
-
-  // Arrow to highlight, Enter to pick - no mouse involved.
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('Enter')
-
-  await expect(page.getByTestId('intervention-intervention-activity-triage-process')).toBeVisible()
-})
-
-test('the picker says so when there is nothing left to add', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Exhausted guideline')
-  await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
-  await openSegmentPicker(page)
-
-  await expect(page.getByTestId('add-activity-to-intervention-exhausted')).toContainText(
-    'already listed',
-  )
-})
-
-test('the two kinds of activity are listed and marked separately', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Kinds guideline')
+  // Label triage with its process: a chip of its own kind, listed first.
   await page.getByTestId('tab-activities').click()
-  await page.getByTestId('add-activity').click()
-  await page.getByTestId('create-activity').click()
-  await page.getByTestId('nav-overview').click()
+  await page.getByTestId('library-card-triage').click()
+  await page.getByTestId('configure-activity').click()
+  await page.getByTestId('act-labels').fill('triage,')
+  await page.getByTestId('activity-settings-save').click()
 
   await page.getByTestId('tab-activities').click()
-  await expect(page.getByTestId('library-card-activity')).toHaveAttribute('data-kind', 'activity')
-  await expect(page.getByTestId('library-card-triage-process')).toHaveCount(0)
-  await page.getByTestId('tab-processes').click()
-  const processEntry = page.getByTestId('library-card-triage-process')
-  await expect(page.getByTestId('library-grid-process')).toContainText('triage')
-  await expect(processEntry).toHaveAttribute('data-kind', 'process')
-  await expect(page.getByTestId('library-card-activity')).toHaveCount(0)
-
-  // The editor says which kind is open, and only a process activity names a process.
-  await processEntry.click()
-  await expect(page.getByTestId('activity-kind')).toHaveText('Segment')
-  await expect(page.getByTestId('activity-process')).toHaveValue('triage')
-
-  await page.getByTestId('tab-activities').click()
-  await page.getByTestId('library-card-activity').click()
-  await expect(page.getByTestId('activity-kind')).toHaveText('Activity')
-  await expect(page.getByTestId('activity-process')).toHaveCount(0)
-})
-
-test('a normal activity can be listed on an intervention', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Wrapper guideline')
-  await page.getByTestId('tab-activities').click()
-  await page.getByTestId('add-activity').click()
-  await page.getByTestId('create-activity').click()
-  await page.getByTestId('nav-overview').click()
-
-  await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-
-  const picker = page.getByTestId('add-activity-to-intervention')
-  await picker.click()
-
-  await expect(page.getByTestId('add-activity-to-intervention-option-triage-process')).toBeVisible()
-  await expect(page.getByTestId('add-activity-to-intervention-option-activity')).toHaveCount(0)
-  await expect(page.getByTestId('issue-intervention.not-a-process-activity')).toHaveCount(0)
-})
-
-test('creates a process activity straight from the intervention', async ({ page }) => {
-  await page.getByTestId('new-project').click()
-  await page.getByTestId('new-project-name').fill('Shortcut guideline')
-  await page.getByTestId('create-project').click()
-
-  await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-
-  // Nothing exists yet, so the picker says what to do and the shortcut creates one.
-  await expect(page.getByTestId('add-activity-to-intervention-exhausted')).toContainText(
-    'no segments yet',
-  )
-
-  await page.getByTestId('new-segment-process').selectOption('registration')
-  await page.getByTestId('create-segment').click()
-  await expect(
-    page.getByTestId('intervention-intervention-activity-registration-process'),
-  ).toBeVisible()
-  await closeEditor(page)
-  await page.getByTestId('tab-processes').click()
-  await expect(page.getByTestId('library-card-registration-process')).toHaveAttribute(
+  await expect(page.getByTestId('library-card-triage')).toBeVisible()
+  await expect(page.getByTestId('library-card-weight')).toBeVisible()
+  await expect(page.getByTestId('library-label-triage-triage')).toHaveAttribute(
     'data-kind',
     'process',
   )
+  await page.getByTestId('library-search-activity').fill('triage')
+  await expect(page.getByTestId('library-card-weight')).toHaveCount(0)
+
+  // The Segments table offers the labelled activity first.
+  await page.getByTestId('nav-overview').click()
+  await page.getByTestId('add-intervention').click()
+  await openEditor(page)
+  await page.getByTestId('add-process-to-intervention').click()
+  await page.getByTestId('segment-process-intervention-0').selectOption('triage')
+  await expect(
+    page.getByTestId('segment-activity-intervention-0-matching').locator('option'),
+  ).toHaveText(['Triage (triage)'])
 })
 
-test('overview, processes, and activities use the full browser width', async ({ page }) => {
+test('overview and activities use the full browser width', async ({ page }) => {
   await page.setViewportSize({ width: 1680, height: 900 })
-  await projectWithProcessActivity(page, 'Column width')
+  await projectWithActivity(page, 'Column width')
 
   const root = await page.locator('#root').boundingBox()
   if (!root) throw new Error('app column missing')
   expect(root.x).toBeLessThanOrEqual(1)
   expect(root.width).toBeGreaterThanOrEqual(1680 - 1)
 
-  await page.getByTestId('tab-processes').click()
-  const processes = await page.getByTestId('activity-navigator').boundingBox()
-  expect(processes!.width).toBeLessThanOrEqual(root.width + 1)
-  await page.getByTestId('library-card-triage-process').click()
+  await page.getByTestId('tab-activities').click()
+  const navigator = await page.getByTestId('activity-navigator').boundingBox()
+  expect(navigator!.width).toBeLessThanOrEqual(root.width + 1)
+  await page.getByTestId('library-card-triage').click()
   await expect(page.getByTestId('activity-editor')).toBeVisible()
 
   const editor = await page.getByTestId('activity-editor').boundingBox()
@@ -328,11 +245,10 @@ test('overview, processes, and activities use the full browser width', async ({ 
 test('the intervention table lists segments as sub-rows, filters, and opens one', async ({
   page,
 }) => {
-  await projectWithProcessActivity(page, 'Table guideline')
+  await projectWithActivity(page, 'Table guideline')
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
+  await addSegment(page, 'triage')
   await page.getByTestId('iv-labels-intervention').fill('malaria,')
   await closeEditor(page)
 
@@ -340,7 +256,7 @@ test('the intervention table lists segments as sub-rows, filters, and opens one'
   const first = await page.getByTestId('intervention-intervention').boundingBox()
   const second = await page.getByTestId('intervention-intervention-2').boundingBox()
   expect(second!.y).toBeGreaterThan(first!.y)
-  const segment = page.getByTestId('segment-intervention-triage-process')
+  const segment = page.getByTestId('segment-entry-intervention-0')
   await expect(segment).toBeVisible()
 
   await page.getByTestId('expand-all-interventions').click()
@@ -359,50 +275,43 @@ test('the intervention table lists segments as sub-rows, filters, and opens one'
   await expect(page.getByTestId('intervention-intervention-2')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await page.getByTestId('open-segment-intervention-triage-process').click()
+  await page.getByTestId('open-segment-entry-intervention-0').click()
   await expect(page.getByTestId('activity-editor')).toBeVisible()
-  await expect(page.getByTestId('activity-kind')).toHaveText('Segment')
 })
 
-test('activities are ordered on the intervention', async ({ page }) => {
-  await projectWithProcessActivity(page, 'Order guideline')
-  await page.getByTestId('add-process').click()
-  await page.getByTestId('new-segment-process').selectOption('triage')
-  await page.getByTestId('create-segment').click()
-  await page.getByTestId('nav-overview').click()
+test('segments are numbered and ordered within their process', async ({ page }) => {
+  await projectWithActivity(page, 'Order guideline')
+  await addActivity(page, 'Triage again')
 
   await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process-2')
+  // A row picks its process first, and lands at its place in the run order.
+  await addSegment(page, 'triage-again', { process: 'registration' })
+  await addSegment(page, 'triage')
+  await addSegment(page, 'triage-again')
 
-  const listed = page.getByTestId('iv-activities-intervention').getByRole('listitem')
-  await expect(listed.first()).toHaveAttribute(
-    'data-testid',
-    'intervention-intervention-activity-triage-process',
-  )
+  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('100')
+  await expect(page.getByTestId('segment-number-intervention-1')).toHaveText('101')
+  await expect(page.getByTestId('segment-number-intervention-2')).toHaveText('300')
+  await expect(page.getByTestId('segment-process-intervention-2')).toHaveValue('registration')
 
-  await page.getByTestId('move-down-intervention-triage-process').click()
-  await expect(listed.first()).toHaveAttribute(
-    'data-testid',
-    'intervention-intervention-activity-triage-process-2',
-  )
+  await page.getByTestId('segment-down-intervention-0').click()
+  await expect(page.getByTestId('segment-activity-intervention-0')).toHaveValue('triage-again')
+  await expect(page.getByTestId('segment-number-intervention-0')).toHaveText('100')
+  // Down stops at the end of the process: registration is not crossed.
+  await expect(page.getByTestId('segment-down-intervention-1')).toBeDisabled()
 })
 
 // fix/20261207-follow-up-start-lost.md
 test('edits an event start in the intervention settings and it survives a reload', async ({
   page,
 }) => {
-  await projectWithProcessActivity(page, 'Event start guideline')
+  await projectWithActivity(page, 'Event start guideline')
   await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page)
-  await pickActivity(page, 'add-activity-to-intervention', 'triage-process')
+  await addSegment(page, 'triage')
   await closeEditor(page)
 
   await page.getByTestId('add-intervention').click()
-  await openSegmentPicker(page, 'intervention-2')
-  await pickActivity(page, 'add-activity-to-intervention-2', 'triage-process')
+  await addSegment(page, 'triage', { iv: 'intervention-2' })
 
   await expect(page.getByTestId('iv-on-demand-intervention-2')).toBeChecked()
   await page.getByTestId('iv-es-add-intervention-2').click()

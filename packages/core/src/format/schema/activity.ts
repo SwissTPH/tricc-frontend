@@ -235,6 +235,9 @@ export const activitySchema = z
     id: z.string().min(1),
     name: z.string().min(1).optional(),
     title: localizedTextSchema.optional(),
+    /** Free tags; a CPG process name is a process label (tricc#207 §2.1). */
+    labels: z.union([z.array(z.string()), z.string()]).optional(),
+    /** The process of a page rooted by `start`: kept as written (contract C3). */
     process: z.string().optional(),
     /** CQL. `tricc_oo` reads a string; the older `{intent, expression}` form is still read. */
     applicability: expressionSchema.optional(),

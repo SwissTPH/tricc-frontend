@@ -1,11 +1,12 @@
 import * as Y from 'yjs'
-import type { Activity, ActivityUi } from '../../model/types.js'
+import type { Activity, ActivityUi, SegmentEntry } from '../../model/types.js'
 import { activityToY } from '../codec.js'
 import { paramConceptCode } from '../../params/sync.js'
 import { calculateCodeSystem } from '../../terminology/dictionaries.js'
 import { expressionToY, localizedToY, setPlain, setScalar, updateLocalized } from '../ytypes.js'
 import type { Expression } from '../../format/schema/expression.js'
 import type { LocalizedText } from '../../format/schema/localized.js'
+import { normalizeLabels } from '../../model/labels.js'
 import { activitiesY, isCall, activityY } from './context.js'
 import { syncParams, moveParamConcept, ownConcepts, paramView, type BeforeView } from './params.js'
 
@@ -28,6 +29,14 @@ export function deleteActivity(
 ): void {
   const before = beforeView()
   for (const iv of doc.getMap<Y.Map<unknown>>('interventions').values()) {
+    // A segment row naming the activity goes with it (a dispatch row keeps its table).
+    const segments = iv.get('segments') as SegmentEntry[] | undefined
+    if (segments?.some((s) => s.activity === activityId))
+      setPlain(
+        iv,
+        'segments',
+        segments.filter((s) => s.activity !== activityId),
+      )
     const refs = iv.get('activities') as Y.Array<Y.Map<unknown>> | undefined
     if (!refs) continue
     for (let i = refs.length - 1; i >= 0; i--) {
@@ -45,6 +54,17 @@ export function setActivityTitle(doc: Y.Doc, activityId: string, title: Localize
   else a.set('title', localizedToY(title))
 }
 
+export function setActivityLabels(
+  doc: Y.Doc,
+  activityId: string,
+  labels: string[] | undefined,
+): void {
+  const a = activityY(doc, activityId)
+  const clean = normalizeLabels(labels ?? [])
+  setPlain(a, 'labels', clean.length ? clean : undefined)
+}
+
+/** The `process` of a page rooted by `start` (contract C3); undefined removes it. */
 export function setActivityProcess(
   doc: Y.Doc,
   activityId: string,

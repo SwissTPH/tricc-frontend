@@ -165,6 +165,37 @@ describe('decision tables view', () => {
     expect(table(h)?.rules.map((r) => r[2])).toEqual(['2.5', '1.7', '0.4', '1.2'])
   })
 
+  it('picks the activity of a dispatch table cell from the project activities', async () => {
+    const project = seed()
+    project.decisionTables = {
+      ...project.decisionTables,
+      registration_variant: {
+        id: 'registration_variant',
+        hitPolicy: 'first',
+        inputs: [{ name: 'output', type: 'string' }],
+        outputs: [{ name: 'target', type: 'activity' }],
+        rules: [
+          ["'cht'", 'gone'],
+          ['-', 'null'],
+        ],
+      },
+    }
+    const h = await harness(project)
+    renderWith(h, 'registration_variant')
+    // The input cell stays a text field; the activity cell is a picker.
+    expect(screen.getByTestId('table-cell-0-0').tagName).toBe('INPUT')
+    const cell = screen.getByTestId('table-cell-0-1')
+    expect(cell.tagName).toBe('SELECT')
+    // A value that names no activity is kept and shown as unknown until changed.
+    expect(cell).toHaveValue('gone')
+    expect(within(cell).getByRole('option', { name: 'gone (unknown)' })).toBeInTheDocument()
+    expect(screen.getByTestId('table-cell-1-1')).toHaveValue('null')
+    fireEvent.change(cell, { target: { value: 'treat' } })
+    expect(table(h, 'registration_variant')?.rules[0]).toEqual(["'cht'", 'treat'])
+    fireEvent.change(screen.getByTestId('table-cell-0-1'), { target: { value: 'null' } })
+    expect(table(h, 'registration_variant')?.rules[0]).toEqual(["'cht'", 'null'])
+  })
+
   it('shows the matching rows and the result per hit policy', async () => {
     const user = userEvent.setup()
     const h = await harness()
