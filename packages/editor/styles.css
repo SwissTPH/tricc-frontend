@@ -9,8 +9,8 @@
 :root {
   /* Shared dialog width: 900px, never wider than the screen minus a 16px gutter on each
      side. Dialogs are portalled to <body>, so these live on :root. */
-  --tricc-modal-width: min(900px, calc(100vw - 32px));
-  --tricc-modal-width-wide: min(900px, calc(100vw - 32px));
+  --tricc-modal-width: min(1800px, calc(100vw - 32px));
+  --tricc-modal-width-wide: min(1800px, calc(100vw - 32px));
 }
 
 .tricc-editor {
@@ -4325,4 +4325,15 @@ figcaption .tricc-activity-diff--removed {
 .tricc-table-grid__activity {
   width: 100%;
   min-width: 12em;
+}
+
+/* Project settings in tabs: the bar under the header, one panel at a time. */
+.tricc-library-modal__card [data-testid='project-settings-tabs'] {
+  margin-bottom: 12px;
+}
+.tricc-project-settings__panel[hidden] {
+  display: none;
+}
+.tricc-project-settings__panel {
+  min-height: 240px;
 }
