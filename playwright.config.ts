@@ -22,6 +22,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: 'http://localhost:4173',
+    // The app's service worker (offline, feature/20261223-offline-building-blocks.md) would
+    // answer requests before page.route mocks see them (GitHub, the platform). Only
+    // offline.spec.ts lets it run.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
   },
