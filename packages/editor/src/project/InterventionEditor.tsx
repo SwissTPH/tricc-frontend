@@ -320,8 +320,11 @@ export function InterventionDialog({
                             disabled={index === 0}
                             onClick={() =>
                               update({
-                                activities: moveProcess(intervention.activities, ref.ref, -1, (id) =>
-                                  isListedProcess(project, id),
+                                activities: moveProcess(
+                                  intervention.activities,
+                                  ref.ref,
+                                  -1,
+                                  (id) => isListedProcess(project, id),
                                 ),
                               })
                             }

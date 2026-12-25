@@ -220,6 +220,7 @@ test('activities are one list, and a process label marks where an activity can s
   await page.getByTestId('nav-overview').click()
   await page.getByTestId('add-intervention').click()
   await openEditor(page)
+  await openTab(page, 'segments')
   await page.getByTestId('add-process-to-intervention').click()
   await page.getByTestId('segment-process-intervention-0').selectOption('triage')
   await expect(
@@ -262,6 +263,7 @@ test('the intervention table lists segments as sub-rows, filters, and opens one'
   await page.getByTestId('add-intervention').click()
   await page.getByTestId('add-intervention').click()
   await addSegment(page, 'triage')
+  await openTab(page, 'general')
   await page.getByTestId('iv-labels-intervention').fill('malaria,')
   await closeEditor(page)
 
