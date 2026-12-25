@@ -14,7 +14,14 @@ import {
   type Project,
   unassignedActivities,
 } from '@tricc/core'
-import { useCanWrite, useCapability, useMutate, useProjectSnapshot } from '../runtime/context.js'
+import {
+  useCanWrite,
+  useCapability,
+  useMutate,
+  useProjectSnapshot,
+  useRuntime,
+} from '../runtime/context.js'
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs.js'
 import { InterventionTable } from './InterventionTable.js'
 import { BinIcon, CloseIcon, ConfirmDelete, GearIcon } from '../components/Dialog.js'
 import { AliasSettings } from '../tables/AliasSettings.js'
@@ -621,6 +628,21 @@ interface SettingsDraft {
   audit: boolean
 }
 
+/**
+ * The tabs of Project settings, in order. Every panel stays mounted (only hidden), so a draft
+ * typed in one tab is kept while another is open, and Save saves them all.
+ */
+const SETTINGS_TABS = [
+  ['general', 'General'],
+  ['languages', 'Languages'],
+  ['discussions', 'Discussions'],
+  ['tables', 'Table aliases'],
+  ['audit', 'Audit log'],
+  ['sharing', 'Sharing'],
+] as const
+
+type SettingsTab = (typeof SETTINGS_TABS)[number][0]
+
 /** Language codes offered in Project settings; any other BCP 47 code can be typed. */
 const COMMON_LANGUAGES = ['en', 'fr', 'es', 'pt', 'ar', 'sw', 'am', 'ha', 'ln', 'rw', 'so', 'wo']
 
@@ -645,6 +667,10 @@ function ProjectSettings({
   const [owner, setOwner] = useState(project.owner?.name ?? '')
   const [languages, setLanguages] = useState<string[]>(project.languages.available)
   const [audit, setAudit] = useState(project.audit === true)
+  const [tab, setTab] = useState<SettingsTab>('general')
+  // Sharing has its own tab only on a host that shares projects (the platform).
+  const sharing = Boolean(useRuntime().sharing)
+  const settingsTabs = SETTINGS_TABS.filter(([key]) => key !== 'sharing' || sharing)
   const inputRef = useRef<HTMLInputElement>(null)
   const name = title.trim()
   const suggestions = useMemo(
@@ -710,79 +736,150 @@ function ProjectSettings({
             {actions}
           </div>
         )}
-        <label htmlFor="project-title">Name</label>
-        <Input
-          ref={inputRef}
-          id="project-title"
-          data-testid="project-title"
-          value={title}
-          disabled={readOnly}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <p>Shown in your project list and saved as the project title in tricc.yaml.</p>
-        <label htmlFor="project-code">Code</label>
-        <Input
-          id="project-code"
-          data-testid="project-code"
-          value={code}
-          disabled={readOnly}
-          placeholder="e.g. IMCI-2026"
-          onChange={(e) => setCode(e.target.value)}
-        />
-        <div className="tricc-project-settings__labels">
-          <LabelsField
-            size="small"
-            value={labels}
-            onChange={setLabels}
-            suggestions={suggestions}
+        <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTab)}>
+          <TabsList aria-label="Project settings" data-testid="project-settings-tabs">
+            {settingsTabs.map(([key, label]) => (
+              <TabsTrigger
+                key={key}
+                value={key}
+                id={`project-settings-tab-${key}`}
+                aria-controls={`project-settings-panel-${key}`}
+                data-testid={`project-settings-tab-${key}`}
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div
+          role="tabpanel"
+          id="project-settings-panel-general"
+          aria-labelledby="project-settings-tab-general"
+          className="tricc-project-settings__panel"
+          data-testid="project-settings-panel-general"
+          hidden={tab !== 'general'}
+        >
+          <label htmlFor="project-title">Name</label>
+          <Input
+            ref={inputRef}
+            id="project-title"
+            data-testid="project-title"
+            value={title}
             disabled={readOnly}
-            testId="project-labels"
+            onChange={(e) => setTitle(e.target.value)}
           />
-        </div>
-        <label htmlFor="project-owner">Owner</label>
-        <Input
-          id="project-owner"
-          data-testid="project-owner"
-          value={owner}
-          disabled={readOnly}
-          onChange={(e) => setOwner(e.target.value)}
-        />
-        <p>Labels and owner help find the project while authoring; tricc_oo ignores them.</p>
-        <div className="tricc-project-settings__labels">
-          <LabelsField
-            size="small"
-            label="Languages"
-            helperText="Language codes such as fr or sw, separated with a comma."
-            value={languages}
-            onChange={(next) =>
-              setLanguages([lang, ...next.map((l) => l.trim()).filter((l) => l && l !== lang)])
-            }
-            suggestions={COMMON_LANGUAGES.filter((l) => !languages.includes(l))}
+          <p>Shown in your project list and saved as the project title in tricc.yaml.</p>
+          <label htmlFor="project-code">Code</label>
+          <Input
+            id="project-code"
+            data-testid="project-code"
+            value={code}
             disabled={readOnly}
-            testId="project-languages"
+            placeholder="e.g. IMCI-2026"
+            onChange={(e) => setCode(e.target.value)}
           />
-        </div>
-        <p>
-          Each language gets a tab in the concept texts. The default language ({lang}) stays first;
-          removing a language keeps its texts.
-        </p>
-        <label className="tricc-project-settings__check">
-          <input
-            type="checkbox"
-            data-testid="project-audit"
-            checked={audit}
+          <div className="tricc-project-settings__labels">
+            <LabelsField
+              size="small"
+              value={labels}
+              onChange={setLabels}
+              suggestions={suggestions}
+              disabled={readOnly}
+              testId="project-labels"
+            />
+          </div>
+          <label htmlFor="project-owner">Owner</label>
+          <Input
+            id="project-owner"
+            data-testid="project-owner"
+            value={owner}
             disabled={readOnly}
-            onChange={(e) => setAudit(e.target.checked)}
-          />{' '}
-          Keep an audit log of changes
-        </label>
-        <p>
-          Records who changed which question, concept, table or setting, when, and its value before
-          and after, in the project&apos;s audit folder.
-        </p>
-        <LabelSettings />
-        <AliasSettings />
-        <SharingSettings action={shareAction} />
+            onChange={(e) => setOwner(e.target.value)}
+          />
+          <p>Labels and owner help find the project while authoring; tricc_oo ignores them.</p>
+        </div>
+        <div
+          role="tabpanel"
+          id="project-settings-panel-languages"
+          aria-labelledby="project-settings-tab-languages"
+          className="tricc-project-settings__panel"
+          data-testid="project-settings-panel-languages"
+          hidden={tab !== 'languages'}
+        >
+          <div className="tricc-project-settings__labels">
+            <LabelsField
+              size="small"
+              label="Languages"
+              helperText="Language codes such as fr or sw, separated with a comma."
+              value={languages}
+              onChange={(next) =>
+                setLanguages([lang, ...next.map((l) => l.trim()).filter((l) => l && l !== lang)])
+              }
+              suggestions={COMMON_LANGUAGES.filter((l) => !languages.includes(l))}
+              disabled={readOnly}
+              testId="project-languages"
+            />
+          </div>
+          <p>
+            Each language gets a tab in the concept texts. The default language ({lang}) stays first;
+            removing a language keeps its texts.
+          </p>
+        </div>
+        <div
+          role="tabpanel"
+          id="project-settings-panel-discussions"
+          aria-labelledby="project-settings-tab-discussions"
+          className="tricc-project-settings__panel"
+          data-testid="project-settings-panel-discussions"
+          hidden={tab !== 'discussions'}
+        >
+          <LabelSettings />
+        </div>
+        <div
+          role="tabpanel"
+          id="project-settings-panel-tables"
+          aria-labelledby="project-settings-tab-tables"
+          className="tricc-project-settings__panel"
+          data-testid="project-settings-panel-tables"
+          hidden={tab !== 'tables'}
+        >
+          <AliasSettings />
+        </div>
+        <div
+          role="tabpanel"
+          id="project-settings-panel-audit"
+          aria-labelledby="project-settings-tab-audit"
+          className="tricc-project-settings__panel"
+          data-testid="project-settings-panel-audit"
+          hidden={tab !== 'audit'}
+        >
+          <label className="tricc-project-settings__check">
+            <input
+              type="checkbox"
+              data-testid="project-audit"
+              checked={audit}
+              disabled={readOnly}
+              onChange={(e) => setAudit(e.target.checked)}
+            />{' '}
+            Keep an audit log of changes
+          </label>
+          <p>
+            Records who changed which question, concept, table or setting, when, and its value before
+            and after, in the project&apos;s audit folder.
+          </p>
+        </div>
+        {sharing && (
+          <div
+            role="tabpanel"
+            id="project-settings-panel-sharing"
+            aria-labelledby="project-settings-tab-sharing"
+            className="tricc-project-settings__panel"
+            data-testid="project-settings-panel-sharing"
+            hidden={tab !== 'sharing'}
+          >
+            <SharingSettings action={shareAction} />
+          </div>
+        )}
         <div className="tricc-library-modal__actions">
           {!readOnly && (
             <Button size="sm" type="submit" data-testid="project-settings-save" disabled={!name}>
