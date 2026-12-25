@@ -821,8 +821,8 @@ function ProjectSettings({
             />
           </div>
           <p>
-            Each language gets a tab in the concept texts. The default language ({lang}) stays first;
-            removing a language keeps its texts.
+            Each language gets a tab in the concept texts. The default language ({lang}) stays
+            first; removing a language keeps its texts.
           </p>
         </div>
         <div
@@ -864,8 +864,8 @@ function ProjectSettings({
             Keep an audit log of changes
           </label>
           <p>
-            Records who changed which question, concept, table or setting, when, and its value before
-            and after, in the project&apos;s audit folder.
+            Records who changed which question, concept, table or setting, when, and its value
+            before and after, in the project&apos;s audit folder.
           </p>
         </div>
         {sharing && (

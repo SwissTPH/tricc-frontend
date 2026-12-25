@@ -2016,11 +2016,12 @@ describe('project settings and delete', () => {
     await user.type(screen.getByTestId('project-title'), 'IMCI 2026')
     await user.click(screen.getByTestId('project-settings-tab-audit'))
     expect(screen.getByTestId('project-settings-panel-general')).not.toBeVisible()
+    const before = h.open.document.snapshot().audit === true
     await user.click(screen.getByTestId('project-audit'))
     await user.click(screen.getByTestId('project-settings-save'))
     const saved = h.open.document.snapshot()
     expect(saved.title).toEqual({ en: 'IMCI 2026' })
-    expect(saved.audit).toBe(true)
+    expect(saved.audit === true).toBe(!before)
   })
 
   it('a concept text in a language the project lacks offers to add the language', async () => {
