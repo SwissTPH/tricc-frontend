@@ -32,3 +32,25 @@ Three-way merging of long texts line by line; editing the guideline side.
 ### Tests
 - Unit: the filter shows only conflicts and their groups, and the count; an inline edit that makes the proposal equal to the guideline removes the conflict from the plan; an edit that differs turns it into a plain change; the actions are hidden on a read-only proposal.
 - E2E: a proposal with a conflict among other changes: tick the filter, edit the proposal's label in place, merge; and "Open in the proposal" then back.
+
+## Decisions
+
+Taken while implementing, on points the RFC left open (to confirm in review):
+
+- 2026-12-26: saving an inline edit also moves that element's base in the proposal to the
+  guideline's value now (`resolveInProposal` in `@tricc/core`, `ProposalsApi.resolve`): the
+  proposal then reads "from the guideline as it is, to this". Equal to the guideline, the element
+  leaves the plan; different, it is a plain change (`take`) merged as edited. Without this a
+  different value would stay a conflict.
+- 2026-12-26: the editable parts are the element's title, name, label, display, definition, text,
+  hint, help, link condition, the CQL of relevance / calculation / expression / constraint, the
+  constraint message (default language), each option's label and a concept's designations; a
+  plain-text element (a library entry) is one text. An empty text removes the part. Nothing
+  editable (a picture, the project id): only "Open in the proposal".
+- 2026-12-26: "Open in the proposal" is offered for nodes, links, activities (groups and notes open
+  their activity), concepts, dictionaries, decision tables and interventions. The band then has
+  **Back to the review**: the review comes back with its tab, filter and selected item, in the mode
+  it was opened from (the guideline, or the proposal). An edit made on the canvas does not move
+  the base: the item stays a conflict unless it now equals the guideline.
+- 2026-12-26: the checkbox is always shown, with the count of conflicts (decided or not); ticked
+  with nothing to show, the list says "No conflicts left.".
