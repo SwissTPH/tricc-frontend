@@ -5,6 +5,16 @@ import { expect, test } from '@playwright/test'
  * local app starts again without a connection.
  */
 
+// The one spec that needs the service worker (playwright.config.ts blocks it elsewhere).
+test.use({ serviceWorkers: 'allow' })
+
+// Playwright's WebKit cannot reload a page offline through a service worker ("WebKit encountered
+// an internal error"): this runs on Chrome and Edge only.
+test.skip(
+  ({ browserName }) => browserName === 'webkit',
+  'reloading offline through a service worker is not supported by Playwright WebKit',
+)
+
 test('the app starts offline once it has been opened', async ({ page, context }) => {
   await page.goto('/')
   await expect(page.getByTestId('new-project')).toBeVisible()
