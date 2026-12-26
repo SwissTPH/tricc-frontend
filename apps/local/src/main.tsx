@@ -7,10 +7,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, HashRouter } from 'react-router-dom'
 import { DrawTriccThemeProvider } from '@tricc/editor'
+import { registerAppShell } from '@tricc/app-shell'
 import { App } from './App.js'
 import { createLocalRuntime } from './adapters.js'
 
 const local = createLocalRuntime()
+
+// Once opened, the app starts without a connection too (no-op in `vite dev`).
+void registerAppShell(import.meta.env.BASE_URL)
 
 // Static hosts without a fallback route (GitHub Pages) cannot serve `/project/…` on reload,
 // so that build keeps the route in the hash instead.

@@ -1,4 +1,5 @@
-import type { CapabilitySet } from '../ports/identity.js'
+import { GUIDELINE_WRITE_CAPABILITIES, type CapabilitySet } from '../ports/identity.js'
+import { REVIEW_CAPABILITIES } from '../document/doc.js'
 import type { Proposal } from './types.js'
 
 /**
@@ -31,4 +32,25 @@ export function canPropose(capabilities: CapabilitySet): boolean {
 export function branchCapabilities(capabilities: CapabilitySet): CapabilitySet {
   if (!capabilities.has('proposal.write')) return capabilities
   return new Set([...capabilities, 'project.write', 'terminology.write']) as CapabilitySet
+}
+
+/**
+ * How an author works on a guideline (feature/20261223-offline-building-blocks.md §1 C): `live`
+ * changes it directly, `proposal` only through proposals, `read` changes nothing and discusses.
+ */
+export type EditMode = 'live' | 'proposal' | 'read'
+
+/**
+ * The capabilities on the guideline in `mode`: `live` as given; `proposal` without the direct
+ * writes on the guideline, keeping `proposal.write` (so `branchCapabilities` gives the writes
+ * back on a branch only); `read` what a reviewer has (`REVIEW_CAPABILITIES`), never more than
+ * given.
+ */
+export function capabilitiesFor(mode: EditMode, capabilities: CapabilitySet): CapabilitySet {
+  if (mode === 'live') return capabilities
+  if (mode === 'proposal')
+    return new Set(
+      [...capabilities].filter((c) => !GUIDELINE_WRITE_CAPABILITIES.includes(c)),
+    ) as CapabilitySet
+  return new Set([...capabilities].filter((c) => REVIEW_CAPABILITIES.has(c))) as CapabilitySet
 }

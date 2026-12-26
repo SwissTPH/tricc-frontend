@@ -184,6 +184,30 @@ describe('Sharing settings', () => {
       'https://example.org/invite/',
     )
   })
+  it('gives the project to one of my organisations, or to none, and says so in tricc.yaml', async () => {
+    const { runtime, project, sharing } = await setup()
+    sharing.ownOrganisations.push({ id: 'o-moh', name: 'MoH' })
+    renderSharing(runtime, project)
+    const owner = (await screen.findByTestId('sharing-org-owner')) as HTMLSelectElement
+    const names = () => [...owner.options].map((o) => o.text)
+    await waitFor(() => expect(names()).toEqual(['None (personal)', 'Org', 'MoH']))
+    expect(owner.value).toBe('o')
+    fireEvent.change(owner, { target: { value: 'o-moh' } })
+    await waitFor(() => expect(sharing.organisation?.id).toBe('o-moh'))
+    expect(project.document.snapshot().owner).toEqual({ id: 'o-moh', name: 'MoH' })
+    await waitFor(() => expect(screen.getByLabelText('All members of MoH')).toBeTruthy())
+    fireEvent.change(screen.getByTestId('sharing-org-owner'), { target: { value: '' } })
+    await waitFor(() => expect(sharing.organisation).toBeUndefined())
+    expect(project.document.snapshot().owner).toBeUndefined()
+  })
+
+  it('has no organisation owner picker when the port cannot move projects', async () => {
+    const { runtime, project, sharing } = await setup()
+    Object.assign(sharing, { setOrganisation: undefined })
+    renderSharing(runtime, project)
+    await screen.findByTestId('sharing-org-access')
+    expect(screen.queryByTestId('sharing-org-owner')).toBeNull()
+  })
 })
 
 describe('proposal.write inside a branch', () => {

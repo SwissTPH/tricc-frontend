@@ -69,4 +69,11 @@ export interface SharingPort {
   setOrgAccess(projectId: string, role: SharingRole | null): Promise<void>
   setRole(projectId: string, userId: string, role: SharingRole): Promise<void>
   remove(projectId: string, userId: string): Promise<void>
+  /**
+   * The organisations the caller can give the project to: their own. Optional: a host without
+   * organisations leaves it out, and the Organisation owner picker is not shown.
+   */
+  organisations?(projectId: string): Promise<{ id: string; name: string }[]>
+  /** Give the project to an organisation, or to none (`null`: personal). The server checks who may. */
+  setOrganisation?(projectId: string, organisationId: string | null): Promise<void>
 }

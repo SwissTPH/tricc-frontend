@@ -100,6 +100,7 @@ export {
   type ProjectDocumentOptions,
   type Unsubscribe,
 } from './document/doc.js'
+export { ChangeHeldError, isChangeHeld } from './document/errors.js'
 export { Mutations } from './document/mutations/index.js'
 export { UndoController } from './document/undo.js'
 export { LOCAL_ORIGIN } from './document/codec.js'
