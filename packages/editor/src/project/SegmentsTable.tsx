@@ -1,9 +1,10 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import {
   activityKind,
   activityProcesses,
   buildForOutput,
   dispatchTargets,
+  incompleteSegmentIssue,
   isDispatchTable,
   outputContexts,
   insertSegment,
@@ -66,6 +67,12 @@ export function starterDispatchTable(
  * tricc_oo's resolution (contract C1, C8): the rows each dispatch takes are highlighted, an on / off
  * or switch segment is marked conditional, and what that output does not build (rows left out,
  * activities whose applicability is false for it) is dimmed.
+ *
+ * **Add segment** opens a draft row, held here and marked new (fix/20261226-segment-row-
+ * incomplete.md): it is written only once it runs an activity or a dispatch table, so the project
+ * never gets a row that runs nothing (`E_SEGMENT_ENTRY`). Escape, its bin or closing the dialog
+ * drops it; one draft at a time. A row of the project that runs nothing (hand-edited, older
+ * editor) is marked invalid on its row and keeps its pickers.
  */
 export function SegmentsTable({
   intervention,
@@ -73,12 +80,15 @@ export function SegmentsTable({
   readOnly,
   onChange,
   onOpen,
+  startWithDraft = false,
 }: {
   intervention: Intervention
   project: Project
   readOnly: boolean
   onChange: (segments: SegmentEntry[] | undefined) => void
   onOpen?: (activityId: string) => void
+  /** Open with a draft row (segments turned on by Add segment, contract C5). */
+  startWithDraft?: boolean
 }) {
   const id = intervention.id
   const mutate = useMutate()
@@ -87,6 +97,20 @@ export function SegmentsTable({
   /** The row whose settings are open: follows its row when rows move or go (by identity). */
   const [argsOpen, setArgsOpen] = useState<number | null>(null)
   const [outputKey, setOutputKey] = useState('')
+  /** The row being added, not in the project yet (null: none). */
+  const [draft, setDraft] = useState<Draft | null>(startWithDraft ? { kind: 'activity' } : null)
+  /** Bumped to move the focus to the draft row. */
+  const [focusDraft, setFocusDraft] = useState(startWithDraft ? 1 : 0)
+  const draftRow = useRef<HTMLTableRowElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (focusDraft > 0) draftRow.current?.querySelector('select')?.focus()
+  }, [focusDraft])
+  /**
+   * A dispatch row switched to Activity: it keeps its table until an activity is picked (so it is
+   * never left with neither). Cleared by any write.
+   */
+  const [activityPending, setActivityPending] = useState<number | null>(null)
   const cells = useLang()?.parseTableCell
   const outputs = useMemo(() => outputContexts(project), [project])
   const output = outputs.find((o) => o.key === outputKey)
@@ -101,7 +125,45 @@ export function SegmentsTable({
    */
   const set = (next: SegmentEntry[], moved: (index: number) => number | undefined = (i) => i) => {
     setArgsOpen((open) => (open === null ? null : (moved(open) ?? null)))
+    setActivityPending(null)
     onChange(next.length > 0 ? next : undefined)
+  }
+  const addDraft = () => {
+    setDraft((d) => d ?? { kind: 'activity' })
+    setFocusDraft((n) => n + 1)
+  }
+  const discardDraft = () => {
+    setDraft(null)
+    addButton.current?.focus()
+  }
+  /** The draft runs something: write it where its process runs, and the draft is gone. */
+  const commitDraft = (entry: SegmentEntry) => {
+    const next = insertSegment(segments, entry, project)
+    const at = next.indexOf(entry)
+    setDraft(null)
+    set(next, (i) => (i >= at ? i + 1 : i))
+  }
+  /** The draft runs a new dispatch table (that runs nothing yet): both written in one undo step. */
+  const commitDraftWithNewTable = (process: string | undefined) => {
+    const table = starterDispatchTable(project, undefined)
+    const entry: SegmentEntry = {
+      ...(process ? { process } : {}),
+      dispatch: table.id,
+      inputs: { output: 'Output()' },
+    }
+    const withTable = {
+      ...project,
+      decisionTables: { ...project.decisionTables, [table.id]: table },
+    }
+    const next = insertSegment(segments, entry, withTable)
+    const at = next.indexOf(entry)
+    setDraft(null)
+    setArgsOpen((open) => (open === null ? null : open >= at ? open + 1 : open))
+    setActivityPending(null)
+    mutate((tx) => {
+      tx.addDecisionTable(table)
+      tx.updateIntervention({ ...intervention, segments: next })
+    })
   }
   /**
    * Start a dispatch table for row `index` and run it there, in one undo step. The table has one
@@ -114,6 +176,7 @@ export function SegmentsTable({
     const next: SegmentEntry = { ...entry, dispatch: table.id, inputs: { output: 'Output()' } }
     delete next.activity
     delete next.args
+    setActivityPending(null)
     mutate((tx) => {
       tx.addDecisionTable(table)
       tx.updateIntervention({
@@ -174,7 +237,7 @@ export function SegmentsTable({
           Not built for {build.output}: {build.dropped.join(', ')}
         </p>
       )}
-      {rows.length === 0 ? (
+      {rows.length === 0 && !(draft && !readOnly) ? (
         <p data-testid={`iv-no-segments-${id}`}>No segments yet.</p>
       ) : (
         <table className="tricc-segments__table">
@@ -204,7 +267,9 @@ export function SegmentsTable({
               const built = build?.rows.find((r) => r.index === index)
               const runs = (built?.activities.length ?? 0) > 0
               const messages = build?.messages.filter((m) => m.index === index) ?? []
-              const isDispatch = entry.dispatch !== undefined
+              const isDispatch = entry.dispatch !== undefined && activityPending !== index
+              // A row that runs nothing (E_SEGMENT_ENTRY): marked here, not only in the issues.
+              const incomplete = incompleteSegmentIssue(id, entry, index)
               return (
                 <Fragment key={key}>
                   <tr
@@ -212,6 +277,8 @@ export function SegmentsTable({
                     data-built={build ? String(runs) : undefined}
                     data-conditional={built?.conditional ? 'true' : undefined}
                     className={build && !runs ? 'tricc-dimmed' : undefined}
+                    aria-invalid={incomplete ? true : undefined}
+                    title={incomplete?.message}
                   >
                     <td data-testid={`segment-number-${key}`}>
                       {row.number ?? '—'}
@@ -248,17 +315,17 @@ export function SegmentsTable({
                         value={isDispatch ? 'dispatch' : 'activity'}
                         disabled={readOnly}
                         onChange={(e) => {
-                          const next: SegmentEntry = { ...entry }
-                          delete next.args
-                          if (e.target.value === 'dispatch') {
-                            // No dispatch table yet: start one from this row (never `dispatch: ''`).
-                            if (!dispatchTables[0]) return addDispatchTable(index, entry)
-                            delete next.activity
-                            next.dispatch = dispatchTables[0]
-                          } else {
-                            delete next.dispatch
-                            delete next.inputs
+                          if (e.target.value === 'activity') {
+                            // The table stays until an activity is picked (never neither).
+                            if (entry.dispatch !== undefined) setActivityPending(index)
+                            return
                           }
+                          if (activityPending === index) return setActivityPending(null)
+                          // No dispatch table yet: start one from this row (never `dispatch: ''`).
+                          if (!dispatchTables[0]) return addDispatchTable(index, entry)
+                          const next: SegmentEntry = { ...entry, dispatch: dispatchTables[0] }
+                          delete next.args
+                          delete next.activity
                           replace(index, next, false)
                         }}
                       >
@@ -308,11 +375,11 @@ export function SegmentsTable({
                           disabled={readOnly}
                           testId={`segment-activity-${key}`}
                           onChange={(activity) => {
-                            const next: SegmentEntry = { ...entry }
-                            if (activity) next.activity = activity
-                            else delete next.activity
-                            // Another activity has other settings.
+                            const next: SegmentEntry = { ...entry, activity }
+                            // Another activity has other settings; a former dispatch goes.
                             delete next.args
+                            delete next.dispatch
+                            delete next.inputs
                             replace(index, next, !entry.process)
                           }}
                         />
@@ -422,6 +489,19 @@ export function SegmentsTable({
                 </Fragment>
               )
             })}
+            {draft && !readOnly && (
+              <DraftRow
+                rowRef={draftRow}
+                id={id}
+                project={project}
+                draft={draft}
+                dispatchTables={dispatchTables}
+                onDraft={setDraft}
+                onDiscard={discardDraft}
+                onCommit={commitDraft}
+                onNewTable={commitDraftWithNewTable}
+              />
+            )}
           </tbody>
         </table>
       )}
@@ -445,17 +525,148 @@ export function SegmentsTable({
       )}
       {!readOnly && (
         <Button
+          ref={addButton}
           variant="outline"
           size="sm"
           type="button"
           data-testid={`add-process-to-${id}`}
-          onClick={() => set([...segments, {}])}
+          title={
+            draft ? 'Finish the new segment: choose an activity or a dispatch table' : undefined
+          }
+          onClick={addDraft}
         >
           <Icon name="add" size={18} />
           Add segment
         </Button>
       )}
     </div>
+  )
+}
+
+/** A segment row being added: what is chosen so far, not in the project yet. */
+interface Draft {
+  process?: string
+  kind: 'activity' | 'dispatch'
+}
+
+/**
+ * The draft row at the end of the Segments table, marked new: its process, then an activity or a
+ * dispatch table. Choosing either writes the row (`onCommit`, `onNewTable`); Escape or its bin
+ * drops it.
+ */
+function DraftRow({
+  rowRef,
+  id,
+  project,
+  draft,
+  dispatchTables,
+  onDraft,
+  onDiscard,
+  onCommit,
+  onNewTable,
+}: {
+  rowRef: Ref<HTMLTableRowElement>
+  id: string
+  project: Project
+  draft: Draft
+  dispatchTables: string[]
+  onDraft: (draft: Draft) => void
+  onDiscard: () => void
+  onCommit: (entry: SegmentEntry) => void
+  onNewTable: (process: string | undefined) => void
+}) {
+  const key = `${id}-new`
+  const own = draft.process ? { process: draft.process } : {}
+  return (
+    <tr
+      ref={rowRef}
+      className="tricc-segments__draft"
+      data-testid={`segment-row-${key}`}
+      data-draft="true"
+      title="New segment: saved once it runs an activity or a dispatch table"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        // Drops the draft only, not the dialog around it.
+        e.preventDefault()
+        e.stopPropagation()
+        onDiscard()
+      }}
+    >
+      <td>
+        <span className="tricc-segments__new" data-testid={`segment-new-${id}`}>
+          new
+        </span>
+      </td>
+      <td>
+        <ProcessSelect
+          processes={project.processes}
+          value={draft.process}
+          fromActivity={undefined}
+          disabled={false}
+          testId={`segment-process-${key}`}
+          onChange={(process) => onDraft({ ...draft, process })}
+        />
+      </td>
+      <td>
+        <select
+          data-testid={`segment-kind-${key}`}
+          aria-label="Runs an activity or a dispatch"
+          value={draft.kind}
+          onChange={(e) =>
+            onDraft({ ...draft, kind: e.target.value === 'dispatch' ? 'dispatch' : 'activity' })
+          }
+        >
+          <option value="activity">Activity</option>
+          <option value="dispatch">Dispatch</option>
+        </select>
+        {draft.kind === 'dispatch' ? (
+          <select
+            data-testid={`segment-dispatch-${key}`}
+            aria-label="Dispatch table"
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return
+              if (e.target.value === NEW_TABLE) return onNewTable(draft.process)
+              onCommit({ ...own, dispatch: e.target.value })
+            }}
+          >
+            <option value="">Choose a dispatch table</option>
+            {dispatchTables.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+            <option value={NEW_TABLE}>New dispatch table…</option>
+          </select>
+        ) : (
+          <ActivitySelect
+            project={project}
+            process={draft.process}
+            value={undefined}
+            disabled={false}
+            testId={`segment-activity-${key}`}
+            onChange={(activity) => onCommit({ ...own, activity })}
+          />
+        )}
+      </td>
+      <td>
+        <span className="tricc-segments__none">—</span>
+      </td>
+      <td className="tricc-segments__actions">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-destructive hover:text-destructive"
+          type="button"
+          aria-label="Discard this new segment"
+          title="Discard this new segment (nothing was saved)"
+          data-testid={`segment-remove-${key}`}
+          onClick={onDiscard}
+        >
+          <BinIcon />
+        </Button>
+      </td>
+    </tr>
   )
 }
 
@@ -517,7 +728,8 @@ function ActivitySelect({
   value: string | undefined
   disabled: boolean
   testId: string
-  onChange: (activityId: string | undefined) => void
+  /** Called with the activity picked; a row never goes back to no activity. */
+  onChange: (activityId: string) => void
 }) {
   const { matching, others } = activityChoices(project, process)
   const lang = project.languages.default
@@ -531,9 +743,11 @@ function ActivitySelect({
       value={value ?? ''}
       disabled={disabled}
       aria-label="Activity"
-      onChange={(e) => onChange(e.target.value || undefined)}
+      onChange={(e) => {
+        if (e.target.value) onChange(e.target.value)
+      }}
     >
-      <option value="">Choose an activity</option>
+      {!value && <option value="">Choose an activity</option>}
       {value && !project.activities[value] && <option value={value}>{value} (missing)</option>}
       {matching.length > 0 && (
         <optgroup label={`Labelled ${process}`} data-testid={`${testId}-matching`}>
