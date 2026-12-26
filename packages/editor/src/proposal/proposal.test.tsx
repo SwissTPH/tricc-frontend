@@ -60,6 +60,7 @@ function Probe() {
         edit
       </button>
       <p data-testid="proposal-count">{proposals.proposals.length}</p>
+      <p data-testid="jump-key">{proposals.jump?.key}</p>
       <button
         type="button"
         data-testid="host-review"
@@ -134,7 +135,7 @@ async function setup(withFiles: Record<string, string> = {}) {
       </AuditProvider>
     </TriccRuntimeProvider>,
   )
-  return { open, audit, store, files, adapters }
+  return { open, audit, store, files, adapters, identity }
 }
 
 const mainTitle = (open: OpenProject) => open.document.snapshot().activities['triage']!.title!['en']
@@ -386,6 +387,186 @@ describe('proposals in the editor', () => {
     expect(within(panel).getByTestId('review-no-issues')).toHaveTextContent(
       'The merge adds no problems.',
     )
+  })
+})
+
+describe('merge conflicts: only the conflicts, resolved in place (#188)', () => {
+  const TITLE = elementKey.activity('triage')
+  const VERSION = elementKey.project('version')
+
+  /** A proposal with a conflict (the title, changed in the guideline too) and a plain change. */
+  async function withConflict(user: ReturnType<typeof userEvent.setup>) {
+    const env = await setup()
+    await startProposal(user)
+    await user.click(screen.getByTestId('edit-title'))
+    await user.click(screen.getByTestId('edit-version'))
+    act(() =>
+      env.open.document.transact((tx) => tx.setActivityTitle('triage', { en: 'Assessment' })),
+    )
+    return env
+  }
+
+  const rows = (panel: HTMLElement) => within(panel).queryAllByTestId('review-item')
+  const row = (panel: HTMLElement, key: string) =>
+    rows(panel).find((r) => r.getAttribute('data-key') === key)
+
+  async function openReview(user: ReturnType<typeof userEvent.setup>, from: 'band' | 'list') {
+    if (from === 'band') await user.click(screen.getByTestId('proposal-band-review'))
+    else {
+      await user.click(screen.getByTestId('proposals-button'))
+      await user.click(await screen.findByTestId('proposal-review'))
+    }
+    const panel = await screen.findByTestId('proposal-review-panel')
+    await within(panel).findAllByTestId('review-item')
+    return panel
+  }
+
+  it('displays only the conflicts and their groups, with the count; ticked on a waiting conflict', async () => {
+    const user = userEvent.setup()
+    await withConflict(user)
+    const panel = await openReview(user, 'band')
+    const only = within(panel).getByTestId('review-only-conflicts')
+    expect(only).toBeChecked()
+    expect(only.closest('label')).toHaveTextContent('Display only conflicts (1)')
+    expect(rows(panel).map((r) => r.getAttribute('data-key'))).toEqual([TITLE])
+    // The project group (the version) has no conflict: it is not shown.
+    expect(within(panel).getAllByRole('heading', { level: 3 })).toHaveLength(1)
+
+    await user.click(only)
+    expect(
+      rows(panel)
+        .map((r) => r.getAttribute('data-key'))
+        .sort(),
+    ).toEqual([TITLE, VERSION].sort())
+    expect(within(panel).getAllByRole('heading', { level: 3 }).length).toBeGreaterThan(1)
+  })
+
+  it('is not ticked when no conflict waits', async () => {
+    const user = userEvent.setup()
+    await setup()
+    await startProposal(user)
+    await user.click(screen.getByTestId('edit-title'))
+    await user.click(screen.getByTestId('proposal-band-review'))
+    const panel = await screen.findByTestId('proposal-review-panel')
+    await user.click(await within(panel).findByTestId('review-tab-changes'))
+    const only = within(panel).getByTestId('review-only-conflicts')
+    expect(only).not.toBeChecked()
+    expect(only.closest('label')).toHaveTextContent('Display only conflicts (0)')
+    await user.click(only)
+    expect(within(panel).getByTestId('review-no-conflicts')).toBeInTheDocument()
+  })
+
+  it("an inline edit equal to the guideline's value removes the conflict from the plan", async () => {
+    const user = userEvent.setup()
+    const { open } = await withConflict(user)
+    const panel = await openReview(user, 'band')
+    await user.click(within(row(panel, TITLE)!).getByRole('button'))
+    await user.click(within(panel).getByTestId('conflict-edit'))
+    const field = within(panel)
+      .getAllByTestId('conflict-edit-field')
+      .find((f) => f.getAttribute('data-field') === 'title.en')!
+    expect(field).toHaveTextContent('Assessment')
+    const input = within(field).getByTestId('conflict-edit-input')
+    expect(input).toHaveValue('Danger signs')
+    await user.click(within(field).getByTestId('conflict-edit-take-main'))
+    await user.click(within(panel).getByTestId('conflict-edit-save'))
+
+    await waitFor(() => expect(row(panel, TITLE)).toBeUndefined())
+    expect(within(panel).getByTestId('review-no-conflicts')).toBeInTheDocument()
+    expect(within(panel).getByTestId('review-tab-changes')).toHaveTextContent('Changes (1)')
+    expect(within(panel).getByTestId('review-only-conflicts').closest('label')).toHaveTextContent(
+      '(0)',
+    )
+    // Written into the proposal (on screen in propose mode), not into the guideline.
+    expect(screen.getByTestId('shown-title')).toHaveTextContent('Assessment')
+    expect(within(panel).getByTestId('proposal-merge')).toBeEnabled()
+    await user.click(within(panel).getByTestId('proposal-merge'))
+    await waitFor(() => expect(open.document.snapshot().version).toBe('9.9.9'))
+    expect(mainTitle(open)).toBe('Assessment')
+  })
+
+  it('an inline edit that differs turns it into a plain change, saved in the proposal', async () => {
+    const user = userEvent.setup()
+    const { open, files } = await withConflict(user)
+    // Reviewed from the guideline: the proposal is not open in propose mode.
+    await user.click(screen.getByTestId('proposal-band-leave'))
+    const panel = await openReview(user, 'list')
+    await user.click(within(row(panel, TITLE)!).getByRole('button'))
+    await user.click(within(panel).getByTestId('conflict-edit'))
+    const input = within(panel).getByTestId('conflict-edit-input')
+    await user.clear(input)
+    await user.type(input, 'Assessment and danger signs')
+    await user.click(within(panel).getByTestId('conflict-edit-save'))
+
+    await user.click(within(panel).getByTestId('review-only-conflicts'))
+    await waitFor(() => expect(row(panel, TITLE)).toHaveAttribute('data-state', 'take'))
+    expect(within(panel).queryByTestId('conflict-pick')).toBeNull()
+    expect(mainTitle(open)).toBe('Assessment')
+    // Saved with the proposal: its file now goes from the guideline's title to the edited one.
+    await waitFor(async () => {
+      const change = (await files.read(open.ref)).proposals[0]!.source.changes.find(
+        (c) => c.key === TITLE,
+      )
+      expect(change?.before).toMatchObject({ title: { en: 'Assessment' } })
+      expect(change?.after).toMatchObject({ title: { en: 'Assessment and danger signs' } })
+    })
+    await user.click(within(panel).getByTestId('proposal-merge'))
+    await waitFor(() => expect(mainTitle(open)).toBe('Assessment and danger signs'))
+  })
+
+  it('hides both actions on a closed proposal and for a reviewer who cannot edit proposals', async () => {
+    const user = userEvent.setup()
+    const { identity } = await withConflict(user)
+    const panel = await openReview(user, 'band')
+    await user.click(within(row(panel, TITLE)!).getByRole('button'))
+    expect(within(panel).getByTestId('conflict-edit')).toBeInTheDocument()
+    expect(within(panel).getByTestId('conflict-open')).toBeInTheDocument()
+
+    // Not allowed to edit proposals: the choices stay, the actions go.
+    const all = [...identity.capabilities()]
+    act(() => identity.setCapabilities(all.filter((c) => c !== 'proposal.write')))
+    await waitFor(() => expect(within(panel).queryByTestId('conflict-edit')).toBeNull())
+    expect(within(panel).queryByTestId('conflict-open')).toBeNull()
+    expect(within(panel).getByTestId('conflict-pick')).toBeInTheDocument()
+    act(() => identity.setCapabilities(all))
+
+    // Closed.
+    await user.click(within(panel).getByTestId('proposal-discard'))
+    await user.click(screen.getByTestId('host-review'))
+    const closed = await screen.findByTestId('proposal-review-panel')
+    await user.click(await within(closed).findByTestId('review-tab-changes'))
+    const item = (await within(closed).findAllByTestId('review-item')).find(
+      (r) => r.getAttribute('data-key') === TITLE,
+    )!
+    await user.click(within(item).getByRole('button'))
+    expect(within(closed).queryByTestId('conflict-edit')).toBeNull()
+    expect(within(closed).queryByTestId('conflict-open')).toBeNull()
+  })
+
+  it('opens the element in the proposal, then goes back to the review as it was left', async () => {
+    const user = userEvent.setup()
+    await withConflict(user)
+    await user.click(screen.getByTestId('proposal-band-leave'))
+    expect(screen.getByTestId('shown-title')).toHaveTextContent('Assessment')
+    const panel = await openReview(user, 'list')
+    await user.click(within(row(panel, TITLE)!).getByRole('button'))
+    await user.click(within(panel).getByTestId('conflict-open'))
+
+    // In the proposal, at the element; the review is closed.
+    await waitFor(() => expect(screen.queryByTestId('proposal-review-panel')).toBeNull())
+    expect(screen.getByTestId('proposal-band')).toHaveTextContent('Proposing: Clearer title')
+    expect(screen.getByTestId('shown-title')).toHaveTextContent('Danger signs')
+    expect(screen.getByTestId('jump-key')).toHaveTextContent(TITLE)
+
+    await user.click(screen.getByTestId('proposal-band-back-to-review'))
+    const again = await screen.findByTestId('proposal-review-panel')
+    expect(within(again).getByTestId('review-tab-changes')).toHaveAttribute('data-state', 'active')
+    expect(await within(again).findByTestId('review-only-conflicts')).toBeChecked()
+    expect(row(again, TITLE)!.querySelector('button')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(again).getByTestId('conflict-pick')).toBeInTheDocument()
+    // Back in the mode the review was opened from: the guideline.
+    expect(screen.queryByTestId('proposal-band')).toBeNull()
+    expect(screen.getByTestId('shown-title')).toHaveTextContent('Assessment')
   })
 })
 

@@ -22,7 +22,10 @@ import {
   mergeAllowed,
   openBranch,
   planMerge,
+  resolveInProposal,
   withAuthor,
+  type ElementKey,
+  type ElementValue,
   type MergeChoices,
   type MergeResult,
   type OpenProject,
@@ -38,6 +41,23 @@ import { ActiveDocumentContext, useRuntime } from '../runtime/context.js'
 import { useAudit } from '../audit/context.js'
 
 export type { ProposalFilesPort }
+
+/** How a review was left for "Open in the proposal", to show it again as it was. */
+export interface ReviewView {
+  /** The item selected in Changes. */
+  selected?: string
+  /** Display only conflicts. */
+  onlyConflicts?: boolean
+  tab?: 'proposal' | 'changes' | 'problems'
+}
+
+/** A review left for the proposal (`openAt`): which one, how, and what was open before. */
+export interface ReviewReturn {
+  id: string
+  view: ReviewView
+  /** The proposal open in propose mode before, or none: the guideline. */
+  previous: string | undefined
+}
 
 export interface ProposalsApi {
   /** Whether a provider is mounted: without one, the proposal tools are hidden. */
@@ -72,6 +92,25 @@ export interface ProposalsApi {
   leave(): Promise<void>
   /** The proposal's branch: its document and the guideline it started from. */
   load(id: string): Promise<ProposalBranch>
+  /**
+   * Resolve a conflict in place (feature/20261226-merge-conflicts.md): the element gets `value` in
+   * the proposal, and its base becomes the guideline's value now. Recorded and saved like any edit
+   * of the proposal; the guideline is untouched. Returns the branch to plan with.
+   */
+  resolve(id: string, key: ElementKey, value: ElementValue | undefined): Promise<ProposalBranch>
+  /**
+   * "Open in the proposal": edit the proposal, show the element (`jump`) and close the review,
+   * remembering how it was left (`returnTo`).
+   */
+  openAt(id: string, key: ElementKey, view: ReviewView): Promise<void>
+  /** The element to show after `openAt`; `seq` changes on every request. The workspace follows it. */
+  jump: { key: ElementKey; seq: number } | undefined
+  /** The review left by `openAt`, until `backToReview` or leaving the proposal. */
+  returnTo: ReviewReturn | undefined
+  /** Back to the review left by `openAt`, as it was, in the mode it was opened from. */
+  backToReview(): Promise<void>
+  /** How the review being opened by `backToReview` was left; undefined for any other review. */
+  resume: (ReviewView & { id: string }) | undefined
   /** Merge into the guideline (one undo step, one audit entry). */
   merge(
     id: string,
@@ -104,6 +143,12 @@ const NONE: ProposalsApi = {
   open: async () => undefined,
   leave: async () => undefined,
   load: () => Promise.reject(new Error('No proposals here.')),
+  resolve: () => Promise.reject(new Error('No proposals here.')),
+  openAt: async () => undefined,
+  jump: undefined,
+  returnTo: undefined,
+  backToReview: async () => undefined,
+  resume: undefined,
   merge: () => Promise.reject(new Error('No proposals here.')),
   discard: async () => undefined,
   remove: async () => undefined,
@@ -151,7 +196,15 @@ export function ProposalsProvider({
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [active, setActive] = useState<Loaded | undefined>(undefined)
   const [unreadable, setUnreadable] = useState<{ path: string; reason: string }[]>([])
-  const [reviewing, review] = useState<string | undefined>(undefined)
+  const [reviewing, setReviewing] = useState<string | undefined>(undefined)
+  const [jump, setJump] = useState<{ key: ElementKey; seq: number } | undefined>(undefined)
+  const [returnTo, setReturnTo] = useState<ReviewReturn | undefined>(undefined)
+  const [resume, setResume] = useState<(ReviewView & { id: string }) | undefined>(undefined)
+  /** Any review but the one `backToReview` opens starts afresh. */
+  const review = useCallback((id: string | undefined) => {
+    setResume(undefined)
+    setReviewing(id)
+  }, [])
   /** Branches loaded this session, by proposal id. */
   const loaded = useRef(new Map<string, Loaded>())
   /** Proposals known only from their file, until their branch is rebuilt. */
@@ -496,7 +549,53 @@ export function ProposalsProvider({
     [load],
   )
 
-  const leave = useCallback(async () => setActive(undefined), [])
+  const leave = useCallback(async () => {
+    setReturnTo(undefined)
+    setActive(undefined)
+  }, [])
+
+  const resolve = useCallback(
+    async (id: string, key: ElementKey, value: ElementValue | undefined) => {
+      await load(id)
+      const entry = loaded.current.get(id)!
+      if (entry.branch.proposal.status !== 'open')
+        throw new Error(`The proposal is ${entry.branch.proposal.status}.`)
+      const next = resolveInProposal(main, entry.branch, key, value)
+      // The same entry the open branch and its saving use: they see the new base too.
+      entry.branch = next
+      entry.base = ProjectDocument.fromProject(next.base).encodeState()
+      if (activeRef.current?.branch.proposal.id !== id) {
+        // Not open in propose mode: nothing else saves it, so it is saved now.
+        await persist(withAuthor(next.proposal, me()), entry)
+        await refresh()
+      }
+      return entry.branch
+    },
+    [load, main, me, persist, refresh],
+  )
+
+  const openAt = useCallback(
+    async (id: string, key: ElementKey, view: ReviewView) => {
+      const previous = activeRef.current?.branch.proposal.id
+      await open(id)
+      setReturnTo({ id, view, previous })
+      setJump({ key, seq: Date.now() })
+      review(undefined)
+    },
+    [open, review],
+  )
+
+  const backToReview = useCallback(async () => {
+    const back = returnTo
+    if (!back) return
+    setReturnTo(undefined)
+    if (back.previous !== back.id) {
+      if (back.previous) await open(back.previous)
+      else setActive(undefined)
+    }
+    setResume({ id: back.id, ...back.view })
+    setReviewing(back.id)
+  }, [open, returnTo])
 
   const proposalOf = useCallback(
     async (id: string) => {
@@ -622,6 +721,12 @@ export function ProposalsProvider({
       open,
       leave,
       load,
+      resolve,
+      openAt,
+      jump,
+      returnTo,
+      backToReview,
+      resume,
       merge,
       discard,
       remove,
@@ -631,18 +736,25 @@ export function ProposalsProvider({
     }),
     [
       active,
+      backToReview,
       changedElsewhere,
       discard,
       fileOf,
       importFile,
+      jump,
       leave,
       load,
       merge,
       open,
+      openAt,
       proposals,
       reload,
       remove,
       removeClosed,
+      resolve,
+      resume,
+      returnTo,
+      review,
       reviewing,
       start,
       sync,

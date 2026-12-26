@@ -13,7 +13,14 @@ import {
   proposalChanges,
   withAuthor,
 } from './branch.js'
-import { applyMerge, markMerged, mergeGroups, planMerge, rebase } from './merge.js'
+import {
+  applyMerge,
+  markMerged,
+  mergeGroups,
+  planMerge,
+  rebase,
+  resolveInProposal,
+} from './merge.js'
 import { mergeAllowed } from './policy.js'
 import { MemoryProposals } from './port.js'
 import {
@@ -145,6 +152,66 @@ describe('three-way merge', () => {
 
     expect(applyMerge(main, source, { [elementKey.project('version')]: 'proposal' }).ok).toBe(true)
     expect(main.snapshot().version).toBe('branch')
+  })
+
+  describe('resolving a conflict in the proposal (feature/20261226-merge-conflicts.md)', () => {
+    const conflict = () => {
+      const { main, branch } = setup()
+      const node = branch.document.snapshot().activities[A]!.nodes['n-weight']!
+      branch.document.transact((tx) => tx.updateNode(A, { ...node, label: { en: 'Weight (kg)' } }))
+      main.transact((tx) => tx.updateNode(A, { ...node, label: { en: 'Body weight' } }))
+      const key = elementKey.node(A, 'n-weight')
+      expect(planMerge(main, branchSource(branch)).items.find((i) => i.key === key)!.state).toBe(
+        'conflict',
+      )
+      return { main, branch, key, node }
+    }
+
+    it("an edit to the guideline's value removes the conflict from the plan", () => {
+      const { main, branch, key, node } = conflict()
+      const value = { ...node, label: { en: 'Body weight' } }
+      delete (value as { ui?: unknown }).ui
+      const next = resolveInProposal(main, branch, key, value)
+      const plan = planMerge(main, branchSource(next))
+      // Rebased on the guideline and equal to it: the proposal no longer changes the element.
+      expect(plan.items.find((i) => i.key === key)).toBeUndefined()
+      expect(plan.open).toEqual([])
+      expect(next.document.snapshot().activities[A]!.nodes['n-weight']!.label).toEqual({
+        en: 'Body weight',
+      })
+      expect(main.snapshot().activities[A]!.nodes['n-weight']!.label).toEqual({
+        en: 'Body weight',
+      })
+    })
+
+    it('an edit to another value turns it into a plain change, merged as written', () => {
+      const { main, branch, key, node } = conflict()
+      const { ui: _ui, ...value } = { ...node, label: { en: 'Body weight (kg)' } }
+      const next = resolveInProposal(main, branch, key, value)
+      const plan = planMerge(main, branchSource(next))
+      expect(plan.items.find((i) => i.key === key)!.state).toBe('take')
+      expect(plan.blocked).toBeUndefined()
+      // The guideline is untouched until the merge, which writes the edited value.
+      expect(main.snapshot().activities[A]!.nodes['n-weight']!.label).toEqual({
+        en: 'Body weight',
+      })
+      expect(applyMerge(main, branchSource(next), {}).ok).toBe(true)
+      expect(main.snapshot().activities[A]!.nodes['n-weight']!.label).toEqual({
+        en: 'Body weight (kg)',
+      })
+      // The node kept its place on the canvas.
+      expect(main.snapshot().activities[A]!.nodes['n-weight']!.ui).toEqual(node.ui)
+    })
+
+    it('is one undo step of the proposal', () => {
+      const { main, branch, key, node } = conflict()
+      const { ui: _ui, ...value } = { ...node, label: { en: 'Body weight (kg)' } }
+      resolveInProposal(main, branch, key, value)
+      branch.document.undo.undo()
+      expect(branch.document.snapshot().activities[A]!.nodes['n-weight']!.label).toEqual({
+        en: 'Weight (kg)',
+      })
+    })
   })
 
   it('sees a change the guideline already has as the same', () => {

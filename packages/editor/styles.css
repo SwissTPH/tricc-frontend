@@ -4017,6 +4017,40 @@ ul.tricc-aliases {
   margin-bottom: 8px;
   font-size: 13px;
 }
+/* Resolving a conflict in place (feature/20261226-merge-conflicts.md) */
+.tricc-proposal-review__resolve {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tricc-conflict-edit__table th[scope='row'] {
+  width: 9em;
+  vertical-align: top;
+  border-bottom: none;
+}
+.tricc-conflict-edit__table td {
+  vertical-align: top;
+  padding: 2px 4px;
+}
+.tricc-conflict-edit__table textarea {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
+.tricc-conflict-edit__take {
+  font-size: 11px;
+  color: var(--tricc-primary);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.tricc-conflict-edit__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
 .tricc-proposal-review__issues {
   font-size: 13px;
 }
