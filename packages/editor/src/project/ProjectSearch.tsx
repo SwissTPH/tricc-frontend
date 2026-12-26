@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useRef, type ReactNode } from 'react'
-import { searchProject, type ConceptKey } from '@tricc/core'
+import { isChangeHeld, searchProject, type ConceptKey } from '@tricc/core'
 import { useCanWrite, useProjectSnapshot } from '../runtime/context.js'
 import {
   CommandDialog,
@@ -82,7 +82,8 @@ export function ProjectSearchCommand({
       try {
         command.run()
       } catch (error) {
-        console.error(`Command "${command.id}" failed.`, error)
+        // A held change is the host's question, not a failure.
+        if (!isChangeHeld(error)) console.error(`Command "${command.id}" failed.`, error)
       }
     })
   }

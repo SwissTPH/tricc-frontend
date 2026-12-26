@@ -18,3 +18,4 @@ export {
   storageDurability,
   type StorageDurability,
 } from './storage-durability.js'
+export { OutboxProposalFiles, type OutboxEntry, type OutboxOptions } from './outbox.js'
