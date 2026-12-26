@@ -19,7 +19,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs.
 import { useCanPropose, useCapability, useMainProject, useRuntime } from '../runtime/context.js'
 import { SideBySide } from '../audit/SideBySide.js'
 import { ActivityDiff } from './ActivityDiff.js'
+import { ConflictEditor } from './ConflictEditor.js'
+import { editableFields } from './conflict-fields.js'
 import { useProposals } from './context.js'
+import { targetOf } from './targets.js'
 
 /** Offer a text file to save, as Export does. */
 function downloadText(name: string, text: string): void {
@@ -110,6 +113,15 @@ export function ProposalsButton() {
       {active && (
         <span className="tricc-proposal-band" data-testid="proposal-band" role="status">
           Proposing: <strong>{active.title}</strong>
+          {proposals.returnTo?.id === active.id && (
+            <button
+              type="button"
+              data-testid="proposal-band-back-to-review"
+              onClick={() => void proposals.backToReview()}
+            >
+              Back to the review
+            </button>
+          )}
           <button
             type="button"
             data-testid="proposal-band-review"
@@ -411,18 +423,28 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const runtime = useRuntime()
   const main = useMainProject().document
   const canMerge = useCapability('project.write')
+  const canPropose = useCanPropose()
+  /** How the review was left for "Open in the proposal", when it comes back to it. */
+  const resume = proposals.resume?.id === id ? proposals.resume : undefined
   const [branch, setBranch] = useState<ProposalBranch | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [choices, setChoices] = useState<MergeChoices>({})
   /** The items picked for a partial merge; undefined: merge everything. */
   const [picked, setPicked] = useState<Set<string> | undefined>(undefined)
-  const [selected, setSelected] = useState<string | undefined>(undefined)
+  const [selected, setSelected] = useState<string | undefined>(resume?.selected)
+  /**
+   * Display only conflicts (feature/20261226-merge-conflicts.md). Set with the first plan (ticked
+   * when a conflict waits for a choice), then the author's.
+   */
+  const [onlyConflicts, setOnlyConflicts] = useState<boolean | undefined>(resume?.onlyConflicts)
+  /** The conflict whose proposal side is being edited in place. */
+  const [editing, setEditing] = useState<string | undefined>(undefined)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [mainVersion, setMainVersion] = useState(0)
   const [branchVersion, setBranchVersion] = useState(0)
   /** Set once the first plan is there (Changes when a conflict waits for a choice); kept after. */
-  const [tab, setTab] = useState<ReviewTab | undefined>(undefined)
+  const [tab, setTab] = useState<ReviewTab | undefined>(resume?.tab)
 
   useEffect(() => {
     let live = true
@@ -471,6 +493,20 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const item = plan?.items.find((i) => i.key === selected)
   const undecided = plan?.items.filter((i) => i.state === 'conflict' && !choices[i.key]).length ?? 0
   if (plan && tab === undefined) setTab(undecided > 0 ? 'changes' : 'proposal')
+  if (plan && onlyConflicts === undefined) setOnlyConflicts(undecided > 0)
+  const conflictCount = plan?.items.filter((i) => i.state === 'conflict').length ?? 0
+  const isConflict = (i: MergeItem) => i.state === 'conflict'
+  const shownGroups = onlyConflicts
+    ? groups
+        .map((g) => ({
+          ...g,
+          items: g.items.filter(isConflict),
+          layout: g.layout.filter(isConflict),
+        }))
+        .filter((g) => g.items.length + g.layout.length > 0)
+    : groups
+  /** Resolving in place edits the proposal: open, and the reviewer may edit proposals. */
+  const canResolve = proposal?.status === 'open' && canPropose
   const blockedReason = plan?.blocked ?? (allowed && !allowed.ok ? allowed.reason : undefined)
   const title = proposal ? `Review: ${proposal.title}` : 'Review'
 
@@ -485,6 +521,24 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const activityOf = (key: string) => /^activity:([^/#]+)/.exec(key)?.[1]
   const elementIdOf = (key: string) => /\/(?:node|edge|group|comment):([^#]+)/.exec(key)?.[1]
   const branchProject = branch?.document.snapshot()
+
+  const resolveInPlace = async (key: string, value: unknown) => {
+    const next = await proposals.resolve(id, key, value)
+    setBranch(next)
+    setEditing(undefined)
+    setChoices(({ [key]: _gone, ...rest }) => rest)
+  }
+
+  const openInProposal = (key: string) => {
+    setError(undefined)
+    proposals
+      .openAt(id, key, {
+        selected: key,
+        onlyConflicts: onlyConflicts ?? false,
+        tab: tab ?? 'changes',
+      })
+      .catch((e) => setError(errorText(e)))
+  }
 
   const merge = async () => {
     setBusy(true)
@@ -591,6 +645,15 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
             ) : (
               <div className="tricc-proposal-review">
                 <div className="tricc-proposal-review__list" data-testid="review-items">
+                  <label className="tricc-proposal-review__picking">
+                    <input
+                      type="checkbox"
+                      data-testid="review-only-conflicts"
+                      checked={onlyConflicts ?? false}
+                      onChange={(event) => setOnlyConflicts(event.target.checked)}
+                    />{' '}
+                    Display only conflicts ({conflictCount})
+                  </label>
                   {proposal?.status === 'open' && canMerge && (
                     <label className="tricc-proposal-review__picking">
                       <input
@@ -604,7 +667,10 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
                       Merge only some items
                     </label>
                   )}
-                  {groups.map((g) => (
+                  {onlyConflicts && shownGroups.length === 0 && (
+                    <p data-testid="review-no-conflicts">No conflicts left.</p>
+                  )}
+                  {shownGroups.map((g) => (
                     <section key={g.id}>
                       <h3>{g.label}</h3>
                       <ul>
@@ -686,6 +752,34 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
                             />{' '}
                             The proposal
                           </label>
+                          {canResolve && editing !== item.key && (
+                            <div className="tricc-proposal-review__resolve">
+                              {item.change.after !== undefined &&
+                                !item.change.renamedFrom &&
+                                editableFields(item.change.after, item.main, lang).length > 0 && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    data-testid="conflict-edit"
+                                    onClick={() => setEditing(item.key)}
+                                  >
+                                    Edit the proposal's value
+                                  </Button>
+                                )}
+                              {targetOf(item.key) && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  data-testid="conflict-open"
+                                  onClick={() => openInProposal(item.key)}
+                                >
+                                  Open in the proposal
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         </fieldset>
                       )}
                       {activityOf(item.key) && (
@@ -696,12 +790,23 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
                           lang={lang}
                         />
                       )}
-                      <SideBySide
-                        before={item.main}
-                        after={item.change.after}
-                        labels={['Guideline now', 'With the proposal']}
-                        testId="review-side-by-side"
-                      />
+                      {canResolve && editing === item.key && item.state === 'conflict' ? (
+                        <ConflictEditor
+                          key={item.key}
+                          proposal={item.change.after}
+                          main={item.main}
+                          lang={lang}
+                          onSave={(value) => resolveInPlace(item.key, value)}
+                          onCancel={() => setEditing(undefined)}
+                        />
+                      ) : (
+                        <SideBySide
+                          before={item.main}
+                          after={item.change.after}
+                          labels={['Guideline now', 'With the proposal']}
+                          testId="review-side-by-side"
+                        />
+                      )}
                     </>
                   ) : (
                     <p>Pick an item to see it side by side.</p>
