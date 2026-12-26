@@ -32,10 +32,8 @@ import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs.js'
  */
 const INTERVENTION_TABS = [
   ['general', 'General'],
-  ['starts', 'Starts'],
   ['segments', 'Segments'],
   ['settings', 'Settings'],
-  ['scope', 'Scope'],
 ] as const
 
 type InterventionTab = (typeof INTERVENTION_TABS)[number][0]
@@ -172,8 +170,6 @@ export function InterventionDialog({
                 onChange={(labels) => update({ labels: labels.length ? labels : undefined })}
               />
             </div>
-          </TabPanel>
-          <TabPanel id={intervention.id} name="starts" open={tab === 'starts'}>
             <label htmlFor={`iv-trigger-${intervention.id}`}>Starts</label>
             <select
               id={`iv-trigger-${intervention.id}`}
@@ -396,8 +392,6 @@ export function InterventionDialog({
               readOnly={readOnly}
               onChange={(args) => update({ args })}
             />
-          </TabPanel>
-          <TabPanel id={intervention.id} name="scope" open={tab === 'scope'}>
             <InterventionScope
               intervention={intervention}
               project={project}
@@ -531,7 +525,7 @@ function InterventionSettings({
   const title = (id: string) => resolve(project.activities[id]?.title, lang, lang) ?? id
   return (
     <fieldset className="tricc-iv-settings" data-testid={`iv-settings-${intervention.id}`}>
-      <legend>Settings</legend>
+      <legend>Parameters</legend>
       <p>
         Values for the settings of the activities this intervention lists, and of what they call. A
         value set on a call inside an activity applies below that call only.
@@ -559,7 +553,7 @@ function InterventionSettings({
   )
 }
 
-/** Scope: the interventions this one works with; what they record is not asked again. */
+/** Requires: the interventions this one works with; what they record is not asked again. */
 function InterventionScope({
   intervention,
   project,
@@ -576,7 +570,7 @@ function InterventionScope({
   const chosen = new Set(intervention.requires ?? [])
   return (
     <fieldset className="tricc-iv-scope" data-testid={`iv-scope-${intervention.id}`}>
-      <legend>Scope</legend>
+      <legend>Requires</legend>
       <p>The other interventions this one works with. What they record is in scope here.</p>
       {others.length === 0 && <p>This project has no other intervention.</p>}
       {others.map((iv) => (
