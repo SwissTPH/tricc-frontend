@@ -13,7 +13,7 @@ import {
   type ElementWrite,
 } from './apply-elements.js'
 import * as Y from 'yjs'
-import { forkDocument, toBase64, type ProposalBranch } from './branch.js'
+import { branchSource, forkDocument, toBase64, type ProposalBranch } from './branch.js'
 import { writeDiff } from './write-diff.js'
 import type { Proposal, ProposalAuthor, ProposalSource } from './types.js'
 
@@ -250,6 +250,38 @@ export function rebase(
     base,
     plan,
   }
+}
+
+/**
+ * Resolve one element of a proposal in place (feature/20261226-merge-conflicts.md): the branch
+ * gets `value` for it, written through `Mutations` like any edit of the proposal (its undo, its
+ * capability check), and the element's base becomes the guideline's value now, so the proposal
+ * says "from the guideline as it is, to this". The guideline is not touched. Planned again, the
+ * element is `same` when the value is the guideline's, else `take`: no longer a conflict.
+ *
+ * @throws UnsupportedElementChange when no mutation can write the value; nothing changes then.
+ */
+export function resolveInProposal(
+  main: ProjectDocument,
+  branch: ProposalBranch,
+  key: ElementKey,
+  value: ElementValue | undefined,
+): ProposalBranch {
+  const before = branch.document.snapshot()
+  const blobs = branchSource(branch).blobs
+  const after = applyElementWrites(before, [{ key, value }], blobs)
+  branch.document.undo.breakGesture()
+  branch.document.transact((tx) => writeDiff(tx, before, after, [key]))
+  branch.document.undo.breakGesture()
+  const now = elementsOf(main.snapshot()).get(key)
+  let base = branch.base
+  try {
+    base = applyElementWrites(branch.base, [{ key, value: now }], blobs)
+  } catch {
+    // The base cannot hold the guideline's value (its container is not there): the element stays
+    // a conflict, decided with the two choices.
+  }
+  return { ...branch, base }
 }
 
 /**

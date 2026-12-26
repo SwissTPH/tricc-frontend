@@ -30,6 +30,8 @@ import { LibraryView, type LibraryKind } from './LibraryView.js'
 import { ProjectOverview, type OverviewView } from './Overview.js'
 import { isRetrievalCode } from '@tricc/core'
 import { OVERVIEW_ROUTE, routeToPath, type WorkspaceRoute } from './route.js'
+import { useProposals } from '../proposal/context.js'
+import { targetOf, type ElementTarget } from '../proposal/targets.js'
 
 /** What the host places in its own top bar and main area. */
 export interface ProjectWorkspaceFrame {
@@ -354,6 +356,30 @@ export function ProjectWorkspace({
     setLibrary(view === 'segments' || view === 'activities' ? 'activity' : null)
     setConcept(undefined)
   }, [])
+
+  /** Where an element is shown: the canvas with it selected, the concept, the table… */
+  const showTarget = (target: ElementTarget) => {
+    if (target.kind === 'node') openNode(target.activity, target.id)
+    else if (target.kind === 'edge') openEdge(target.activity, target.id)
+    else if (target.kind === 'activity') openActivity(target.activity)
+    else if (target.kind === 'concept') openConcept({ system: target.system, code: target.code })
+    else if (target.kind === 'table') openTable(target.id)
+    else if (target.kind === 'intervention') openIntervention(target.id)
+    else {
+      showView('dictionary')
+      setDictionarySystem(target.system)
+    }
+  }
+  // "Open in the proposal" from a review (feature/20261226-merge-conflicts.md): the element, in
+  // the proposal now on screen. Followed while rendering, once per request (`seq`), as React
+  // advises for state that follows a prop.
+  const { jump } = useProposals()
+  const [jumped, setJumped] = useState(jump?.seq)
+  if (jump && jump.seq !== jumped) {
+    setJumped(jump.seq)
+    const target = targetOf(jump.key)
+    if (target) showTarget(target)
+  }
 
   const sideView = dictionary || logic || media || blocks || library !== null
   /** Logic, its open list, then the table, function or library open over it. */
