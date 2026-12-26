@@ -6,6 +6,7 @@ import { minimalActivity, sampleProject } from '../format/__fixtures__.js'
 import type { Activity, Project, SegmentEntry } from '../model/types.js'
 import { processOf } from '../model/activity-kind.js'
 import { validateProject } from '../validate/project.js'
+import { incompleteSegmentIssue } from '../validate/segments.js'
 import {
   customProcessNumbers,
   insertSegment,
@@ -404,6 +405,24 @@ describe('segment rules', () => {
       'E_SEGMENT_ENTRY',
     )
     expect(rules(withSegments([{ process: 'triage' }]))).toContain('E_SEGMENT_ENTRY')
+  })
+
+  it('E_SEGMENT_ENTRY: the issue of a row that runs nothing, as its table row shows it', () => {
+    const p = withSegments([{ process: 'triage', activity: 'reg' }, { process: 'registration' }])
+    const iv = p.interventions[0]!
+    expect(incompleteSegmentIssue(iv.id, iv.segments![0]!, 0)).toBeUndefined()
+    expect(incompleteSegmentIssue(iv.id, { dispatch: 't' }, 0)).toBeUndefined()
+    const found = incompleteSegmentIssue(iv.id, iv.segments![1]!, 1)
+    expect(found).toMatchObject({
+      rule: 'E_SEGMENT_ENTRY',
+      severity: 'error',
+      location: { interventionId: iv.id, field: 'segments', row: 1 },
+    })
+    expect(found!.message).toContain(`intervention '${iv.id}' segment 2`)
+    expect(found!.message).toContain('it names no activity and no dispatch')
+    // The validation list has the same issue, once.
+    const listed = validateProject(p).filter((i) => i.rule === 'E_SEGMENT_ENTRY')
+    expect(listed).toEqual([found])
   })
 
   it('E_SEGMENT_PROCESS: no process and not exactly one process label', () => {

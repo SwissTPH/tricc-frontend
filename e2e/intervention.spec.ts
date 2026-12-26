@@ -41,8 +41,8 @@ async function openTab(
 }
 
 /**
- * Add a row to the intervention's Segments table: the activity, then the process, which moves the
- * row to its place in the run order.
+ * Add a row to the intervention's Segments table: a draft row, its process, then the activity,
+ * which saves the row at its place in the run order.
  */
 async function addSegment(
   page: Page,
@@ -51,10 +51,10 @@ async function addSegment(
 ): Promise<void> {
   await openEditor(page, iv)
   await openTab(page, 'segments', iv)
-  const row = await page.locator(`[data-testid^="segment-row-${iv}-"]`).count()
   await page.getByTestId(`add-process-to-${iv}`).click()
-  await page.getByTestId(`segment-activity-${iv}-${row}`).selectOption(activityId)
-  await page.getByTestId(`segment-process-${iv}-${row}`).selectOption(process)
+  await page.getByTestId(`segment-process-${iv}-new`).selectOption(process)
+  await page.getByTestId(`segment-activity-${iv}-new`).selectOption(activityId)
+  await expect(page.getByTestId(`segment-row-${iv}-new`)).toHaveCount(0)
 }
 
 async function closeEditor(page: Page, iv = 'intervention'): Promise<void> {
@@ -113,6 +113,47 @@ test('builds an intervention from scratch and it survives a reload', async ({ pa
   await expect(page.getByTestId('intervention-intervention-applicability')).toContainText(
     'Children under five',
   )
+})
+
+// fix/20261226-segment-row-incomplete.md
+test('a segment row is saved only once it runs an activity', async ({ page }) => {
+  await projectWithActivity(page, 'Draft segment guideline')
+  await page.getByTestId('add-intervention').click()
+  await openEditor(page)
+  await openTab(page, 'segments')
+
+  // Added and left without an activity: closing the dialog saves no row.
+  await page.getByTestId('add-process-to-intervention').click()
+  await expect(page.getByTestId('segment-row-intervention-new')).toHaveAttribute(
+    'data-draft',
+    'true',
+  )
+  await page.getByTestId('segment-process-intervention-new').selectOption('registration')
+  await closeEditor(page)
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', {
+    timeout: 10_000,
+  })
+  await page.reload()
+  await expect(page.getByTestId('intervention-intervention')).toBeVisible()
+  await expect(page.getByTestId('segment-entry-intervention-0')).toHaveCount(0)
+  await openEditor(page)
+  await openTab(page, 'segments')
+  await expect(page.locator('[data-testid^="segment-row-intervention-"]')).toHaveCount(0)
+
+  // Added and given an activity: saved.
+  await page.getByTestId('add-process-to-intervention').click()
+  await page.getByTestId('segment-activity-intervention-new').selectOption('triage')
+  await expect(page.getByTestId('segment-row-intervention-0')).toBeVisible()
+  await expect(page.getByTestId('segment-row-intervention-0')).not.toHaveAttribute(
+    'aria-invalid',
+    'true',
+  )
+  await closeEditor(page)
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', {
+    timeout: 10_000,
+  })
+  await page.reload()
+  await expect(page.getByTestId('segment-entry-intervention-0')).toContainText('Triage')
 })
 
 test('an activity in an intervention is no longer unassigned', async ({ page }) => {
@@ -222,9 +263,9 @@ test('activities are one list, and a process label marks where an activity can s
   await openEditor(page)
   await openTab(page, 'segments')
   await page.getByTestId('add-process-to-intervention').click()
-  await page.getByTestId('segment-process-intervention-0').selectOption('triage')
+  await page.getByTestId('segment-process-intervention-new').selectOption('triage')
   await expect(
-    page.getByTestId('segment-activity-intervention-0-matching').locator('option'),
+    page.getByTestId('segment-activity-intervention-new-matching').locator('option'),
   ).toHaveText(['Triage (triage)'])
 })
 

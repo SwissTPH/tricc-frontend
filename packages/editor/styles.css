@@ -4309,6 +4309,20 @@ figcaption .tricc-activity-diff--removed {
   background: color-mix(in srgb, var(--tricc-primary) 15%, transparent);
   font-weight: 600;
 }
+/* A segment row being added: not in the project until it runs an activity or a dispatch table. */
+.tricc-segments__draft {
+  background: color-mix(in srgb, var(--tricc-primary) 8%, transparent);
+}
+.tricc-segments__new {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tricc-primary);
+}
+/* A segment row of the project that runs nothing (E_SEGMENT_ENTRY). */
+.tricc-segments__table tr[aria-invalid='true'] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--tricc-error);
+  color: var(--tricc-error);
+}
 .tricc-dispatch {
   border-left: 2px solid var(--tricc-border);
   padding-left: 8px;
