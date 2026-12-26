@@ -773,16 +773,23 @@ describe('intervention editing', () => {
     const h = await withIntervention()
     renderWith(h, <ProjectOverview />)
     await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    // General holds the title and how the intervention starts.
     expect(screen.getByTestId('iv-panel-general-sick-child')).toBeVisible()
     expect(screen.getByTestId('iv-title-sick-child')).toBeVisible()
-    for (const tab of ['starts', 'segments', 'settings', 'scope'])
-      expect(screen.getByTestId(`iv-panel-${tab}-sick-child`)).not.toBeVisible()
-    await user.click(screen.getByTestId('iv-tab-starts-sick-child'))
-    expect(screen.getByTestId('iv-panel-starts-sick-child')).toBeVisible()
     expect(screen.getByTestId('iv-trigger-sick-child')).toBeVisible()
-    expect(screen.getByTestId('iv-panel-general-sick-child')).not.toBeVisible()
+    for (const tab of ['segments', 'settings'])
+      expect(screen.getByTestId(`iv-panel-${tab}-sick-child`)).not.toBeVisible()
+    expect(screen.queryByTestId('iv-tab-starts-sick-child')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('iv-tab-scope-sick-child')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('iv-tab-segments-sick-child'))
     expect(screen.getByTestId('iv-segments-sick-child')).toBeVisible()
+    expect(screen.getByTestId('iv-panel-general-sick-child')).not.toBeVisible()
+    // Settings holds the Parameters and Requires sections.
+    await user.click(screen.getByTestId('iv-tab-settings-sick-child'))
+    expect(
+      within(screen.getByTestId('iv-settings-sick-child')).getByText('Parameters'),
+    ).toBeVisible()
+    expect(within(screen.getByTestId('iv-scope-sick-child')).getByText('Requires')).toBeVisible()
   })
 
   it('numbers a repeated process + 1, in list order', async () => {
