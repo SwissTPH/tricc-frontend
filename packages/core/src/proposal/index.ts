@@ -23,6 +23,7 @@ export {
   mergeGroups,
   planMerge,
   rebase,
+  resolveInProposal,
   type MergeChoices,
   type MergeItem,
   type MergePlan,
