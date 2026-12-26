@@ -736,11 +736,14 @@ describe('intervention editing', () => {
     const page = structuredClone(h.open.document.snapshot().activities['triage'])
     await user.click(screen.getByTestId('configure-intervention-sick-child'))
     await user.click(screen.getByTestId('add-process-to-sick-child'))
-    await user.selectOptions(screen.getByTestId('segment-process-sick-child-0'), 'triage')
-    await user.selectOptions(screen.getByTestId('segment-activity-sick-child-0'), 'triage')
+    await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'triage')
+    // A draft until it runs something: nothing is written yet.
+    expect(h.open.document.snapshot().interventions[0]?.segments).toBeUndefined()
+    await user.selectOptions(screen.getByTestId('segment-activity-sick-child-new'), 'triage')
     expect(h.open.document.snapshot().interventions[0]?.segments).toEqual([
       { process: 'triage', activity: 'triage' },
     ])
+    expect(screen.queryByTestId('segment-row-sick-child-new')).not.toBeInTheDocument()
     expect(screen.getByTestId('segment-number-sick-child-0')).toHaveTextContent('10')
     // The page does not change.
     expect(h.open.document.snapshot().activities['triage']).toEqual(page)
@@ -748,6 +751,53 @@ describe('intervention editing', () => {
     await user.click(screen.getByTestId('segment-remove-sick-child-0'))
     expect(h.open.document.snapshot().interventions[0]?.segments).toBeUndefined()
     expect(h.open.document.snapshot().activities['triage']).toBeDefined()
+  })
+
+  it('keeps an added segment a draft: nothing is written until it runs something, and cancelling leaves the segments unchanged', async () => {
+    const user = userEvent.setup()
+    const h = await withIntervention()
+    renderWith(h, <ProjectOverview />)
+    const segments = () => h.open.document.snapshot().interventions[0]?.segments
+
+    await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    await user.click(screen.getByTestId('iv-tab-segments-sick-child'))
+    await user.click(screen.getByTestId('add-process-to-sick-child'))
+    expect(screen.getByTestId('segment-row-sick-child-new')).toHaveAttribute('data-draft', 'true')
+    expect(screen.getByTestId('segment-new-sick-child')).toHaveTextContent('new')
+    expect(screen.getByTestId('segment-process-sick-child-new')).toHaveFocus()
+    await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'triage')
+    expect(segments()).toBeUndefined()
+
+    // One draft at a time: Add segment goes back to it, with its choices.
+    await user.click(screen.getByTestId('add-process-to-sick-child'))
+    expect(screen.getAllByTestId('segment-row-sick-child-new')).toHaveLength(1)
+    expect(screen.getByTestId('segment-process-sick-child-new')).toHaveValue('triage')
+    expect(screen.getByTestId('segment-process-sick-child-new')).toHaveFocus()
+
+    // Escape drops the draft, not the dialog.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('segment-row-sick-child-new')).not.toBeInTheDocument()
+    expect(screen.getByTestId('intervention-settings-sick-child')).toBeInTheDocument()
+    expect(segments()).toBeUndefined()
+
+    // Its bin drops it too.
+    await user.click(screen.getByTestId('add-process-to-sick-child'))
+    await user.click(screen.getByTestId('segment-remove-sick-child-new'))
+    expect(screen.queryByTestId('segment-row-sick-child-new')).not.toBeInTheDocument()
+    expect(segments()).toBeUndefined()
+
+    // Closing the dialog drops it: reopened, there is no row.
+    await user.click(screen.getByTestId('add-process-to-sick-child'))
+    await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'registration')
+    await user.click(screen.getByTestId('intervention-settings-sick-child-close'))
+    expect(segments()).toBeUndefined()
+    await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    expect(screen.queryByTestId('segment-row-sick-child-new')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('iv-segment-table-sick-child')).getByTestId(
+        'iv-no-segments-sick-child',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('offers the activities with the row process label first', async () => {
@@ -759,8 +809,8 @@ describe('intervention editing', () => {
     await user.click(screen.getByTestId('configure-intervention-sick-child'))
     await user.click(screen.getByTestId('iv-tab-segments-sick-child'))
     await user.click(screen.getByTestId('add-process-to-sick-child'))
-    await user.selectOptions(screen.getByTestId('segment-process-sick-child-0'), 'registration')
-    const matching = screen.getByTestId('segment-activity-sick-child-0-matching')
+    await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'registration')
+    const matching = screen.getByTestId('segment-activity-sick-child-new-matching')
     expect(
       within(matching)
         .getAllByRole('option')
@@ -791,12 +841,10 @@ describe('intervention editing', () => {
     renderWith(h, <ProjectOverview />)
 
     await user.click(screen.getByTestId('configure-intervention-sick-child'))
-    for (const index of [0, 1]) {
+    for (let n = 0; n < 2; n++) {
       await user.click(screen.getByTestId('add-process-to-sick-child'))
-      await user.selectOptions(
-        screen.getByTestId(`segment-process-sick-child-${index}`),
-        'registration',
-      )
+      await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'registration')
+      await user.selectOptions(screen.getByTestId('segment-activity-sick-child-new'), 'triage')
     }
     expect(screen.getByTestId('segment-number-sick-child-0')).toHaveTextContent('300')
     expect(screen.getByTestId('segment-number-sick-child-1')).toHaveTextContent('301')
@@ -809,8 +857,8 @@ describe('intervention editing', () => {
 
     await user.click(screen.getByTestId('configure-intervention-sick-child'))
     await user.click(screen.getByTestId('add-process-to-sick-child'))
-    await user.selectOptions(screen.getByTestId('segment-process-sick-child-0'), 'triage')
-    await user.selectOptions(screen.getByTestId('segment-activity-sick-child-0'), 'triage')
+    await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'triage')
+    await user.selectOptions(screen.getByTestId('segment-activity-sick-child-new'), 'triage')
     await user.type(screen.getByTestId('iv-cql-sick-child'), 'AgeInMonths() < 60')
 
     const snapshot = h.open.document.snapshot()
@@ -856,20 +904,22 @@ describe('intervention editing', () => {
     expect(screen.queryByTestId('iv-segment-table-sick-child')).not.toBeInTheDocument()
     expect(screen.queryByTestId('new-segment-sick-child')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('add-process-to-sick-child'))
-    // No drawn start page is created: the pages become rows, and a new row is added.
-    let snapshot = h.open.document.snapshot()
-    expect(snapshot.activities['triage-process']).toEqual(before)
-    expect(snapshot.interventions[0]?.activities).toEqual([])
-    expect(snapshot.interventions[0]?.segments).toEqual([
+    // No drawn start page is created: the pages become rows, and the new row is a draft.
+    const converted = [
       { process: 'triage', activity: 'triage-process' },
       { process: 'registration', activity: 'reg-page' },
       { process: 'follow-up-visit', activity: 'visit-page' },
-      {},
-    ])
+    ]
+    let snapshot = h.open.document.snapshot()
+    expect(snapshot.activities['triage-process']).toEqual(before)
+    expect(snapshot.interventions[0]?.activities).toEqual([])
+    expect(snapshot.interventions[0]?.segments).toEqual(converted)
     expect(snapshot.activities['reg-page']?.process).toBe('registration')
     expect(snapshot.activities['reg-page']?.nodes['start']?.type).toBe('start')
     expect(screen.getByTestId('iv-segment-table-sick-child')).toBeInTheDocument()
     expect(screen.getByTestId('segment-number-sick-child-1')).toHaveTextContent('300')
+    expect(screen.getByTestId('segment-row-sick-child-new')).toHaveAttribute('data-draft', 'true')
+    expect(screen.getByTestId('segment-process-sick-child-new')).toHaveFocus()
 
     h.open.document.undo.undo()
     snapshot = h.open.document.snapshot()
@@ -879,6 +929,27 @@ describe('intervention editing', () => {
       { ref: 'reg-page' },
       { ref: 'triage-process' },
     ])
+  })
+
+  it('writes the draft of a converted legacy intervention in run order once it runs an activity (C5)', async () => {
+    const user = userEvent.setup()
+    const h = await withIntervention()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) => {
+      tx.addActivity(createProcessActivity({ id: 'visit-page', process: 'follow-up-visit' }))
+      tx.updateIntervention({ ...iv, activities: [{ ref: 'visit-page' }] })
+    })
+    renderWith(h, <ProjectOverview />)
+
+    await user.click(screen.getByTestId('configure-intervention-sick-child'))
+    await user.click(screen.getByTestId('add-process-to-sick-child'))
+    await user.selectOptions(screen.getByTestId('segment-process-sick-child-new'), 'triage')
+    await user.selectOptions(screen.getByTestId('segment-activity-sick-child-new'), 'triage')
+    expect(h.open.document.snapshot().interventions[0]?.segments).toEqual([
+      { process: 'triage', activity: 'triage' },
+      { process: 'follow-up-visit', activity: 'visit-page' },
+    ])
+    expect(screen.queryByTestId('segment-row-sick-child-new')).not.toBeInTheDocument()
   })
 
   it('deletes an intervention after confirmation', async () => {
@@ -2867,6 +2938,101 @@ describe('dispatch segments (phase 2)', () => {
       inputs: { output: 'Output()' },
     })
     expect(snapshot.decisionTables?.['segment_dispatch']?.rules).toEqual([['-', 'null']])
+  })
+
+  it('writes a draft that picks a dispatch table as one complete row', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch()
+    renderWith(h, <Table onOpen={() => {}} />)
+    const before = h.open.document.snapshot().interventions[0]!.segments
+
+    await user.click(screen.getByTestId('add-process-to-iv'))
+    await user.selectOptions(screen.getByTestId('segment-process-iv-new'), 'triage')
+    await user.selectOptions(screen.getByTestId('segment-kind-iv-new'), 'dispatch')
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual(before)
+    await user.selectOptions(screen.getByTestId('segment-dispatch-iv-new'), 'registration_variant')
+    // Triage (100) runs before registration (300): the row goes first.
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
+      { process: 'triage', dispatch: 'registration_variant' },
+      ...before!,
+    ])
+    expect(screen.queryByTestId('segment-row-iv-new')).not.toBeInTheDocument()
+  })
+
+  it('writes a draft that starts a new dispatch table, both in one undo step', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch()
+    h.open.document.undo.breakGesture()
+    renderWith(h, <Table onOpen={() => {}} />)
+    const before = h.open.document.snapshot().interventions[0]!.segments
+
+    await user.click(screen.getByTestId('add-process-to-iv'))
+    await user.selectOptions(screen.getByTestId('segment-kind-iv-new'), 'dispatch')
+    fireEvent.change(screen.getByTestId('segment-dispatch-iv-new'), {
+      target: { value: '__new__' },
+    })
+    const snapshot = h.open.document.snapshot()
+    expect(snapshot.interventions[0]!.segments).toEqual([
+      ...before!,
+      { dispatch: 'segment_dispatch', inputs: { output: 'Output()' } },
+    ])
+    expect(snapshot.decisionTables?.['segment_dispatch']?.rules).toEqual([['-', 'null']])
+    h.open.document.undo.undo()
+    const undone = h.open.document.snapshot()
+    expect(undone.decisionTables?.['segment_dispatch']).toBeUndefined()
+    expect(undone.interventions[0]!.segments).toEqual(before)
+  })
+
+  it('marks a row of the document that runs nothing invalid, and picking an activity completes it', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch()
+    const iv = h.open.document.snapshot().interventions[0]!
+    h.open.document.transact((tx) =>
+      tx.updateIntervention({ ...iv, segments: [{ process: 'registration' }] }),
+    )
+    renderWith(h, <Table onOpen={() => {}} />)
+
+    const row = screen.getByTestId('segment-row-iv-0')
+    expect(row).toHaveAttribute('aria-invalid', 'true')
+    expect(row).toHaveAttribute(
+      'title',
+      expect.stringContaining("intervention 'iv' segment 1: it names no activity and no dispatch"),
+    )
+    expect(screen.getByTestId('segment-activity-iv-0')).toHaveValue('')
+    await user.selectOptions(screen.getByTestId('segment-activity-iv-0'), 'registration')
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
+      { process: 'registration', activity: 'registration' },
+    ])
+    expect(screen.getByTestId('segment-row-iv-0')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByTestId('segment-row-iv-0')).not.toHaveAttribute('title')
+    // A row that runs an activity never goes back to none.
+    expect(
+      within(screen.getByTestId('segment-activity-iv-0')).queryByRole('option', {
+        name: 'Choose an activity',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the table of a dispatch row switched to Activity until an activity is picked', async () => {
+    const user = userEvent.setup()
+    const h = await withDispatch({ output: 'Output()' })
+    renderWith(h, <Table onOpen={() => {}} />)
+    const before = h.open.document.snapshot().interventions[0]!.segments
+
+    await user.selectOptions(screen.getByTestId('segment-kind-iv-0'), 'activity')
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual(before)
+    expect(screen.getByTestId('segment-activity-iv-0')).toHaveValue('')
+    expect(screen.queryByTestId('segment-dispatch-detail-iv-0')).not.toBeInTheDocument()
+    // Back to Dispatch: the same table, nothing written.
+    await user.selectOptions(screen.getByTestId('segment-kind-iv-0'), 'dispatch')
+    expect(screen.getByTestId('segment-dispatch-iv-0')).toHaveValue('registration_variant')
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual(before)
+
+    await user.selectOptions(screen.getByTestId('segment-kind-iv-0'), 'activity')
+    await user.selectOptions(screen.getByTestId('segment-activity-iv-0'), 'registration-fhir')
+    expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
+      { process: 'registration', activity: 'registration-fhir' },
+    ])
   })
 
   it('keeps the settings panel on its row when a row above it is removed', async () => {

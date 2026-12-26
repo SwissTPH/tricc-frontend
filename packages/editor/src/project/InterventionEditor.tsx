@@ -72,7 +72,7 @@ function TabPanel({
  * Everything about the intervention is edited here, including which segments it runs and
  * in what order. Edits are stored as they are made; Save only closes. In an intervention that
  * still lists drawn segment pages, Add segment turns `segments:` on: every drawn page becomes a
- * segment row, in one undo step (contract C5).
+ * segment row, in one undo step (contract C5), and the new row opens as a draft in the table.
  */
 export function InterventionDialog({
   intervention,
@@ -98,6 +98,8 @@ export function InterventionDialog({
   const lang = project.languages.default
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [tab, setTab] = useState<InterventionTab>('general')
+  /** Segments were turned on by Add segment: the table opens with the new row as a draft (C5). */
+  const [segmentsTurnedOn, setSegmentsTurnedOn] = useState(false)
   const cancelDelete = useCallback(() => setConfirmingDelete(false), [])
 
   const update = (patch: Partial<Intervention>) => {
@@ -257,6 +259,7 @@ export function InterventionDialog({
                   project={project}
                   readOnly={readOnly}
                   onChange={(segments) => update({ segments })}
+                  startWithDraft={segmentsTurnedOn}
                   onOpen={(activityId) => {
                     onClose()
                     onSelect?.(activityId)
@@ -380,8 +383,12 @@ export function InterventionDialog({
                   type="button"
                   data-testid={`add-process-to-${intervention.id}`}
                   title="Lists the segments: every drawn page becomes a segment row, and a new row is added"
-                  // The first row turns segments on: every drawn page becomes a row too (C5).
-                  onClick={() => update(withSegmentsOn(intervention, project, [{}]))}
+                  // Turns segments on: every drawn page becomes a row (C5); the new row is a draft
+                  // in the table until it runs an activity or a dispatch table.
+                  onClick={() => {
+                    setSegmentsTurnedOn(true)
+                    update(withSegmentsOn(intervention, project))
+                  }}
                 >
                   <Icon name="add" size={18} />
                   Add segment

@@ -37,6 +37,28 @@ export function validateSegments(project: Project): Issue[] {
   return out
 }
 
+/**
+ * The `E_SEGMENT_ENTRY` issue of a segment entry that runs nothing, neither an activity nor a
+ * dispatch table (tricc_oo stops the export at it); undefined for an entry that names either. The
+ * validation list and the entry's row in the Segments table show the same message.
+ */
+export function incompleteSegmentIssue(
+  interventionId: string,
+  entry: SegmentEntry,
+  index: number,
+): Issue | undefined {
+  if (entry.activity || entry.dispatch) return undefined
+  return issue(
+    'E_SEGMENT_ENTRY',
+    'error',
+    pendingMessage('E_SEGMENT_ENTRY', {
+      where: `intervention '${interventionId}' segment ${index + 1}`,
+      reason: 'it names no activity and no dispatch',
+    }),
+    { interventionId, field: 'segments', row: index },
+  )
+}
+
 function ofIntervention(project: Project, iv: Intervention): Issue[] {
   const out: Issue[] = []
   const numbered = numberSegments(iv.segments ?? [], project)
@@ -55,7 +77,8 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
         ),
       )
     if (entry.activity && entry.dispatch) entryIssue('it names both an activity and a dispatch')
-    else if (!entry.activity && !entry.dispatch) entryIssue('it names no activity and no dispatch')
+    const incomplete = incompleteSegmentIssue(iv.id, entry, index)
+    if (incomplete) out.push(incomplete)
     if (entry.activity && entry.inputs) entryIssue('inputs are for a dispatch, not an activity')
     const extra = Object.keys(entry.unknown ?? {})
     if (extra.length > 0) entryIssue(`segment entry field(s) ${extra.join(', ')} are not read`)
