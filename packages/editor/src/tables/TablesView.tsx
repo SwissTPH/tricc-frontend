@@ -11,6 +11,7 @@ import {
   tableProblems,
   tableUsage,
   validateTables,
+  outputLimits,
   type CellValue,
   type DecisionTable,
   type HitPolicy,
@@ -281,12 +282,19 @@ function TableEditor({
   )
   const callIssues = useMemo(
     () =>
-      validateTables(project).filter(
-        (i) =>
-          i.location.tableId === table.id &&
-          i.location.row === undefined &&
-          i.rule !== 'dmn.unused',
-      ),
+      validateTables(project)
+        .filter(
+          (i) =>
+            i.location.tableId === table.id &&
+            i.location.row === undefined &&
+            i.rule !== 'dmn.unused',
+        )
+        // W_OUTPUT_LIMIT: a call to this table over an active output's inline limit
+        .concat(
+          outputLimits(project)
+            .filter((l) => l.table === table.id)
+            .map((l) => l.issue),
+        ),
     [project, table.id],
   )
   const conceptOptions = useMemo(() => conceptChoices(project), [project])
@@ -769,7 +777,9 @@ function TableEditor({
           {callIssues.length > 0 && (
             <ul className="tricc-tables__problems">
               {callIssues.map((i, n) => (
-                <li key={n}>{i.message}</li>
+                <li key={n} data-rule={i.rule}>
+                  {i.message}
+                </li>
               ))}
             </ul>
           )}

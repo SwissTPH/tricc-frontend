@@ -5,6 +5,7 @@
  */
 import schema from '@tricc/lang/statement.schema.json' with { type: 'json' }
 import { RUNTIME_SEGMENT_DISPATCH } from '../segments/pending-lang.js'
+import { outputMessage } from './pending-messages.js'
 
 export type StatementPart = {
   contexts?: string[]
@@ -251,32 +252,84 @@ function apply(target: ResolvedStatement, part: StatementPart, remove: boolean):
   }
 }
 
-/** Apply the `extends` chain. Throws `E_CAPABILITY_EXTENDS`. */
+/** Where to find a parent the project does not load, and where its warnings go. */
+export interface ResolveOptions {
+  /**
+   * The statements of the packages the editor pins (`bundledStatements()`), by package: the parent
+   * of a statement the project does not load comes from here (tricc_oo `_declared_parent`, which
+   * takes it from the output strategies' code).
+   */
+  declared?: ReadonlyMap<string, Statement>
+  /** `W_CAPABILITY_EXTENDS` messages: such a parent whose version is outside the range. */
+  warnings?: string[]
+}
+
+/**
+ * Written against its parent (`add` / `remove`, or no lists of its own); a statement that holds
+ * its lists is read as it is, its `extends` only saying where it comes from (tricc_oo `_is_delta`).
+ */
+export const isDeltaStatement = (s: Statement) =>
+  s.add !== undefined || s.remove !== undefined || s.operators === undefined
+
+/** `E_CAPABILITY_EXTENDS`, with the shared message (editor surface). */
+const extendsError = (
+  statement: Statement,
+  parent: NonNullable<Statement['extends']>,
+  reason: string,
+) =>
+  new StatementError(
+    'E_CAPABILITY_EXTENDS',
+    outputMessage('E_CAPABILITY_EXTENDS', {
+      statement: statementLabel(statement),
+      parent: parent.package,
+      range: parent.version,
+      reason,
+    }),
+  )
+
+/**
+ * Apply the `extends` chain. A parent the project loads must be in range (`E_CAPABILITY_EXTENDS`);
+ * one it does not load comes from `options.declared`, a version outside the range being the
+ * warning `W_CAPABILITY_EXTENDS`; any other parent is `E_CAPABILITY_EXTENDS`
+ * (tricc feature/20261226-statements-from-code.md, decision of 2026-12-27).
+ */
 export function resolveStatement(
   id: string,
   statements: ReadonlyMap<string, Statement>,
+  options: ResolveOptions = {},
 ): ResolvedStatement {
   const chain: Statement[] = []
   let current = statements.get(id)
   if (!current) throw new StatementError('E_CAPABILITY_EXTENDS', `${id} is not loaded`)
   for (;;) {
     chain.push(current)
-    const parent = current.extends
-    if (!parent) break
+    const parent: Statement['extends'] = current.extends
+    if (!parent || !isDeltaStatement(current)) break
     if (chain.some((c) => c.id === parent.package))
-      throw new StatementError('E_CAPABILITY_EXTENDS', `${id}: extends loops at ${parent.package}`)
-    const loaded = statements.get(parent.package)
-    if (!loaded)
-      throw new StatementError(
-        'E_CAPABILITY_EXTENDS',
-        `${statementLabel(current)} extends ${parent.package} ${parent.version}, which is not loaded in this project`,
-      )
-    if (!versionSatisfies(loaded.version, parent.version))
-      throw new StatementError(
-        'E_CAPABILITY_EXTENDS',
-        `${statementLabel(current)} extends ${parent.package} ${parent.version}; the project has ${loaded.version}`,
-      )
-    current = loaded
+      throw extendsError(current, parent, `the extends chain of ${id} loops at ${parent.package}`)
+    let next: Statement | undefined = statements.get(parent.package)
+    if (next) {
+      if (!versionSatisfies(next.version, parent.version))
+        throw extendsError(current, parent, `the project has ${next.version}`)
+    } else {
+      next = options.declared?.get(parent.package)
+      if (!next)
+        throw extendsError(
+          current,
+          parent,
+          'it is not loaded in this project nor shipped with the editor',
+        )
+      if (!versionSatisfies(next.version, parent.version))
+        options.warnings?.push(
+          outputMessage('W_CAPABILITY_EXTENDS', {
+            statement: statementLabel(current),
+            parent: parent.package,
+            range: parent.version,
+            declared: next.version,
+          }),
+        )
+    }
+    current = next
   }
   const top = chain[0]!
   const resolved: ResolvedStatement = {
@@ -295,7 +348,7 @@ export function resolveStatement(
     limits: {},
   }
   for (const s of [...chain].reverse()) {
-    if (s.extends) {
+    if (s.extends && isDeltaStatement(s)) {
       apply(resolved, s.add ?? {}, false)
       apply(resolved, s.remove ?? {}, true)
     } else apply(resolved, s, false)

@@ -136,3 +136,6 @@ export {
 export * from './segments/segments.js'
 export * from './segments/pending-lang.js'
 export * from './segments/dispatch.js'
+
+// The pinned @tricc/lang version (light: no parser), for the Outputs tab's W_CAPABILITY_LANG
+export { LANG_VERSION } from './lang/version.js'

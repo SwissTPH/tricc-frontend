@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createActivity, createProject } from '../format/serialize/index.js'
-import { statementSet, withStatement, type Statement } from '../capabilities/index.js'
+import { outputLimits, statementSet, withStatement, type Statement } from '../capabilities/index.js'
 import { validateProject } from '../validate/project.js'
 import type { Project, TriccNode } from '../model/types.js'
 import { checkCapabilities, langValidation } from './index.js'
@@ -85,8 +85,8 @@ describe('the drawing checked against its active statements', () => {
       ),
     )
     expect(by(issues, 'output.unsupported')).toEqual([
-      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@tricc/capabilities-fhir@1.1.0).",
-      "'young_note' (check) uses Max, which the FHIRStrategy output cannot write inline (@acme/capabilities-fhir-strict@1.0.0).",
+      "'young_note' (check) uses Max in inline expressions, which the FHIRStrategy output cannot write (@tricc/capabilities-fhir@1.1.0). Write it another way, or untick FHIRStrategy under Export to in the Outputs tab.",
+      "'young_note' (check) uses Max in inline expressions, which the FHIRStrategy output cannot write (@acme/capabilities-fhir-strict@1.0.0). Write it another way, or untick FHIRStrategy under Export to in the Outputs tab.",
     ])
     expect(by(issues, 'output.limit')).toEqual([])
     expect(by(issues, 'output.no-statement')).toEqual([
@@ -101,9 +101,43 @@ describe('the drawing checked against its active statements', () => {
       'output.unsupported',
     )
     expect(messages).toEqual([
-      "'young_note' (check) reads #age_months, a retrieval from the patient context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.1.0).",
-      "'prev_weight' (check) is a prefilled value from the history context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.1.0).",
+      "'young_note' (check) uses #age_months, a retrieval from the patient context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.1.0). Write it another way, or untick XLSFormStrategy under Export to in the Outputs tab.",
+      "'prev_weight' (check) uses a prefilled value from the history context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.1.0). Write it another way, or untick XLSFormStrategy under Export to in the Outputs tab.",
     ])
+  })
+
+  it('W_OUTPUT_LIMIT: a called table over the inline limit of an output without decision_table_calls', () => {
+    const p = project(['@tricc/capabilities-xlsform-cht'])
+    const limited: Statement = {
+      ...fixture('xlsform'),
+      id: '@acme/capabilities-small',
+      strategy: 'AcmeStrategy',
+      features: [],
+      limits: { inline_decision_table_rows: 5 },
+    }
+    const set = withStatement(statementSet(p), limited, { source: 'file' }, true)
+    p.capabilities = set.entries
+    p.capabilityFiles = set.files
+    p.outputStrategies = [...(p.outputStrategies ?? []), 'AcmeStrategy']
+    const table = (rows: number) => ({
+      id: 'diazepam',
+      hitPolicy: 'first' as const,
+      inputs: [{ name: 'weight', type: 'number' as const }],
+      outputs: [{ name: 'dose', type: 'number' as const }],
+      rules: Array.from({ length: rows }, (_, i) => [`< ${i + 1}`, String(i)]),
+    })
+    p.decisionTables = { diazepam: table(9) } as unknown as Project['decisionTables']
+    const issues = checkCapabilities(p).filter((i) => i.rule === 'output.limit')
+    expect(issues.map((i) => [i.severity, i.message, i.location.nodeId])).toEqual([
+      [
+        'warning',
+        "'dose' (check) calls decision table 'diazepam' (9 rows): the AcmeStrategy output writes it inline, over its limit of 5 rows (@acme/capabilities-small@1.1.0). The form still works but grows with the table: split the table in the Tables view if the form gets too large.",
+        'dose',
+      ],
+    ])
+    expect(outputLimits(p).map((l) => l.table)).toEqual(['diazepam'])
+    p.decisionTables = { diazepam: table(5) } as unknown as Project['decisionTables']
+    expect(outputLimits(p)).toEqual([])
   })
 
   it('CHT writes all of it; loaded but inactive statements are not checked', () => {

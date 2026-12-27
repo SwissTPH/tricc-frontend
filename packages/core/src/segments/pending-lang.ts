@@ -38,7 +38,7 @@ export const RUNTIME_SEGMENT_DISPATCH = 'runtime_segment_dispatch'
 /** The statements that declare `runtime_segment_dispatch` once tricc#207 is published: FHIR, and OpenSRP through `extends`. */
 export const RUNTIME_SEGMENT_DISPATCH_OUTPUTS: readonly string[] = ['fhir', 'opensrp']
 
-interface PendingMessage {
+export interface PendingMessage {
   severity: 'error' | 'warning' | 'info'
   text: string
   fix: { export: string; editor: string }
@@ -227,7 +227,15 @@ export function pendingMessage(
   values: Record<string, string | number> = {},
   surface: 'editor' | 'export' = 'editor',
 ): string {
-  const m: PendingMessage = PENDING_MESSAGES[code]
+  return renderPending(PENDING_MESSAGES[code], values, surface)
+}
+
+/** `pendingMessage` for any copied message (the segment ones, capabilities/pending-messages.ts). */
+export function renderPending(
+  m: PendingMessage,
+  values: Record<string, string | number> = {},
+  surface: 'editor' | 'export' = 'editor',
+): string {
   return `${m.text} ${m.fix[surface]}`.replace(
     /\{\{|\}\}|\{(\w+)\}/g,
     (all, key: string | undefined) =>

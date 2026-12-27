@@ -6,6 +6,8 @@
 import type { CapabilityEntry, Project } from '../model/types.js'
 import { issue, type Issue } from '../validate/types.js'
 import { sha256Hex } from './sha256.js'
+import { bundledStatements } from './bundled.js'
+import { outputMessage } from './pending-messages.js'
 import {
   StatementError,
   resolveStatement,
@@ -32,9 +34,17 @@ export interface ProjectStatements {
 
 const at = (entry: CapabilityEntry) => ({ field: 'capabilities', conceptCode: entry.package })
 
+/** The statements the editor pins, by package: the parents a project need not load. */
+export const declaredStatements = (): Map<string, Statement> =>
+  new Map(bundledStatements().map((s) => [s.id, s]))
+
 /**
- * Read every entry's copy (sha256, schema, package and version), then resolve the active ones.
- * `langVersion` (the pinned tricc-lang) adds `capability.lang` when a statement's range excludes it.
+ * Read every entry's copy (sha256, schema, package and version), then resolve the active ones; a
+ * parent the project does not load comes from the statements the editor pins
+ * (`W_CAPABILITY_EXTENDS`, a warning, when its version is outside the range). `langVersion` (the
+ * pinned tricc-lang) adds `capability.lang` when a statement's range excludes it. The messages
+ * are tricc's (`E_CAPABILITY_FILE`, `E_CAPABILITY_EXTENDS`, `W_CAPABILITY_EXTENDS`,
+ * `W_CAPABILITY_LANG`; capabilities/pending-messages.ts).
  */
 export function projectStatements(project: Project, langVersion?: string): ProjectStatements {
   const loaded = new Map<string, Statement>()
@@ -43,45 +53,62 @@ export function projectStatements(project: Project, langVersion?: string): Proje
   for (const entry of entries) {
     const text = project.capabilityFiles?.[entry.file]
     const fail = (message: string) =>
-      issues.push(issue('capability.file', 'error', `${entry.file}: ${message}`, at(entry)))
+      issues.push(
+        issue(
+          'capability.file',
+          'error',
+          outputMessage('E_CAPABILITY_FILE', { file: entry.file, reason: message }),
+          at(entry),
+        ),
+      )
     if (text === undefined) {
-      fail('the copy of this statement is missing. Load it again from its source.')
+      fail('the copy is missing')
       continue
     }
     if (entry.sha256 && sha256Hex(text) !== entry.sha256.toLowerCase()) {
-      fail('the copy does not match its sha256 in tricc.yaml. Load it again from its source.')
+      fail('sha256 does not match tricc.yaml')
       continue
     }
     let data: unknown
     try {
       data = JSON.parse(text)
     } catch {
-      fail('not JSON.')
+      fail('not JSON')
       continue
     }
     const problem = statementProblem(data)
     if (problem) {
-      fail(`not a capability statement (${problem}).`)
+      fail(`not a capability statement (${problem})`)
       continue
     }
     const statement = data as Statement
     if (statement.id !== entry.package || statement.version !== entry.version) {
-      fail(`holds ${statementLabel(statement)}, tricc.yaml says ${entry.package}@${entry.version}.`)
+      fail(
+        `it holds ${statementLabel(statement)}, tricc.yaml says ${entry.package}@${entry.version}`,
+      )
       continue
     }
     loaded.set(entry.package, statement)
   }
   const active: ResolvedStatement[] = []
+  const declared = declaredStatements()
   for (const entry of entries) {
     if (!entry.active || !loaded.has(entry.package)) continue
     try {
-      const resolved = resolveStatement(entry.package, loaded)
+      const warnings: string[] = []
+      const resolved = resolveStatement(entry.package, loaded, { declared, warnings })
+      for (const message of warnings)
+        issues.push(issue('capability.extends', 'warning', message, at(entry)))
       if (langVersion && !versionSatisfies(langVersion, resolved.lang)) {
         issues.push(
           issue(
             'capability.lang',
             'warning',
-            `${statementLabel(resolved)} names operators and functions of tricc-lang ${resolved.lang}; this editor uses ${langVersion}.`,
+            outputMessage('W_CAPABILITY_LANG', {
+              statement: statementLabel(resolved),
+              range: resolved.lang,
+              lang: langVersion,
+            }),
             at(entry),
           ),
         )
