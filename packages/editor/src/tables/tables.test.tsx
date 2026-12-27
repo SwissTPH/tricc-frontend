@@ -5,8 +5,11 @@ import userEvent from '@testing-library/user-event'
 import {
   createProject,
   createTriccRuntime,
+  statementSet,
+  withStatement,
   type OpenProject,
   type Project,
+  type Statement,
   type TriccRuntime,
 } from '@tricc/core'
 import {
@@ -135,6 +138,33 @@ describe('decision tables view', () => {
     await user.click(screen.getByTestId('table-row-diazepam'))
     expect(screen.getByTestId('table-editor')).toHaveTextContent(`DMN('diazepam', weight, age)`)
     expect(screen.getByTestId('table-usage')).toHaveTextContent('diazepam_dose')
+  })
+
+  it('warns when an output ticked under Export to writes the table inline over its limit (W_OUTPUT_LIMIT)', async () => {
+    const project = seed()
+    const small: Statement = {
+      id: '@acme/capabilities-small',
+      version: '1.0.0',
+      strategy: 'AcmeStrategy',
+      lang: '^1.0.0',
+      contexts: ['form'],
+      operators: {},
+      functions: [],
+      retrieval_contexts: [],
+      populate_contexts: [],
+      data_types: [],
+      features: [],
+      limits: { inline_decision_table_rows: 3 },
+    }
+    const set = withStatement(statementSet(project), small, { source: 'file' }, true)
+    project.capabilities = set.entries
+    project.capabilityFiles = set.files
+    project.outputStrategies = ['AcmeStrategy']
+    renderWith(await harness(project), 'diazepam')
+    const warning = screen.getByTestId('table-editor').querySelector('[data-rule="output.limit"]')
+    expect(warning).toHaveTextContent(
+      "'diazepam_dose' (treat) calls decision table 'diazepam' (4 rows): the AcmeStrategy output writes it inline, over its limit of 3 rows (@acme/capabilities-small@1.0.0).",
+    )
   })
 
   it('adds a table', async () => {

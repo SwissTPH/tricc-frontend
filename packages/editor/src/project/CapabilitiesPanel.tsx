@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  declaredStatements,
   diffStatements,
   exportTargets,
   outputLabel,
@@ -10,7 +11,9 @@ import {
   tickOutput,
   withStatement,
   withoutStatement,
+  LANG_VERSION,
   type CapabilityPackageInfo,
+  type Issue,
   type CapabilityRegistry,
   type Project,
   type Statement,
@@ -52,7 +55,18 @@ export function CapabilitiesPanel() {
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<PendingUpdate | undefined>()
   const entries = project.capabilities ?? []
-  const loaded = useMemo(() => projectStatements(project).loaded, [project])
+  const statements = useMemo(() => projectStatements(project, LANG_VERSION), [project])
+  const loaded = statements.loaded
+  /** The problems of each statement (file, extends, lang), by package, shown beside it. */
+  const problems = useMemo(() => {
+    const by = new Map<string, Issue[]>()
+    for (const i of statements.issues) {
+      const pkg = i.location.conceptCode
+      if (pkg === undefined) continue
+      by.set(pkg, [...(by.get(pkg) ?? []), i])
+    }
+    return by
+  }, [statements])
   const targets = useMemo(() => exportTargets(project), [project])
   const ticked = new Set(project.outputStrategies ?? [])
   /** Entries whose copy cannot be read: listed apart, so they can be removed. */
@@ -153,7 +167,11 @@ export function CapabilitiesPanel() {
           ticked.has(statement.strategy),
         ),
       )
-      if (statement.extends && !loaded.has(statement.extends.package))
+      if (
+        statement.extends &&
+        !loaded.has(statement.extends.package) &&
+        !declaredStatements().has(statement.extends.package)
+      )
         setMessage(`${statement.id} extends ${statement.extends.package}: load it too.`)
     })
 
@@ -163,7 +181,11 @@ export function CapabilitiesPanel() {
     const after = new Map(loaded)
     after.set(pkg, statement)
     try {
-      const changes = diffStatements(resolveStatement(pkg, before), resolveStatement(pkg, after))
+      const declared = declaredStatements()
+      const changes = diffStatements(
+        resolveStatement(pkg, before, { declared }),
+        resolveStatement(pkg, after, { declared }),
+      )
       setPending({ pkg, statement, changes })
     } catch (e) {
       throw new Error(errorMessage(e), { cause: e })
@@ -249,6 +271,7 @@ export function CapabilitiesPanel() {
                         : 'shipped with the editor'}
                       {s.inProject && t.ticked && !s.active ? ' · not active' : ''}
                     </span>
+                    <StatementProblems issues={problems.get(s.package)} />
                     {canWrite && s.inProject && (
                       <>
                         {entries.find((e) => e.package === s.package)?.source !== 'file' &&
@@ -286,7 +309,7 @@ export function CapabilitiesPanel() {
         <ul className="tricc-capabilities__list" data-testid="capabilities-unreadable">
           {unreadable.map((e) => (
             <li key={e.package} data-testid={`capability-${e.package}`}>
-              <code>{e.package}</code> {e.version} — its copy cannot be read (see Validation).{' '}
+              <code>{e.package}</code> {e.version} — its copy cannot be read.{' '}
               {canWrite && (
                 <Button
                   variant="outline"
@@ -298,6 +321,7 @@ export function CapabilitiesPanel() {
                   Remove
                 </Button>
               )}
+              <StatementProblems issues={problems.get(e.package)} />
             </li>
           ))}
         </ul>
@@ -437,3 +461,22 @@ const sourceLabel = (source: string | undefined) =>
 
 /** How many outputs are ticked, for the tab badge. */
 export const tickedOutputs = (project: Project) => (project.outputStrategies ?? []).length
+
+/**
+ * A statement's own problems in the Outputs tab: its copy (`E_CAPABILITY_FILE`), its parent
+ * (`E_CAPABILITY_EXTENDS`, `W_CAPABILITY_EXTENDS`) and the tricc-lang it names
+ * (`W_CAPABILITY_LANG`), with tricc's messages (feature/20261227-output-messages.md).
+ */
+function StatementProblems({ issues }: { issues: Issue[] | undefined }) {
+  if (!issues?.length) return null
+  return (
+    <ul className="tricc-capabilities__problems" data-testid="capability-problems">
+      {issues.map((i, n) => (
+        <li key={n} data-rule={i.rule} data-severity={i.severity}>
+          {i.severity === 'error' ? 'Error: ' : 'Warning: '}
+          {i.message}
+        </li>
+      ))}
+    </ul>
+  )
+}

@@ -4,15 +4,21 @@
  * on the shared parser's reading of each expression. Only the outputs ticked under Export to
  * (`Project.outputStrategies`) are checked (feature/20261217-output-strategies.md §1.5).
  */
-import type { Project, TriccNode } from '../model/types.js'
+import type { Project } from '../model/types.js'
 import type { ExpressionSite } from '../terminology/retrieval.js'
 import { issue, type Issue } from '../validate/types.js'
-import { projectStatements } from '../capabilities/project.js'
 import {
   statementLabel,
   statementWrites,
   type ResolvedStatement,
 } from '../capabilities/statement.js'
+import {
+  nodeLabel,
+  outputLimits,
+  expressionSiteLabel,
+  tickedStatements,
+} from '../capabilities/limits.js'
+import { outputMessage } from '../capabilities/pending-messages.js'
 import { projectRetrievals } from '../terminology/retrieval-library.js'
 import { FUNCTIONS, cqlUses, type CqlUse } from './cql.js'
 import { cqlSites, siteLocation } from './validate.js'
@@ -53,22 +59,6 @@ function uses(project: Project): Use[] {
   return cqlSites(project).map((site) => ({ site, use: cqlUses(site.text) }))
 }
 
-const nodeName = (node: TriccNode, activityId: string) =>
-  `'${node.name ?? node.id}' (${activityId})`
-
-/** The site as an author reads it: a node, the condition of a link, an applicability. */
-function siteName(project: Project, site: ExpressionSite): string {
-  const { activityId, nodeId, edgeId, interventionId } = site
-  if (activityId !== undefined && nodeId !== undefined) {
-    const node = project.activities[activityId]?.nodes[nodeId]
-    return node ? nodeName(node, activityId) : `'${nodeId}' (${activityId})`
-  }
-  if (activityId !== undefined && edgeId !== undefined)
-    return `The condition of a link in '${activityId}'`
-  if (activityId !== undefined) return `The applicability of '${activityId}'`
-  return `The applicability of intervention '${interventionId}'`
-}
-
 /** The id a repeated finding is counted once for: the node, link, activity or intervention. */
 const siteKey = (site: ExpressionSite) =>
   site.nodeId
@@ -79,12 +69,14 @@ const siteKey = (site: ExpressionSite) =>
         ? `activity:${site.activityId}`
         : `intervention:${site.interventionId}`
 
-/** `output.unsupported`, `output.limit`, `output.no-statement` and the statements' own issues. */
+/**
+ * `output.unsupported` (`E_OUTPUT_UNSUPPORTED`), `output.limit` (`W_OUTPUT_LIMIT`, capabilities/limits.ts),
+ * `output.no-statement` and the statements' own issues, with tricc's messages
+ * (capabilities/pending-messages.ts; feature/20261227-output-messages.md).
+ */
 export function checkCapabilities(project: Project): Issue[] {
-  const { active: loadedActive, issues } = projectStatements(project, LANG_VERSION)
-  // the active statements of the outputs ticked; an active one whose output is not ticked is not built
+  const { active, issues } = tickedStatements(project, LANG_VERSION)
   const ticked = project.outputStrategies ?? []
-  const active = loadedActive.filter((s) => ticked.includes(s.strategy))
   const covered = new Set(active.map((s) => s.strategy))
   for (const output of ticked)
     if (!covered.has(output))
@@ -102,53 +94,41 @@ export function checkCapabilities(project: Project): Issue[] {
   for (const statement of active) {
     const label = statementLabel(statement)
     const seen = new Set<string>()
-    const report = (key: string, message: string, location: Issue['location']) => {
+    const report = (key: string, node: string, construct: string, location: Issue['location']) => {
       if (seen.has(key)) return
       seen.add(key)
-      issues.push(issue('output.unsupported', 'error', message, location))
+      issues.push(
+        issue(
+          'output.unsupported',
+          'error',
+          outputMessage('E_OUTPUT_UNSUPPORTED', {
+            node,
+            construct,
+            strategy: statement.strategy,
+            statement: label,
+          }),
+          location,
+        ),
+      )
     }
     for (const { site, use } of all) {
       const at = siteLocation(site)
-      const who = siteName(project, site)
+      const who = expressionSiteLabel(project, site)
       const key = siteKey(site)
       const context = contextOf(statement, site.field)
       for (const op of use.operators) {
         if (op === 'NATIVE' || statementWrites(statement, op, context)) continue
-        const where = context && statement.contexts.size > 1 ? ` ${context}` : ''
-        report(
-          `${key}:${op}`,
-          `${who} uses ${operatorLabel(op)}, which the ${statement.strategy} output cannot write${where} (${label}).`,
-          at,
-        )
+        const where = context && statement.contexts.size > 1 ? ` in ${context} expressions` : ''
+        report(`${key}:${op}`, who, `${operatorLabel(op)}${where}`, at)
       }
       for (const fn of use.functions) {
         if (!CATALOGUE.has(fn) || statement.functions.has(fn)) continue
-        report(
-          `${key}:${fn}`,
-          `${who} uses ${fn}(), which the ${statement.strategy} output cannot write (${label}).`,
-          at,
-        )
-      }
-      if (use.tableCalls > 0 && !statement.features.has('decision_table_calls')) {
-        const limit = statement.limits.inline_decision_table_rows
-        if (limit !== undefined)
-          issues.push(
-            issue(
-              'output.limit',
-              'warning',
-              `${who} calls a decision table: the ${statement.strategy} output writes it inline, ${limit} rows at most without a warning (${label}).`,
-              at,
-            ),
-          )
+        report(`${key}:${fn}`, who, `${fn}()`, at)
       }
       for (const code of use.retrievals) {
         const ctx = retrievals.get(code)?.context
         if (!ctx || statement.retrieval_contexts.has(ctx)) continue
-        report(
-          `${key}:${code}`,
-          `${who} reads ${code}, a retrieval from the ${ctx} context, which the ${statement.strategy} output cannot write (${label}).`,
-          at,
-        )
+        report(`${key}:${code}`, who, `${code}, a retrieval from the ${ctx} context`, at)
       }
     }
     for (const activityId of Object.keys(project.activities).sort()) {
@@ -158,11 +138,13 @@ export function checkCapabilities(project: Project): Issue[] {
         if (statement.populate_contexts.has(ctx)) continue
         report(
           `node:${activityId}/${node.id}:populate`,
-          `${nodeName(node, activityId)} is a prefilled value from the ${ctx} context, which the ${statement.strategy} output cannot write (${label}).`,
+          nodeLabel(node, activityId),
+          `a prefilled value from the ${ctx} context`,
           { activityId, nodeId: node.id, field: 'context' },
         )
       }
     }
   }
+  issues.push(...outputLimits(project, active).map((l) => l.issue))
   return issues
 }

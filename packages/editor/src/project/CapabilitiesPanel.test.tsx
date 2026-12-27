@@ -209,7 +209,7 @@ describe('the Outputs tab', () => {
     )
   })
 
-  it('uploads a statement file and asks for its parent', async () => {
+  it('uploads a statement file and asks for its parent when the editor does not ship it', async () => {
     const user = userEvent.setup()
     const h = await harness([])
     render(
@@ -220,12 +220,17 @@ describe('the Outputs tab', () => {
       </TriccRuntimeProvider>,
     )
     await user.click(screen.getByTestId('tab-outputs'))
-    const file = new File([JSON.stringify(fixture('xlsform-cdss'))], 'statement.json', {
+    const acme: Statement = {
+      ...fixture('xlsform-cdss'),
+      id: '@acme/capabilities-forms',
+      extends: { package: '@acme/capabilities-base', version: '^1.0.0' },
+    }
+    const file = new File([JSON.stringify(acme)], 'statement.json', {
       type: 'application/json',
     })
     await user.upload(screen.getByTestId('capability-file'), file)
     expect(await screen.findByTestId('capability-message')).toHaveTextContent(
-      'extends @tricc/capabilities-xlsform: load it too',
+      'extends @acme/capabilities-base: load it too',
     )
     // not active: its output (CDSS) is not ticked
     expect(h.open.document.snapshot().capabilities![0]).toMatchObject({
@@ -238,5 +243,31 @@ describe('the Outputs tab', () => {
     expect(await screen.findByTestId('capability-message')).toHaveTextContent(
       'bad.json is not a capability statement',
     )
+  })
+
+  it("shows a statement's own problems beside it, with tricc's messages (W_CAPABILITY_LANG, E_CAPABILITY_EXTENDS)", async () => {
+    const user = userEvent.setup()
+    const h = await harness([])
+    render(
+      <TriccRuntimeProvider runtime={h.runtime}>
+        <OpenProjectProvider project={h.open}>
+          <ProjectOverview />
+        </OpenProjectProvider>
+      </TriccRuntimeProvider>,
+    )
+    await user.click(screen.getByTestId('tab-outputs'))
+    // CDSS's parent (plain XLSForm) is not loaded: it comes from the statement the editor ships
+    const newer: Statement = { ...fixture('xlsform-cdss'), lang: '^99.0.0' }
+    await user.upload(
+      screen.getByTestId('capability-file'),
+      new File([JSON.stringify(newer)], 'cdss.json', { type: 'application/json' }),
+    )
+    await user.click(await screen.findByTestId('output-tick-XLSFormCDSSStrategy'))
+    const item = screen.getByTestId('capability-@tricc/capabilities-xlsform-cdss')
+    const problems = within(item).getByTestId('capability-problems')
+    expect(problems.querySelector('[data-rule="capability.lang"]')).toHaveTextContent(
+      'names operators and functions of @tricc/lang ^99.0.0',
+    )
+    expect(problems.querySelector('[data-rule="capability.extends"]')).toBeNull()
   })
 })

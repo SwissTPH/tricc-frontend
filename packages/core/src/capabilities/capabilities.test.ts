@@ -166,7 +166,7 @@ describe('the project', () => {
     expect(active.map((s) => s.id)).toEqual(['@acme/capabilities-fhir-strict'])
   })
 
-  it('reports a bad sha256, a missing parent and a lang range', () => {
+  it("reports a bad sha256 and a lang range with tricc's messages; an unloaded parent comes from the pinned package", () => {
     const project = withStatements([
       '@tricc/capabilities-xlsform-cdss',
       '@acme/capabilities-fhir-strict',
@@ -174,8 +174,66 @@ describe('the project', () => {
     project.capabilities = project.capabilities!.map((e) =>
       e.package === '@tricc/capabilities-xlsform' ? { ...e, sha256: '0'.repeat(64) } : e,
     )
-    const rules = projectStatements(project, '2.0.0').issues.map((i) => i.rule)
-    expect(rules).toEqual(['capability.file', 'capability.extends', 'capability.lang'])
+    const { active, issues } = projectStatements(project, '2.0.0')
+    expect(issues.map((i) => [i.rule, i.severity])).toEqual([
+      ['capability.file', 'error'],
+      ['capability.lang', 'warning'],
+      ['capability.lang', 'warning'],
+    ])
+    expect(issues[0]!.message).toBe(
+      'Capability statement capabilities/@tricc/capabilities-xlsform@1.1.0.json: sha256 does not match tricc.yaml. Remove the statement in the Outputs tab and add it again.',
+    )
+    expect(issues[1]!.message).toMatch(
+      /^@tricc\/capabilities-xlsform-cdss@1\.1\.0 names operators and functions of @tricc\/lang \S+; the @tricc\/lang in use is 2\.0\.0\. Update DrawTRICC/,
+    )
+    // the broken copy of the parent is not read: the parent comes from the statement the editor pins
+    const cdss = active.find((s) => s.id === '@tricc/capabilities-xlsform-cdss')!
+    expect(cdss.chain[1]).toMatch(/^@tricc\/capabilities-xlsform@/)
+  })
+
+  it('an unloaded parent out of range is a warning, an unknown one an error (W_ / E_CAPABILITY_EXTENDS)', () => {
+    const child = (pkg: string, range: string): Statement => ({
+      id: '@acme/capabilities-forms',
+      version: '1.0.0',
+      strategy: 'AcmeStrategy',
+      lang: '^1.0.0',
+      extends: { package: pkg, version: range },
+      add: { features: ['repeat'] },
+      remove: {},
+    })
+    const declared = new Map(STATEMENTS.map((s) => [s.id, s]))
+    const warnings: string[] = []
+    const resolved = resolveStatement(
+      '@acme/capabilities-forms',
+      new Map([['@acme/capabilities-forms', child('@tricc/capabilities-fhir', '^9.0.0')]]),
+      { declared, warnings },
+    )
+    expect(resolved.features.has('repeat')).toBe(true)
+    expect(warnings).toEqual([
+      '@acme/capabilities-forms@1.0.0 extends @tricc/capabilities-fhir ^9.0.0, which the project does not load: the built-in @tricc/capabilities-fhir@1.1.0, outside that range, is used instead. Check that @acme/capabilities-forms@1.0.0 still describes its output, or add @tricc/capabilities-fhir in a version within ^9.0.0 in the Outputs tab.',
+    ])
+    expect(() =>
+      resolveStatement(
+        '@acme/capabilities-forms',
+        new Map([['@acme/capabilities-forms', child('@acme/capabilities-other', '^1.0.0')]]),
+        { declared },
+      ),
+    ).toThrow(
+      '@acme/capabilities-forms@1.0.0 extends @acme/capabilities-other ^1.0.0: it is not loaded in this project nor shipped with the editor. Add @acme/capabilities-other in a version within ^1.0.0 in the Outputs tab, or a version of @acme/capabilities-forms@1.0.0 written for the outputs the editor ships.',
+    )
+  })
+
+  it('reads a statement that holds its lists as it is (its extends only says where it comes from)', () => {
+    const flat: Statement = {
+      ...fixture('fhir'),
+      id: '@acme/flat',
+      extends: { package: '@nowhere/x', version: '^1.0.0' },
+    }
+    const r = resolveStatement('@acme/flat', new Map([['@acme/flat', flat]]))
+    expect(r.chain).toEqual(['@acme/flat@1.1.0'])
+    expect(statementWrites(r, 'MAX')).toBe(
+      statementWrites(resolveStatement('@tricc/capabilities-fhir', byId), 'MAX'),
+    )
   })
 
   it('activates, replaces and removes a statement with its copy', () => {
