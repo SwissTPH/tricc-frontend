@@ -17,6 +17,8 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import {
   collectLabels,
+  dispatchTargets,
+  isDispatchTable,
   numberSegments,
   processOf,
   resolve,
@@ -426,26 +428,32 @@ function SegmentRows({
         ) : (
           <ol className="tricc-segment-rows" data-testid={`iv-segment-rows-${iv.id}`}>
             {numberSegments(iv.segments ?? [], project).map((row) => {
-              const target = row.entry.activity ?? row.entry.dispatch
-              const label = row.entry.activity
-                ? (resolve(project.activities[row.entry.activity]?.title, lang, lang) ??
-                  row.entry.activity)
-                : row.entry.dispatch
-                  ? `Dispatch ${row.entry.dispatch}`
-                  : 'No activity yet'
+              const activityTitle = (id: string) =>
+                resolve(project.activities[id]?.title, lang, lang) ?? id
+              const testId = `segment-entry-${iv.id}-${row.index}`
               return (
-                <li key={`entry-${row.index}`} data-testid={`segment-entry-${iv.id}-${row.index}`}>
+                <li key={`entry-${row.index}`} data-testid={testId}>
                   <span className="tricc-segment-rows__number">{row.number ?? '—'}</span>
-                  <button
-                    type="button"
-                    className="tricc-segment-rows__title"
-                    disabled={!row.entry.activity}
-                    data-testid={`open-segment-entry-${iv.id}-${row.index}`}
-                    onClick={() => row.entry.activity && onOpenActivity?.(row.entry.activity)}
-                    title={target ?? label}
-                  >
-                    {label}
-                  </button>
+                  {row.entry.dispatch ? (
+                    <DispatchTargets
+                      table={row.entry.dispatch}
+                      project={project}
+                      title={activityTitle}
+                      testId={testId}
+                      onOpenActivity={onOpenActivity}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="tricc-segment-rows__title"
+                      disabled={!row.entry.activity}
+                      data-testid={`open-segment-entry-${iv.id}-${row.index}`}
+                      onClick={() => row.entry.activity && onOpenActivity?.(row.entry.activity)}
+                      title={row.entry.activity ?? 'No activity yet'}
+                    >
+                      {row.entry.activity ? activityTitle(row.entry.activity) : 'No activity yet'}
+                    </button>
+                  )}
                   <span className="tricc-nav__process">{row.process ?? 'no process'}</span>
                 </li>
               )
@@ -484,6 +492,69 @@ function SegmentRows({
         )}
       </TableCell>
     </TableRow>
+  )
+}
+
+/**
+ * A dispatch entry of the segment rows: the table is not something to open, so it is plain text,
+ * followed by the activities its rows can run, comma separated, each one opening that activity
+ * (feature/20261224-segments-and-dispatch.md §3). A row that runs nothing shows as "nothing".
+ */
+function DispatchTargets({
+  table: tableId,
+  project,
+  title,
+  testId,
+  onOpenActivity,
+}: {
+  table: string
+  project: Project
+  title: (activityId: string) => string
+  testId: string
+  onOpenActivity?: (activityId: string) => void
+}) {
+  const table = project.decisionTables?.[tableId]
+  if (!table || !isDispatchTable(table)) {
+    return (
+      <span className="tricc-segment-rows__dispatch" data-testid={`${testId}-dispatch`}>
+        Dispatch {tableId}{' '}
+        <span className="tricc-segment-rows__empty">(not a table with an activity output)</span>
+      </span>
+    )
+  }
+  const cells = dispatchTargets(table)
+  const targets = [...new Set(cells.filter((t): t is string => t !== null))]
+  const nothing = cells.some((t) => t === null)
+  return (
+    <span className="tricc-segment-rows__dispatch" data-testid={`${testId}-dispatch`}>
+      <span title={`Decision table ${tableId} chooses the activity`}>Dispatch {tableId}:</span>{' '}
+      {targets.length === 0 && !nothing && (
+        <span className="tricc-segment-rows__empty">no activity yet</span>
+      )}
+      {targets.map((target, i) => (
+        <Fragment key={target}>
+          {i > 0 && ', '}
+          <button
+            type="button"
+            className="tricc-segment-rows__title"
+            disabled={!project.activities[target]}
+            data-testid={`${testId}-target-${target}`}
+            title={
+              project.activities[target] ? `Open ${title(target)}` : `${target}: no such activity`
+            }
+            onClick={() => onOpenActivity?.(target)}
+          >
+            {title(target)}
+          </button>
+        </Fragment>
+      ))}
+      {nothing && (
+        <>
+          {targets.length > 0 && ', '}
+          <span className="tricc-segment-rows__empty">nothing</span>
+        </>
+      )}
+    </span>
   )
 }
 
