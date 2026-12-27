@@ -2,7 +2,7 @@
 
 | Field             | Value |
 | ----------------- | ----- |
-| **Status** | Approved (2026-12-24, RFC #180) |
+| **Status** | Approved (2026-12-24, RFC #180); amended 2026-12-27 (`OutputStrategy()`, `inline` dispatch) on `feature/dispatch-amend` |
 | **RFC** | [#180](https://github.com/SwissTPH/tricc-frontend/issues/180) |
 | **Branch target** | `feature/dmn-dispatch` → `develop` |
 | **Scope**         | `@tricc/core` (model, YAML read / write, validation, `activity-kind.ts`), `@tricc/editor` (intervention editor, activity navigator, dispatch node, preview), `@tricc/lang` (messages) |
@@ -98,13 +98,14 @@ edits both.
 ### 2. Validation
 
 The library's rules, with the same codes and messages (copied verbatim from tricc's
-`lang/errors.json` into `pending-lang.ts` until `@tricc/lang` 1.4.0, contract C15):
+`lang/errors.json` into `pending-lang.ts` until `@tricc/lang` 1.5.0, contract C15):
 `E_SEGMENT_PROCESS`, `E_SEGMENT_MIXED`, `E_SEGMENT_ENTRY`, `E_SEGMENT_PROCESS_FULL`,
 `E_DISPATCH_TABLE_UNKNOWN`, `E_DISPATCH_TARGET_UNKNOWN`, `E_DISPATCH_TABLE_IN_EXPRESSION`,
 `E_DISPATCH_HIT_POLICY`, `E_DISPATCH_KIND`, `E_DISPATCH_ARGS`, `E_DISPATCH_INPUT_UNBOUND`,
-`E_CALL_ARG_UNKNOWN`, and in the Output preview `E_DISPATCH_NO_MATCH`, `W_DISPATCH_FIRST` and
-`W_DISPATCH_PROVIDES` (computed in the editor from the questions and calculates each target
-reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by `E_SEGMENT_MIXED`.
+`E_CALL_ARG_UNKNOWN` (a segment row binding an input the table does not declare, e.g.
+`outputStrategy` on a table without it), and in the Output preview
+`E_DISPATCH_NO_MATCH` and `W_DISPATCH_PROVIDES` (computed in the editor from the questions and
+calculates each target reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by `E_SEGMENT_MIXED`.
 
 - `E_SEGMENT_MIXED` (C4): an intervention with `segments:` lists a page rooted by `start` that no
   entry runs. A listed `start` page that an entry runs is fine (tricc_oo reads it as
@@ -147,8 +148,10 @@ reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by
   table inside, one row per target; each row has the Open button of a Go to. Selecting it shows
   the table picker, the binding form (one row per table input: expression, or "from its concept")
   and, for block targets, the argument form.
-- **Static functions.** The CQL editor offers `Output()`, `HasCapability(name)` (names from the
-  capability statements) and `OutputOption(path)` (paths from the statements' `options`).
+- **Static functions.** The CQL editor offers `OutputStrategy()`, `HasCapability(name)` (names from
+  the capability statements) and `OutputOption(path)` (paths from the statements' `options`).
+  `Output()` was renamed `OutputStrategy()` with no alias: it is an unknown function, which does not
+  fold.
 - **Preview with values** (snippets RFC §7) gains an **Output** picker: it evaluates the static
   bindings for that output with tricc_oo's resolution (`resolveEntry`, contract C1, C8), highlights
   the rows each dispatch takes, and dims the activities and segments that output does not build:
@@ -158,7 +161,11 @@ reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by
     `on_no_match: skip`) is an **on / off**: the segment is marked conditional ("if") on every
     output, with no `W_DISPATCH_FIRST`;
   - two or more targets: outputs with `runtime_segment_dispatch` (FHIR, OpenSRP) build each,
-    gated; the others take the first row left, with `W_DISPATCH_FIRST`;
+    gated, and write the choice (**switch**); the others (ODK, CHT, …) build each too, every target
+    its own segment page with its row condition, made exclusive by the hit policy, as its relevance
+    (**inline**, shown "inline with relevance"). A target is an activity with one set of `args.*`
+    values: rows that call one activity with different values are a target each, told apart by row;
+    an empty, `-` or `null` `args.*` cell gives no argument;
   - an activity or target whose applicability folds to false for the output is not built (a
     target counts as `null`).
   Static functions and `runtime_segment_dispatch` read the output's statement pinned in
@@ -177,7 +184,9 @@ reaches, as tricc_oo does). `intervention.not-a-process-activity` is replaced by
   without `segments:` unchanged; a legacy project with `process:` (CPG and custom names) byte for
   byte; validation rules. tricc's `tests/data/dispatch_vectors.json` is copied unchanged into
   `packages/core/src/segments/fixtures/` and every resolution and numbering case must pass (C8);
-  tricc's `message_cases` check the pending messages (C15).
+  tricc's `message_cases` check the pending messages (C15). The vectors cover `inline` (2+ targets
+  without `runtime_segment_dispatch`), `OutputStrategy()`, and
+  `E_CALL_ARG_UNKNOWN` for a binding to an input the table does not declare.
 - Editor: making and unmaking a segment from the intervention; the process label sorts the picker; an old `process` read as a label; the
   dispatch node's rows open their targets; the preview per output dims what the export drops
   (checked against the library's prune report on the Global ALMANACH test project).
@@ -251,3 +260,29 @@ None.
   `HasCapability()` (C14); `args.<p>` is checked against the target's saved `params` (C12); a
   binding keeps its YAML type; an `activity_start` page's `process:` counts as a process label;
   `process-activity.no-process` is back for a `start` page no segment row runs (@delcroip).
+- 2026-12-27: rename the static function `Output()` to `OutputStrategy()` (the input column authors
+  write becomes e.g. `outputStrategy: OutputStrategy()`), with no deprecated alias and no warning:
+  `Output()` was never released or used, so it is simply an unknown function now. Reason: an input
+  called "output" next to the table's output column (`target`) confuses authors; `HasCapability` is
+  the main tool, `OutputStrategy()` an option (@delcroip).
+- 2026-12-27: a segment row passing an input the dispatch table does not declare stays an error
+  (`E_CALL_ARG_UNKNOWN`): no change; both repos agree and a test covers it (a shared vector)
+  (@delcroip).
+- 2026-12-27: live dispatch fallback: a dispatch whose inputs are only known on the device, on an
+  output without the feature `runtime_segment_dispatch` (ODK, CHT, …), no longer takes the first row
+  with `W_DISPATCH_FIRST`. Every target is inlined as its own segment page with its row's condition as
+  relevance, made exclusive per the hit policy (`first`: a row's condition and not the earlier rows'
+  conditions, as tricc_oo `exclusive_conditions(rows, "first")` computes; `unique`: the row's
+  condition). This generalises the `onoff` kind (one target, relevance on every output) to several
+  targets; the kind is `inline` (replaces `first`; `static`, `onoff`, `switch` stay). Outputs with
+  `runtime_segment_dispatch` (FHIR, OpenSRP) keep `switch`. Activities reachable from several inlined
+  targets: each target page keeps its own instance; nothing reachable from a target is dropped any
+  more, so the preview dims none of them. `W_DISPATCH_FIRST` is retired: removed from the pending
+  messages and the message cases (@delcroip).
+- 2026-12-27 (choices made while amending, closest to the decisions above): the frontend catches up
+  with tricc's 2026-12-26 / 2026-12-27 review of #208, which the shared vectors require: a target is
+  an activity with one set of `args.*` values (`rows` in a switch or inline vector), and an empty,
+  `-` or `null` `args.*` cell gives no argument. An inline vector's `expected` has the shape of a
+  switch one. An inline dispatch reports `W_DISPATCH_PROVIDES` as a switch does. The completion
+  and the Insert menu offer `OutputStrategy()`. The preview badge reads "inline with
+  relevance". The spec keeps its file name, as tricc's does.
