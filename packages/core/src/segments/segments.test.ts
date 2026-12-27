@@ -356,7 +356,7 @@ describe('segments in tricc.yaml', () => {
       {
         process: 'triage',
         dispatch: 't',
-        inputs: { flag: true, count: 2, s: 'true', x: 'Output()' },
+        inputs: { flag: true, count: 2, s: 'true', x: 'OutputStrategy()' },
       },
     ])
     const files = writeProject(p)
@@ -370,7 +370,7 @@ describe('segments in tricc.yaml', () => {
       flag: true,
       count: 2,
       s: 'true',
-      x: 'Output()',
+      x: 'OutputStrategy()',
     })
     expect(writeProject(back)).toEqual(files)
     // It binds its CQL literal.

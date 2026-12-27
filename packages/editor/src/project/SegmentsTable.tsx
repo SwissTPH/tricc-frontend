@@ -34,8 +34,16 @@ import { useMutate } from '../runtime/context.js'
 const NEW_TABLE = '__new__'
 
 /**
+ * The input a new dispatch table starts with, bound to `OutputStrategy()` (tricc#207, 2026-12-27:
+ * not "output", which reads like the table's output column).
+ */
+const OUTPUT_STRATEGY_INPUT = 'outputStrategy'
+const OUTPUT_STRATEGY_BINDING = { [OUTPUT_STRATEGY_INPUT]: 'OutputStrategy()' }
+
+/**
  * A new dispatch table for a segment row: `<activity>_dispatch` (a free table id), hit policy
- * `first`, one `output` input, and one row that runs `activity` (`null`: nothing) for any output.
+ * `first`, one `outputStrategy` input, and one row that runs `activity` (`null`: nothing) for any
+ * output.
  */
 export function starterDispatchTable(
   project: Project,
@@ -48,7 +56,7 @@ export function starterDispatchTable(
   return {
     id,
     hitPolicy: 'first',
-    inputs: [{ name: 'output', type: 'string' }],
+    inputs: [{ name: OUTPUT_STRATEGY_INPUT, type: 'string' }],
     outputs: [{ name: 'target', type: 'activity' }],
     rules: [['-', activity ?? 'null']],
   }
@@ -64,9 +72,10 @@ export function starterDispatchTable(
  * A row runs an activity or a **dispatch** (phase 2): a decision table with an `activity` output
  * picks it. The table is shown under the row, read-only, each target with its Open button, with
  * Edit table and the bindings of its inputs. The **Output** picker previews one output with
- * tricc_oo's resolution (contract C1, C8): the rows each dispatch takes are highlighted, an on / off
- * or switch segment is marked conditional, and what that output does not build (rows left out,
- * activities whose applicability is false for it) is dimmed.
+ * tricc_oo's resolution (contract C1, C8): the rows each dispatch takes are highlighted, an on / off,
+ * switch or inline segment is marked conditional (switch and inline also name their kind), and what
+ * that output does not build (rows left out, activities whose applicability is false for it) is
+ * dimmed.
  *
  * **Add segment** opens a draft row, held here and marked new (fix/20261226-segment-row-
  * incomplete.md): it is written only once it runs an activity or a dispatch table, so the project
@@ -149,7 +158,7 @@ export function SegmentsTable({
     const entry: SegmentEntry = {
       ...(process ? { process } : {}),
       dispatch: table.id,
-      inputs: { output: 'Output()' },
+      inputs: { ...OUTPUT_STRATEGY_BINDING },
     }
     const withTable = {
       ...project,
@@ -167,13 +176,17 @@ export function SegmentsTable({
   }
   /**
    * Start a dispatch table for row `index` and run it there, in one undo step. The table has one
-   * input, `output`, bound to `Output()`, and one row that runs the row's activity for every
+   * input, `outputStrategy`, bound to `OutputStrategy()`, and one row that runs the row's activity for every
    * output (or nothing when the row had none), so the segment runs as before until the table is
    * edited.
    */
   const addDispatchTable = (index: number, entry: SegmentEntry) => {
     const table = starterDispatchTable(project, entry.activity)
-    const next: SegmentEntry = { ...entry, dispatch: table.id, inputs: { output: 'Output()' } }
+    const next: SegmentEntry = {
+      ...entry,
+      dispatch: table.id,
+      inputs: { ...OUTPUT_STRATEGY_BINDING },
+    }
     delete next.activity
     delete next.args
     setActivityPending(null)
@@ -290,6 +303,17 @@ export function SegmentsTable({
                         >
                           {' '}
                           if
+                        </span>
+                      )}
+                      {built?.dispatch && DISPATCH_KIND_LABELS[built.dispatch.kind] && (
+                        <span
+                          className="tricc-segments__dispatch-kind"
+                          data-testid={`segment-dispatch-kind-${key}`}
+                          data-kind={built.dispatch.kind}
+                          title={DISPATCH_KIND_TITLES[built.dispatch.kind]}
+                        >
+                          {' '}
+                          {DISPATCH_KIND_LABELS[built.dispatch.kind]}
                         </span>
                       )}
                     </td>
@@ -912,7 +936,7 @@ function DispatchDetail({
                 >
                   {c.concept
                     ? `Unbound: read from its concept “${c.concept}”.`
-                    : 'Unbound, and the column has no concept: bind it (e.g. Output(), or null for no value), or give the column a concept.'}
+                    : 'Unbound, and the column has no concept: bind it (e.g. OutputStrategy(), or null for no value), or give the column a concept.'}
                 </p>
               ) : null}
             </div>
@@ -929,6 +953,18 @@ function bindingText(inputs: Record<string, SegmentInput> | undefined, name: str
   return segmentInputText(inputs[name])
 }
 
+/** The kinds of resolution named next to a conditional segment, with what they mean. */
+const DISPATCH_KIND_LABELS: Partial<Record<DispatchResolution['kind'], string>> = {
+  switch: 'switch at run time',
+  inline: 'inline with relevance',
+}
+const DISPATCH_KIND_TITLES: Partial<Record<DispatchResolution['kind'], string>> = {
+  switch:
+    'This output chooses the target on the device: one segment per target, each started by its row condition',
+  inline:
+    'This output cannot choose between segments on the device: every target is in the form, each shown only when its row condition holds (and no earlier row under the hit policy first)',
+}
+
 /**
  * The table rows an output takes: the rows left whose target it builds, or, when it builds
  * nothing from a row left (a null first row), that first row.
@@ -936,12 +972,11 @@ function bindingText(inputs: Record<string, SegmentInput> | undefined, name: str
 function chosenRows(r: DispatchResolution | undefined): number[] {
   if (!r || r.kind === 'error') return []
   const built = new Set(r.targets.map((t) => t.target))
-  if (r.kind === 'first' || (r.kind === 'static' && built.size === 0))
-    return r.rows.slice(0, 1).map((x) => x.row)
+  if (r.kind === 'static' && built.size === 0) return r.rows.slice(0, 1).map((x) => x.row)
   return r.rows.filter((x) => x.target !== null && built.has(x.target)).map((x) => x.row)
 }
 
-/** The preview's messages for one row: `W_DISPATCH_FIRST`, `W_DISPATCH_PROVIDES`, errors. */
+/** The preview's messages for one row: `W_DISPATCH_PROVIDES`, errors. */
 function PreviewMessages({ messages, testId }: { messages: PreviewMessage[]; testId: string }) {
   return (
     <ul className="tricc-segments__messages" data-testid={`${testId}-messages`}>

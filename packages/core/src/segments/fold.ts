@@ -1,12 +1,12 @@
 /**
  * Export-time folding of a CQL expression for one output (contract C8, C14): the editor's copy of
- * tricc_oo `static_functions.fold_text`, which replaces the static calls (`Output()`,
+ * tricc_oo `static_functions.fold_text`, which replaces the static calls (`OutputStrategy()`,
  * `HasCapability(name)`, `OutputOption(path)`) by their values and then evaluates the expression
  * when it is constant (`visitors/constant_eval.evaluate_constant`).
  *
  * An expression folds only when ALL of it is constant: a reference (a concept, a definition) or a
  * construct outside the table below anywhere gives "known at run time only", even in a branch
- * that would not be taken (`if true then 1 else "x"`, `Output() = 'fhir' and "x"` do not fold),
+ * that would not be taken (`if true then 1 else "x"`, `OutputStrategy() = 'fhir' and "x"` do not fold),
  * as in tricc_oo. The one exception is tricc_oo's parse-time simplification of a literal operand
  * of `and` / `or` / `not` (`"x" and false` is false; see `andJoin`).
  *
@@ -385,7 +385,7 @@ const COMPARE: Record<string, (a: Value, b: Value) => boolean> = {
 
 /** The value of `name` for `output`, a string-literal argument each (tricc_oo `StaticContext.call`). */
 function staticCall(name: string, args: Node[], output: OutputContext): Value {
-  if (name === 'Output') {
+  if (name === 'OutputStrategy') {
     if (args.length > 0) throw new NoFold()
     return output.key
   }
@@ -407,7 +407,7 @@ function staticCall(name: string, args: Node[], output: OutputContext): Value {
   throw new NoFold()
 }
 
-const STATIC_CALLS = new Set(['Output', 'HasCapability', 'OutputOption'])
+const STATIC_CALLS = new Set(['OutputStrategy', 'HasCapability', 'OutputOption'])
 
 function evaluate(node: Node, output: OutputContext): Value {
   const ev = (n: Node) => evaluate(n, output)

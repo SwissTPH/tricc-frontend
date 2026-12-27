@@ -98,10 +98,10 @@ export const FUNCTION_LABELS: Record<string, FunctionLabel> = {
   DiagnosisList: { label: 'list of diagnoses', help: 'The diagnoses found so far.', params: [] },
   Today: { label: 'today', help: "Today's date.", params: [] },
   // Static functions (tricc#207 §1.3): known when the form is built, one value per output.
-  // TODO(tricc#207): from the catalogue once @tricc/lang > 1.3.0 lists them (segments/pending-lang.ts).
-  Output: {
-    label: 'output being built',
-    help: "The key of the output being built: 'cht', 'cht_hf', 'fhir', 'opensrp'… Known when the form is built.",
+  // TODO(tricc#207): from the catalogue once @tricc/lang 1.5.0 lists them (segments/pending-lang.ts).
+  OutputStrategy: {
+    label: 'output strategy being built',
+    help: "The key of the output being built: 'cht', 'cht_hf', 'fhir', 'opensrp'… Known when the form is built. Prefer HasCapability() where a capability says it.",
     params: [],
   },
   HasCapability: {

@@ -31,7 +31,7 @@ on_no_match: error
 inputs:
   - name: registry
     type: boolean
-  - name: output
+  - name: outputStrategy
     type: string
 outputs:
   - name: target
@@ -42,7 +42,7 @@ rules:
   - [false, "-",               registration-2]
 `
 
-const BINDINGS = { registry: "HasCapability('patient')", output: 'Output()' }
+const BINDINGS = { registry: "HasCapability('patient')", outputStrategy: 'OutputStrategy()' }
 
 function project(): Project {
   const p = sampleProject()
@@ -235,23 +235,32 @@ describe('dispatch rules', () => {
   it('E_DISPATCH_INPUT_UNBOUND: an unbound input whose column has no concept (C7)', () => {
     const p = project()
     const entry = p.interventions[0]!.segments![0]!
-    entry.inputs = { output: 'Output()' }
+    entry.inputs = { outputStrategy: 'OutputStrategy()' }
     const issue = validateProject(p).find((i) => i.rule === 'E_DISPATCH_INPUT_UNBOUND')
     expect(issue?.message).toBe(
       "intervention 'sick-child' segment 1: input 'registry' of table 'registration_variant' is not bound, and its column has no concept to read. Bind the input on the dispatch (null binds no value), or give the table's column a concept.",
     )
-    entry.inputs = { output: 'Output()', registry: null }
+    entry.inputs = { outputStrategy: 'OutputStrategy()', registry: null }
     expect(rules(p)).not.toContain('E_DISPATCH_INPUT_UNBOUND')
     delete entry.inputs['registry']
     p.decisionTables!['registration_variant']!.inputs[0]!.concept = 'has_registry'
     expect(rules(p)).not.toContain('E_DISPATCH_INPUT_UNBOUND')
   })
 
+  it('E_CALL_ARG_UNKNOWN: a segment row binding an input the table does not declare (2026-12-27)', () => {
+    const p = project()
+    p.interventions[0]!.segments![0]!.inputs = { ...BINDINGS, output: 'OutputStrategy()' }
+    const issue = validateProject(p).find((i) => i.rule === 'E_CALL_ARG_UNKNOWN')
+    expect(issue?.message).toBe(
+      "intervention 'sick-child' segment 1: table 'registration_variant' has no input 'output' (inputs: registry, outputStrategy).",
+    )
+  })
+
   it('E_CALL_ARG_UNKNOWN: binding names are case-sensitive (C11)', () => {
     const p = project()
     p.interventions[0]!.segments![0]!.inputs = {
       Registry: 'true',
-      output: 'Output()',
+      outputStrategy: 'OutputStrategy()',
       registry: 'true',
     }
     expect(rules(p)).toContain('E_CALL_ARG_UNKNOWN')
@@ -300,10 +309,14 @@ describe('static functions (vectors per statement)', () => {
   })
 
   const p = sampleProject()
-  it('Output() is the statement key', () => {
-    expect(foldStatic('Output()', context(p, 'cht'))).toBe('cht')
-    expect(foldStatic('Output()', context(p, 'cht_hf'))).toBe('cht_hf')
-    expect(foldStatic("Output() = 'fhir'", context(p, 'fhir'))).toBe(true)
+  it('OutputStrategy() is the statement key', () => {
+    expect(foldStatic('OutputStrategy()', context(p, 'cht'))).toBe('cht')
+    expect(foldStatic('OutputStrategy()', context(p, 'cht_hf'))).toBe('cht_hf')
+    expect(foldStatic("OutputStrategy() = 'fhir'", context(p, 'fhir'))).toBe(true)
+    // Output() was renamed OutputStrategy() with no alias (tricc#207, 2026-12-27): an unknown
+    // function, which does not fold
+    expect(foldStatic('Output()', context(p, 'cht'))).toBeUndefined()
+    expect(foldStatic("Output() = 'fhir'", context(p, 'fhir'))).toBeUndefined()
   })
 
   it('HasCapability() reads features and contexts, through extends', () => {
@@ -324,7 +337,7 @@ describe('static functions (vectors per statement)', () => {
 
   it('folds in an ordinary condition, and leaves patient data unknown', () => {
     const cht = context(p, 'cht')
-    expect(foldStatic("not HasCapability('patient') or Output() != 'cht'", cht)).toBe(false)
+    expect(foldStatic("not HasCapability('patient') or OutputStrategy() != 'cht'", cht)).toBe(false)
     expect(foldStatic('"danger_sign" and false', cht)).toBe(false)
     expect(foldStatic('"danger_sign" and true', cht)).toBeUndefined()
     expect(foldStatic('AgeInMonths() < 60', cht)).toBeUndefined()
@@ -375,7 +388,7 @@ describe('the preview per output', () => {
     expect(fhir.dropped).toEqual(['danger', 'registration', 'registration-2'])
   })
 
-  it('a switch with runtime_segment_dispatch, the first row and W_DISPATCH_FIRST without', () => {
+  it('a switch with runtime_segment_dispatch, every target inlined without (2026-12-27)', () => {
     const p = project()
     p.decisionTables!['registration_variant']!.hitPolicy = 'first'
     const iv = {
@@ -385,20 +398,20 @@ describe('the preview per output', () => {
         {
           process: 'registration',
           dispatch: 'registration_variant',
-          inputs: { registry: '"has_registry"', output: 'Output()' },
+          inputs: { registry: '"has_registry"', outputStrategy: 'OutputStrategy()' },
         },
       ],
     }
     const fhir = buildForOutput(p, iv, context(p, 'fhir'), parseTableCell)
     expect(fhir.rows[0]!.dispatch?.kind).toBe('switch')
     expect([...fhir.built].sort()).toEqual(['registration-2', 'registration-fhir'])
+    // No runtime_segment_dispatch: inline, the same targets, each under its exclusive row condition.
     const xls = buildForOutput(p, iv, context(p, 'xlsform'), parseTableCell)
-    expect(xls.rows[0]!.dispatch?.kind).toBe('first')
-    expect([...xls.built]).toEqual(['registration-fhir'])
-    expect(xls.messages.map((m) => m.code)).toEqual(['W_DISPATCH_FIRST'])
-    expect(xls.messages[0]!.message).toContain(
-      "xlsform: intervention 'sick-child' segment 1: rows 2, 3 of table 'registration_variant' are left under conditions on patient data",
-    )
+    expect(xls.rows[0]!.dispatch?.kind).toBe('inline')
+    expect(xls.rows[0]!.activities).toEqual(fhir.rows[0]!.activities)
+    expect(xls.rows[0]!.conditional).toBe(true)
+    expect([...xls.built].sort()).toEqual(['registration-2', 'registration-fhir'])
+    expect(xls.messages.map((m) => m.code)).not.toContain('W_DISPATCH_FIRST')
   })
 
   it('runtime_segment_dispatch comes from the statement pinned in tricc.yaml (C14)', () => {
@@ -411,7 +424,7 @@ describe('the preview per output', () => {
         {
           process: 'registration',
           dispatch: 'registration_variant',
-          inputs: { registry: '"has_registry"', output: 'Output()' },
+          inputs: { registry: '"has_registry"', outputStrategy: 'OutputStrategy()' },
         },
       ],
     }
@@ -428,10 +441,10 @@ describe('the preview per output', () => {
     const has = (key: string) =>
       foldStatic("HasCapability('runtime_segment_dispatch')", context(p, key))
     // Nothing pinned: the bundled statements, FHIR and OpenSRP choose at run time.
-    expect([kind('fhir'), kind('opensrp'), kind('xlsform')]).toEqual(['switch', 'switch', 'first'])
-    // A pinned FHIR statement without the feature: the first row, as the exporter builds it.
+    expect([kind('fhir'), kind('opensrp'), kind('xlsform')]).toEqual(['switch', 'switch', 'inline'])
+    // A pinned FHIR statement without the feature: inline, as the exporter builds it.
     pin([bundled('fhir')])
-    expect(kind('fhir')).toBe('first')
+    expect(kind('fhir')).toBe('inline')
     expect(has('fhir')).toBe(false)
     // OpenSRP is not pinned: its bundled statement keeps the default.
     expect(kind('opensrp')).toBe('switch')
@@ -443,7 +456,7 @@ describe('the preview per output', () => {
     expect(has('xlsform')).toBe(true)
     // An inactive entry is not pinned.
     p.capabilities = p.capabilities!.map((e) => ({ ...e, active: false }))
-    expect([kind('fhir'), kind('xlsform')]).toEqual(['switch', 'first'])
+    expect([kind('fhir'), kind('xlsform')]).toEqual(['switch', 'inline'])
   })
 
   it('an on / off segment is conditional on every output (C1)', () => {
@@ -471,7 +484,7 @@ describe('the preview per output', () => {
 
   it('leaves out an activity whose applicability folds to false (dimmed)', () => {
     const p = project()
-    p.activities['hp-cough']!.applicability = { expression: "Output() != 'cht'" }
+    p.activities['hp-cough']!.applicability = { expression: "OutputStrategy() != 'cht'" }
     const cht = buildForOutput(p, p.interventions[0]!, context(p, 'cht'), parseTableCell)
     expect(cht.rows[1]!.activities).toEqual([])
     expect(cht.dropped).toContain('hp-cough')
@@ -495,7 +508,7 @@ describe('the preview per output', () => {
         {
           process: 'registration',
           dispatch: 'registration_variant',
-          inputs: { registry: '"has_registry"', output: 'Output()' },
+          inputs: { registry: '"has_registry"', outputStrategy: 'OutputStrategy()' },
         },
       ],
     }
