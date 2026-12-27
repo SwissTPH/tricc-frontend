@@ -76,12 +76,12 @@ const AS_TRICC_OO: [string, StaticValue][] = [
   ['Min(3, 1, 2)', 1],
   ["Max(1, 'a')", undefined],
   ["Concatenate('a', 'b')", 'ab'],
-  ['Output()', 'cht'],
-  ["Output() = 'cht'", true],
-  ['Output() = \'cht\' and "x"', undefined],
-  ['Output() = \'fhir\' and "x"', undefined],
-  ['Output() = \'fhir\' or "x"', undefined],
-  ['Output() = \'cht\' or "x"', undefined],
+  ['OutputStrategy()', 'cht'],
+  ["OutputStrategy() = 'cht'", true],
+  ['OutputStrategy() = \'cht\' and "x"', undefined],
+  ['OutputStrategy() = \'fhir\' and "x"', undefined],
+  ['OutputStrategy() = \'fhir\' or "x"', undefined],
+  ['OutputStrategy() = \'cht\' or "x"', undefined],
   ["OutputOption('app_id')", 'cdss'],
   ["OutputOption('nope')", null],
   ["OutputOption('n') + 1", 4],
@@ -96,7 +96,7 @@ const AS_TRICC_OO: [string, StaticValue][] = [
   ['1 xor 2', true],
   ['true implies false', undefined],
   ['1 + 1 = 2 and not false', true],
-  ["Output() != 'cht'", false],
+  ["OutputStrategy() != 'cht'", false],
   ['"x" and (1 = 2)', undefined],
   ['"x" and 1 = 1', undefined],
   ['("x" and false) or true', true],
@@ -121,7 +121,7 @@ const AS_TRICC_OO: [string, StaticValue][] = [
   ['"x" or not false', true],
   ['not 0', true],
   ['not "x" and false', false],
-  ['Output() = "cht"', undefined],
+  ['OutputStrategy() = "cht"', undefined],
   ['+1 = 1', null],
   ['"x" or 1', true],
   ['"x" and 0', false],
@@ -141,9 +141,9 @@ const AS_TRICC_OO: [string, StaticValue][] = [
   ['not x', false],
   ["HasCapability('patient') and false", false],
   ["OutputOption('app_id') = 'cdss'", true],
-  ["Output() = 'cht' or true", true],
-  ["not Output() = 'cht'", undefined],
-  ["not (Output() = 'cht')", false],
+  ["OutputStrategy() = 'cht' or true", true],
+  ["not OutputStrategy() = 'cht'", undefined],
+  ["not (OutputStrategy() = 'cht')", false],
   ['-1 < 0', true],
   ['2 * -3', -6],
   ['1 + 2 * 3 = 7', true],
@@ -164,7 +164,7 @@ describe('foldStatic folds what tricc_oo folds at export (C8)', () => {
   })
 
   it('reads the static functions with a text literal only', () => {
-    expect(foldStatic("HasCapability('patient') and Output() = 'cht'", cht)).toBe(true)
+    expect(foldStatic("HasCapability('patient') and OutputStrategy() = 'cht'", cht)).toBe(true)
     expect(foldStatic("HasCapability('pat' + 'ient')", cht)).toBeUndefined()
     expect(foldStatic("Output('x')", cht)).toBeUndefined()
     expect(foldStatic("OutputOption('n') * 2", cht)).toBe(6)

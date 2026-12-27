@@ -2739,7 +2739,7 @@ describe('dispatch segments (phase 2)', () => {
     runtimeAbstract: null,
     inputs: [
       { name: 'registry', type: 'boolean' },
-      { name: 'output', type: 'string' },
+      { name: 'outputStrategy', type: 'string' },
     ],
     outputs: [{ name: 'target', type: 'activity' }],
     rules: [
@@ -2812,17 +2812,20 @@ describe('dispatch segments (phase 2)', () => {
     expect(h.open.document.snapshot().interventions[0]!.segments).toEqual([
       { process: 'registration', dispatch: 'registration_variant' },
     ])
-    typeCql(screen.getByTestId('segment-iv-0-binding-output'), 'Output()')
+    typeCql(screen.getByTestId('segment-iv-0-binding-outputStrategy'), 'OutputStrategy()')
     await waitFor(() =>
       expect(h.open.document.snapshot().interventions[0]!.segments![0]!.inputs).toEqual({
-        output: 'Output()',
+        outputStrategy: 'OutputStrategy()',
       }),
     )
   })
 
   it('previews per output: highlights the row taken and dims what the output does not build', async () => {
     const user = userEvent.setup()
-    const h = await withDispatch({ registry: "HasCapability('patient')", output: 'Output()' })
+    const h = await withDispatch({
+      registry: "HasCapability('patient')",
+      outputStrategy: 'OutputStrategy()',
+    })
     renderWith(h, <Table onOpen={() => {}} />)
 
     await user.selectOptions(screen.getByTestId('segment-output-iv'), 'cht')
@@ -2841,9 +2844,9 @@ describe('dispatch segments (phase 2)', () => {
     )
   })
 
-  it('marks an on / off row conditional on every output, and a first row with W_DISPATCH_FIRST', async () => {
+  it('marks an on / off row conditional on every output, and inlines two targets without runtime_segment_dispatch', async () => {
     const user = userEvent.setup()
-    const h = await withDispatch({ registry: '"has_registry"', output: 'Output()' })
+    const h = await withDispatch({ registry: '"has_registry"', outputStrategy: 'OutputStrategy()' })
     h.open.document.transact((tx) =>
       tx.addDecisionTable({
         id: 'gate',
@@ -2871,21 +2874,29 @@ describe('dispatch segments (phase 2)', () => {
       expect(screen.getByTestId('segment-row-iv-1')).toHaveAttribute('data-conditional', 'true')
       expect(screen.getByTestId('segment-conditional-iv-1')).toBeInTheDocument()
     }
-    // Two targets left on patient data: FHIR switches, CHT takes the first row.
-    expect(screen.queryByTestId('segment-iv-0-messages')).not.toBeInTheDocument()
+    // Two targets left on patient data: FHIR switches, CHT inlines both (2026-12-27).
+    expect(screen.getByTestId('segment-dispatch-kind-iv-0')).toHaveTextContent('switch at run time')
     await user.selectOptions(screen.getByTestId('segment-output-iv'), 'cht')
-    expect(screen.getByTestId('segment-iv-0-messages')).toHaveTextContent('W_DISPATCH_FIRST')
+    expect(screen.getByTestId('segment-dispatch-kind-iv-0')).toHaveAttribute('data-kind', 'inline')
+    expect(screen.getByTestId('segment-dispatch-kind-iv-0')).toHaveTextContent(
+      'inline with relevance',
+    )
+    expect(screen.getByTestId('segment-row-iv-0')).toHaveAttribute('data-conditional', 'true')
     expect(screen.getByTestId('segment-iv-0-rule-0')).toHaveAttribute('data-chosen', 'true')
+    expect(screen.getByTestId('segment-iv-0-rule-1')).toHaveAttribute('data-chosen', 'true')
+    expect(screen.queryByText(/W_DISPATCH_FIRST/)).not.toBeInTheDocument()
+    // the on / off gate names no kind: only switch and inline do
+    expect(screen.queryByTestId('segment-dispatch-kind-iv-1')).not.toBeInTheDocument()
   })
 
   it('binds an input to null, and flags an unbound input whose column has no concept', async () => {
-    const h = await withDispatch({ output: 'Output()' })
+    const h = await withDispatch({ outputStrategy: 'OutputStrategy()' })
     renderWith(h, <Table onOpen={() => {}} />)
     expect(screen.getByTestId('segment-iv-0-unbound-registry')).toHaveClass('tricc-field-error')
     typeCql(screen.getByTestId('segment-iv-0-binding-registry'), 'null')
     await waitFor(() =>
       expect(h.open.document.snapshot().interventions[0]!.segments![0]!.inputs).toEqual({
-        output: 'Output()',
+        outputStrategy: 'OutputStrategy()',
         registry: null,
       }),
     )
@@ -2907,12 +2918,16 @@ describe('dispatch segments (phase 2)', () => {
     const snapshot = h.open.document.snapshot()
     // The row runs the new table, which runs the same activity for every output: nothing changes.
     expect(snapshot.interventions[0]!.segments).toEqual([
-      { process: 'registration', dispatch: 'triage_dispatch', inputs: { output: 'Output()' } },
+      {
+        process: 'registration',
+        dispatch: 'triage_dispatch',
+        inputs: { outputStrategy: 'OutputStrategy()' },
+      },
     ])
     expect(snapshot.decisionTables?.['triage_dispatch']).toEqual({
       id: 'triage_dispatch',
       hitPolicy: 'first',
-      inputs: [{ name: 'output', type: 'string' }],
+      inputs: [{ name: 'outputStrategy', type: 'string' }],
       outputs: [{ name: 'target', type: 'activity' }],
       rules: [['-', 'triage']],
     })
@@ -2942,7 +2957,7 @@ describe('dispatch segments (phase 2)', () => {
     expect(snapshot.interventions[0]!.segments![0]).toEqual({
       process: 'registration',
       dispatch: 'segment_dispatch',
-      inputs: { output: 'Output()' },
+      inputs: { outputStrategy: 'OutputStrategy()' },
     })
     expect(snapshot.decisionTables?.['segment_dispatch']?.rules).toEqual([['-', 'null']])
   })
@@ -2981,7 +2996,7 @@ describe('dispatch segments (phase 2)', () => {
     const snapshot = h.open.document.snapshot()
     expect(snapshot.interventions[0]!.segments).toEqual([
       ...before!,
-      { dispatch: 'segment_dispatch', inputs: { output: 'Output()' } },
+      { dispatch: 'segment_dispatch', inputs: { outputStrategy: 'OutputStrategy()' } },
     ])
     expect(snapshot.decisionTables?.['segment_dispatch']?.rules).toEqual([['-', 'null']])
     h.open.document.undo.undo()
@@ -3022,7 +3037,7 @@ describe('dispatch segments (phase 2)', () => {
 
   it('keeps the table of a dispatch row switched to Activity until an activity is picked', async () => {
     const user = userEvent.setup()
-    const h = await withDispatch({ output: 'Output()' })
+    const h = await withDispatch({ outputStrategy: 'OutputStrategy()' })
     renderWith(h, <Table onOpen={() => {}} />)
     const before = h.open.document.snapshot().interventions[0]!.segments
 

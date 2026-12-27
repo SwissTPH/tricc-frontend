@@ -1,5 +1,5 @@
 {
-  "description": "Copied verbatim from tricc tricc_oo/lang/errors.json message_cases (the codes of pending-lang.ts; contract C15). Remove with pending-lang.ts once @tricc/lang 1.4.0 is linked.",
+  "description": "Copied verbatim from tricc tricc_oo/lang/errors.json message_cases (the codes of pending-lang.ts; contract C15). Remove with pending-lang.ts once @tricc/lang 1.5.0 is linked.",
   "message_cases": [
     {
       "code": "E_SEGMENT_ENTRY",
@@ -285,7 +285,7 @@
         "where": "intervention 'child' segment 1 input 'registry'",
         "reason": "HasCapability('patient'): the project loads no capability statement for FHIRStrategy"
       },
-      "rendered": "intervention 'child' segment 1 input 'registry': HasCapability('patient'): the project loads no capability statement for FHIRStrategy. Output(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement in tricc.yaml capabilities."
+      "rendered": "intervention 'child' segment 1 input 'registry': HasCapability('patient'): the project loads no capability statement for FHIRStrategy. OutputStrategy(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement in tricc.yaml capabilities."
     },
     {
       "code": "E_STATIC_UNRESOLVED",
@@ -295,7 +295,7 @@
         "where": "intervention 'child' segment 1 input 'registry'",
         "reason": "HasCapability('patient'): the project loads no capability statement for FHIRStrategy"
       },
-      "rendered": "intervention 'child' segment 1 input 'registry': HasCapability('patient'): the project loads no capability statement for FHIRStrategy. Output(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement, loaded in the Outputs tab."
+      "rendered": "intervention 'child' segment 1 input 'registry': HasCapability('patient'): the project loads no capability statement for FHIRStrategy. OutputStrategy(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement, loaded in the Outputs tab."
     },
     {
       "code": "E_DISPATCH_NODE_UNSUPPORTED",
@@ -314,34 +314,6 @@
         "where": "activity 'visit', node 'n_registration'"
       },
       "rendered": "activity 'visit', node 'n_registration': a dispatch in a page is not supported yet. Choose between activities with a dispatch row in the intervention's Segments, or call one activity with a Go to."
-    },
-    {
-      "code": "W_DISPATCH_FIRST",
-      "surface": "export",
-      "hints": [],
-      "values": {
-        "output": "XLSFormCHTStrategy",
-        "where": "intervention 'child' segment 4",
-        "rows": "1",
-        "table": "when_danger",
-        "row": 1,
-        "target": "symptoms-child"
-      },
-      "rendered": "XLSFormCHTStrategy: intervention 'child' segment 4: rows 1 of table 'when_danger' are left under conditions on patient data, and this output does not choose between segments at run time; row 1 (symptoms-child) is used. Bind only export settings (Output(), HasCapability(), OutputOption()) to the table's inputs for this output, or build it with an output that has runtime_segment_dispatch (FHIR, OpenSRP)."
-    },
-    {
-      "code": "W_DISPATCH_FIRST",
-      "surface": "editor",
-      "hints": [],
-      "values": {
-        "output": "XLSFormCHTStrategy",
-        "where": "intervention 'child' segment 4",
-        "rows": "1",
-        "table": "when_danger",
-        "row": 1,
-        "target": "symptoms-child"
-      },
-      "rendered": "XLSFormCHTStrategy: intervention 'child' segment 4: rows 1 of table 'when_danger' are left under conditions on patient data, and this output does not choose between segments at run time; row 1 (symptoms-child) is used. Bind only export settings to the table's inputs for this output, or export it with an output that chooses at run time (FHIR, OpenSRP)."
     },
     {
       "code": "W_DISPATCH_PROVIDES",

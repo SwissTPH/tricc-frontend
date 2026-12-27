@@ -115,7 +115,10 @@ export type { OutputContext } from './output-context.js'
 // ---------------------------------------------------------------- resolution (C1, C8)
 
 /** The kinds of a resolution (tricc_oo `resolve_entry`, contract C1, C8). */
-export type DispatchKind = 'static' | 'onoff' | 'switch' | 'first'
+export type DispatchKind = 'static' | 'onoff' | 'switch' | 'inline'
+
+/** The kinds that build a segment page per target, each started by its exclusive row condition. */
+export const PER_TARGET_KINDS: readonly DispatchKind[] = ['switch', 'inline']
 
 /** A row left after folding for one output, in row order. */
 export interface DispatchRowLeft {
@@ -128,11 +131,17 @@ export interface DispatchRowLeft {
   args: Record<string, string>
 }
 
-/** A target the output builds, and whether a run-time condition starts its segment. */
+/**
+ * A target the output builds: an activity with one set of `args.<param>` values, and whether a
+ * run-time condition starts its segment. `row` (1-based, the first row of its arguments) is set
+ * only when rows left call the same activity with different arguments: each set is its own segment
+ * page (tricc_oo `DispatchTarget.row`).
+ */
 export interface DispatchBuilt {
   target: string
   conditional: boolean
   args: Record<string, string>
+  row?: number
 }
 
 /**
@@ -140,8 +149,10 @@ export interface DispatchBuilt {
  * - `static`: one target or nothing (`targets` empty), known at export;
  * - `onoff`: one target or nothing, chosen by patient data: its row condition starts the segment,
  *   on every output (C1);
- * - `switch`: 2+ targets chosen by patient data, the output has `runtime_segment_dispatch`;
- * - `first`: the same without it, the first row left (which may be `null`), `W_DISPATCH_FIRST`;
+ * - `switch`: 2+ targets chosen by patient data, the output has `runtime_segment_dispatch` and
+ *   writes the choice;
+ * - `inline`: the same without it (ODK, CHT, …): every target is its own segment page, started by
+ *   its row condition made exclusive by the hit policy, as an on / off is (tricc#207, 2026-12-27);
  * - `error`: `code` (`E_CALL_ARG_UNKNOWN`, `E_DISPATCH_INPUT_UNBOUND`, `E_DISPATCH_HIT_POLICY`,
  *   `E_DISPATCH_NO_MATCH`) and its rendered `message`.
  */
@@ -152,10 +163,13 @@ export type DispatchResolution =
 /** The value of a case's `expected` in `dispatch_vectors.json`. */
 export function expectedOf(r: DispatchResolution): Record<string, unknown> {
   if (r.kind === 'error') return { kind: 'error', code: r.code }
-  if (r.kind === 'switch') return { kind: 'switch', targets: r.targets.map((t) => t.target) }
-  const out: Record<string, unknown> = { kind: r.kind, target: r.targets[0]?.target ?? null }
-  if (r.kind === 'first') out['warning'] = 'W_DISPATCH_FIRST'
-  return out
+  if (PER_TARGET_KINDS.includes(r.kind)) {
+    const out: Record<string, unknown> = { kind: r.kind, targets: r.targets.map((t) => t.target) }
+    if (r.targets.some((t) => t.row !== undefined))
+      out['rows'] = r.targets.map((t) => t.row ?? null)
+    return out
+  }
+  return { kind: r.kind, target: r.targets[0]?.target ?? null }
 }
 
 /**
@@ -233,7 +247,10 @@ export function isDispatchHitPolicy(policy: string): boolean {
  * 3. No row left: `on_no_match: error` (the default) is `E_DISPATCH_NO_MATCH`; `skip` calls nothing.
  * 4. Each row's run-time condition is made exclusive under `first` (not any earlier row).
  * 5. No real target: `static` null. One: `static` when it always runs, else `onoff`. Two or more:
- *    `switch` with `runtime_segment_dispatch`, else `first` (the first row left).
+ *    `switch` with `runtime_segment_dispatch`, else `inline`; both build every target.
+ * 6. A target is an activity with one set of `args.<param>` values: rows that call the same
+ *    activity with the same arguments are one target (a copied row), with different arguments two
+ *    targets, each its own segment page (`row` set). An empty, `-` or `null` cell gives no argument.
  *
  * `cells` is the FEEL cell parser, `parseTableCell` from `@tricc/core/lang`.
  */
@@ -287,7 +304,7 @@ export function resolveEntry(
     const rowArgs: Record<string, string> = {}
     for (const [param, j] of Object.entries(args)) {
       const v = rule[table.inputs.length + j]
-      if (v !== undefined && v !== '') rowArgs[param] = v
+      if (v !== undefined && v !== null && targetOfCell(v) !== null) rowArgs[param] = v
     }
     rows.push({
       row: r,
@@ -312,31 +329,44 @@ export function resolveEntry(
     exclusive.push(row.conditional || (table.hitPolicy === 'first' && earlier))
     if (row.conditional) earlier = true
   }
-  const targets = [...new Set(rows.map((r) => r.target).filter((t): t is string => t !== null))]
-  if (targets.length === 0) return { kind: 'static', targets: [], rows }
-  const built = (target: string): DispatchBuilt => {
-    const mine = rows.map((r, i) => ({ r, c: exclusive[i]! })).filter((x) => x.r.target === target)
-    return { target, conditional: mine.every((x) => x.c), args: { ...mine[0]!.r.args } }
+  // A target is an activity with one set of arguments (tricc_oo `_args_key`).
+  const keyOf = (r: DispatchRowLeft) => `${r.target}\u0000${argsKey(r.args)}`
+  const keys = [...new Set(rows.filter((r) => r.target !== null).map(keyOf))]
+  if (keys.length === 0) return { kind: 'static', targets: [], rows }
+  const activityOf = (key: string) =>
+    rows.find((r) => r.target !== null && keyOf(r) === key)!.target!
+  const split = new Set(
+    keys.map(activityOf).filter((t, _i, all) => all.filter((o) => o === t).length > 1),
+  )
+  const built = (key: string): DispatchBuilt => {
+    const mine = rows
+      .map((r, i) => ({ r, c: exclusive[i]! }))
+      .filter((x) => x.r.target !== null && keyOf(x.r) === key)
+    const first = mine[0]!.r
+    const target = first.target!
+    return {
+      target,
+      conditional: mine.every((x) => x.c),
+      args: { ...first.args },
+      ...(split.has(target) ? { row: first.row + 1 } : {}),
+    }
   }
-  if (targets.length === 1) {
-    const one = built(targets[0]!)
+  if (keys.length === 1) {
+    const one = built(keys[0]!)
     return { kind: one.conditional ? 'onoff' : 'static', targets: [one], rows }
   }
   const runtime = opts.runtimeDispatch ?? output.capabilities.has(RUNTIME_SEGMENT_DISPATCH)
-  if (runtime) return { kind: 'switch', targets: targets.map(built), rows }
-  const first = rows[0]!
-  return {
-    kind: 'first',
-    targets: first.target
-      ? [{ target: first.target, conditional: false, args: { ...first.args } }]
-      : [],
-    rows,
-  }
+  return { kind: runtime ? 'switch' : 'inline', targets: keys.map(built), rows }
+}
+
+/** The `args.<param>` values of a row, comparable (tricc_oo `_args_key`). */
+function argsKey(args: Record<string, string>): string {
+  return JSON.stringify(Object.entries(args).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 }
 
 // ---------------------------------------------------------------- the Output preview
 
-const STATIC_CALL = /\b(Output|HasCapability|OutputOption)\s*\(/
+const STATIC_CALL = /\b(OutputStrategy|Output|HasCapability|OutputOption)\s*\(/
 
 /**
  * False when the activity's applicability folds to false for the output (tricc_oo `_applicable`):
@@ -359,7 +389,7 @@ export interface SegmentBuild {
   dispatch?: DispatchResolution
 }
 
-/** A message of the preview: `W_DISPATCH_FIRST`, `W_DISPATCH_PROVIDES` or a dispatch error. */
+/** A message of the preview: `W_DISPATCH_PROVIDES` or a dispatch error. */
 export interface PreviewMessage {
   code: string
   index: number
@@ -482,19 +512,8 @@ export function buildForOutput(
         row.conditional = r.targets.some((t) => t.conditional)
         for (const t of row.activities) roots.add(t)
         if (r.kind === 'error') messages.push({ code: r.code, index: s.index, message: r.message })
-        if (r.kind === 'first') {
-          const first = r.rows[0]!
-          add('W_DISPATCH_FIRST', s.index, {
-            output: output.key,
-            where,
-            rows: r.rows.map((x) => x.row + 1).join(', '),
-            table: table.id,
-            row: first.row + 1,
-            target: first.target ?? 'null',
-          })
-        }
-        if (r.kind === 'switch') {
-          const missing = dispatchProvides(project, row.activities)
+        if (r.kind !== 'error' && PER_TARGET_KINDS.includes(r.kind)) {
+          const missing = dispatchProvides(project, [...new Set(row.activities)])
           if (missing)
             add('W_DISPATCH_PROVIDES', s.index, {
               output: output.key,

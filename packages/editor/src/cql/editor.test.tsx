@@ -244,7 +244,9 @@ describe('helpers', () => {
 
   it('offers the static functions, and their arguments from the capability statements', () => {
     expect(completionAt('Outp', 4, ctx)?.items.map((i) => i.key)).toContain('OutputOption')
-    expect(completionAt('Outp', 4, ctx)?.items.map((i) => i.key)).toContain('Output')
+    expect(completionAt('Outp', 4, ctx)?.items.map((i) => i.key)).toContain('OutputStrategy')
+    // Output() was renamed OutputStrategy() (no alias): not a function any more
+    expect(completionAt('Outp', 4, ctx)?.items.map((i) => i.key)).not.toContain('Output')
     expect(completionAt('HasCap', 6, ctx)?.items[0]).toMatchObject({
       key: 'HasCapability',
       insert: 'HasCapability(name)',

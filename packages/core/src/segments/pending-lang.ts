@@ -6,8 +6,9 @@
  * of the capability statements.
  *
  * TODO(tricc#207): once tricc#207 is released, take these from the packages and delete this file:
- * - `@tricc/lang` 1.4.0 (the first release with the `E_SEGMENT_*` / `E_DISPATCH_*` messages and
- *   the process list): the messages from `errors.json` `messages`, the process list from it too;
+ * - `@tricc/lang` 1.5.0 (the first release with the `E_SEGMENT_*` / `E_DISPATCH_*` messages and
+ *   `OutputStrategy()`; 1.4.0 was never linked here): the messages from
+ *   `errors.json` `messages`, the process list from it too;
  * - `@tricc/capabilities-fhir` 1.2.0 (and `@tricc/capabilities-opensrp`, which extends it): the
  *   `runtime_segment_dispatch` feature in the statement's `features`.
  *   `@tricc/lang` 1.4.0's `statement.schema.json` also lists the feature: drop it from
@@ -45,7 +46,7 @@ interface PendingMessage {
 
 /**
  * tricc_oo `lang/errors.json` `messages` for the codes `@tricc/lang` 1.3.0 does not have, copied
- * verbatim (contract C15): switching to `@tricc/lang` 1.4.0 changes nothing visible.
+ * verbatim (contract C15): switching to `@tricc/lang` 1.5.0 changes nothing visible.
  */
 export const PENDING_MESSAGES = {
   E_SEGMENT_ENTRY: {
@@ -169,9 +170,9 @@ export const PENDING_MESSAGES = {
     text: '{where}: {reason}.',
     fix: {
       export:
-        "Output(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement in tricc.yaml capabilities.",
+        "OutputStrategy(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement in tricc.yaml capabilities.",
       editor:
-        "Output(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement, loaded in the Outputs tab.",
+        "OutputStrategy(), HasCapability() and OutputOption() take text literals; HasCapability() needs the output's capability statement, loaded in the Outputs tab.",
     },
   },
   E_DISPATCH_NODE_UNSUPPORTED: {
@@ -182,16 +183,6 @@ export const PENDING_MESSAGES = {
         "Choose between activities in an intervention's segments: (dispatch: <table>) in tricc.yaml, or call one activity with a goto.",
       editor:
         "Choose between activities with a dispatch row in the intervention's Segments, or call one activity with a Go to.",
-    },
-  },
-  W_DISPATCH_FIRST: {
-    severity: 'warning',
-    text: "{output}: {where}: rows {rows} of table '{table}' are left under conditions on patient data, and this output does not choose between segments at run time; row {row} ({target}) is used.",
-    fix: {
-      export:
-        "Bind only export settings (Output(), HasCapability(), OutputOption()) to the table's inputs for this output, or build it with an output that has runtime_segment_dispatch (FHIR, OpenSRP).",
-      editor:
-        "Bind only export settings to the table's inputs for this output, or export it with an output that chooses at run time (FHIR, OpenSRP).",
     },
   },
   W_DISPATCH_PROVIDES: {
