@@ -210,11 +210,11 @@ importers:
         specifier: 1.4.0
         version: 1.4.0
       '@tricc/capabilities-xlsform':
-        specifier: 1.2.0
-        version: 1.2.0
+        specifier: 1.2.1
+        version: 1.2.1
       '@tricc/capabilities-xlsform-cdss':
-        specifier: 1.3.0
-        version: 1.3.0
+        specifier: 1.4.0
+        version: 1.4.0
       '@tricc/capabilities-xlsform-cht':
         specifier: 1.3.0
         version: 1.3.0
@@ -350,11 +350,11 @@ importers:
         specifier: 1.5.0
         version: 1.5.0
       '@tricc/capabilities-xlsform':
-        specifier: 1.2.0
-        version: 1.2.0
+        specifier: 1.2.1
+        version: 1.2.1
       '@tricc/capabilities-xlsform-cdss':
-        specifier: 1.3.0
-        version: 1.3.0
+        specifier: 1.4.0
+        version: 1.4.0
       '@types/react':
         specifier: ^18.3.17
         version: 18.3.31
@@ -2053,8 +2053,8 @@ packages:
   '@tricc/capabilities-opensrp@1.4.0':
     resolution: {integrity: sha512-r5/sXfIyGNTbr5JhrXXiCPTQJqqhYW2Jc12nlpEyZ0Mqppid5fdcJjPhkTcj0vF01svRQadtGSfc4vkeWpakag==}
 
-  '@tricc/capabilities-xlsform-cdss@1.3.0':
-    resolution: {integrity: sha512-lQ2kUPai4R/bdILOKsBshK3UueeBncd07tuYJbJnSJYB6BVBF+P+6B4MuVuE0zQZjTFmeZ+Mkq3/gG8OgT3K9A==}
+  '@tricc/capabilities-xlsform-cdss@1.4.0':
+    resolution: {integrity: sha512-t6bHMZNKssqqYCj6ifZNGY08jjqqzCRqdMCRiLZZIAZ3Q4vJbqeUU4UZQ88OGuJ9Stnr6D5k/HjwIk8LhwiWhg==}
 
   '@tricc/capabilities-xlsform-cht-hf@1.2.0':
     resolution: {integrity: sha512-AtkjzFBorTg0HyxX0CqDfJ7wFhhnNudFIvOiHMZ+I47E5wMDbkc5Fw3rBxPoJX8qeVcki//1UE/TJBy4akb7Ew==}
@@ -2062,8 +2062,8 @@ packages:
   '@tricc/capabilities-xlsform-cht@1.3.0':
     resolution: {integrity: sha512-d/SYBbn76+6RW2fYuSgQO/ifJVvBSngod7ImWKiTxmVH71nclECB7fO5Gd5lXMGCMW7L9AQ6q9ruqT8zyoqdaQ==}
 
-  '@tricc/capabilities-xlsform@1.2.0':
-    resolution: {integrity: sha512-PqAL/9N7tJZBSclsmeWGuE+Qrkcqc2SwbeNBhRXvRTT5HZuAOnoY9665dfLab9wSgMr+S6iCfkd5QIWpxp630g==}
+  '@tricc/capabilities-xlsform@1.2.1':
+    resolution: {integrity: sha512-Gag9vhkz1444mZIqX/6tZ0pWACUHozZEncHr9B8bPA845iPsQPf2V+MJ+blCjH+nIbSJXXrSGgpwuriVJmSoJA==}
 
   '@tricc/lang@1.8.0':
     resolution: {integrity: sha512-APjVonfSGvc9nirPCRLO5XDXIfY2hrwTfhX0qddVDjy97Smlh/+TeSWB7Dy3Hmds5TikjVPlfLRUs7mo56KiPg==}
@@ -5723,9 +5723,9 @@ snapshots:
     dependencies:
       '@tricc/capabilities-fhir': 1.5.0
 
-  '@tricc/capabilities-xlsform-cdss@1.3.0':
+  '@tricc/capabilities-xlsform-cdss@1.4.0':
     dependencies:
-      '@tricc/capabilities-xlsform': 1.2.0
+      '@tricc/capabilities-xlsform': 1.2.1
 
   '@tricc/capabilities-xlsform-cht-hf@1.2.0':
     dependencies:
@@ -5733,9 +5733,9 @@ snapshots:
 
   '@tricc/capabilities-xlsform-cht@1.3.0':
     dependencies:
-      '@tricc/capabilities-xlsform-cdss': 1.3.0
+      '@tricc/capabilities-xlsform-cdss': 1.4.0
 
-  '@tricc/capabilities-xlsform@1.2.0': {}
+  '@tricc/capabilities-xlsform@1.2.1': {}
 
   '@tricc/lang@1.8.0': {}
 

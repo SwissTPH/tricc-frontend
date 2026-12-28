@@ -9,6 +9,8 @@ import { fhirStrictStatement, triccStatement } from '../__fixtures__/tricc-test-
 /** tricc's statements (`@tricc/capabilities-<name>`), and an in-house one (`fhir-strict`). */
 const fixture = (name: string): Statement =>
   name === 'fhir-strict' ? fhirStrictStatement<Statement>() : triccStatement<Statement>(name)
+/** `id@version` of tricc's installed statement. */
+const v = (name: string) => `${fixture(name).id}@${fixture(name).version}`
 const ALL = ['xlsform', 'xlsform-cdss', 'xlsform-cht', 'fhir', 'fhir-strict'].map(fixture)
 
 /**
@@ -85,7 +87,7 @@ describe('the drawing checked against its active statements', () => {
       ),
     )
     expect(by(issues, 'output.unsupported')).toEqual([
-      "'young_note' (check) uses Max in inline expressions, which the FHIRStrategy output cannot write (@tricc/capabilities-fhir@1.5.0). Write it another way, or untick FHIRStrategy under Export to in the Outputs tab.",
+      `'young_note' (check) uses Max in inline expressions, which the FHIRStrategy output cannot write (${v('fhir')}). Write it another way, or untick FHIRStrategy under Export to in the Outputs tab.`,
       "'young_note' (check) uses Max in inline expressions, which the FHIRStrategy output cannot write (@acme/capabilities-fhir-strict@1.0.0). Write it another way, or untick FHIRStrategy under Export to in the Outputs tab.",
     ])
     expect(by(issues, 'output.limit')).toEqual([])
@@ -101,8 +103,8 @@ describe('the drawing checked against its active statements', () => {
       'output.unsupported',
     )
     expect(messages).toEqual([
-      "'young_note' (check) uses #age_months, a retrieval from the patient context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.2.0). Write it another way, or untick XLSFormStrategy under Export to in the Outputs tab.",
-      "'prev_weight' (check) uses a prefilled value from the history context, which the XLSFormStrategy output cannot write (@tricc/capabilities-xlsform@1.2.0). Write it another way, or untick XLSFormStrategy under Export to in the Outputs tab.",
+      `'young_note' (check) uses #age_months, a retrieval from the patient context, which the XLSFormStrategy output cannot write (${v('xlsform')}). Write it another way, or untick XLSFormStrategy under Export to in the Outputs tab.`,
+      `'prev_weight' (check) uses a prefilled value from the history context, which the XLSFormStrategy output cannot write (${v('xlsform')}). Write it another way, or untick XLSFormStrategy under Export to in the Outputs tab.`,
     ])
   })
 
@@ -131,7 +133,7 @@ describe('the drawing checked against its active statements', () => {
     expect(issues.map((i) => [i.severity, i.message, i.location.nodeId])).toEqual([
       [
         'warning',
-        "'dose' (check) calls decision table 'diazepam' (9 rows): the AcmeStrategy output writes it inline, over its limit of 5 rows (@acme/capabilities-small@1.2.0). The form still works but grows with the table: split the table in the Tables view if the form gets too large.",
+        `'dose' (check) calls decision table 'diazepam' (9 rows): the AcmeStrategy output writes it inline, over its limit of 5 rows (@acme/capabilities-small@${fixture('xlsform').version}). The form still works but grows with the table: split the table in the Tables view if the form gets too large.`,
         'dose',
       ],
     ])
