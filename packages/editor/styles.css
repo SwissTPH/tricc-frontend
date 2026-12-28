@@ -508,6 +508,10 @@ ol.tricc-segment-rows > li::before {
 .tricc-segment-rows__title:hover {
   text-decoration: underline;
 }
+.tricc-segment-rows__dispatch {
+  min-width: 0;
+  color: var(--tricc-text-muted);
+}
 .tricc-segment-rows__empty {
   color: var(--tricc-text-muted);
   font-style: italic;

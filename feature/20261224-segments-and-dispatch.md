@@ -286,3 +286,6 @@ None.
   switch one. An inline dispatch reports `W_DISPATCH_PROVIDES` as a switch does. The completion
   and the Insert menu offer `OutputStrategy()`. The preview badge reads "inline with
   relevance". The spec keeps its file name, as tricc's does.
+- 2026-12-27: in the project's intervention table, a dispatch entry is plain text ("Dispatch
+  <table>:", not a button), followed by the activities its rows can run, comma separated, each
+  one opening that activity; a row that runs nothing shows "nothing" (@delcroip).
