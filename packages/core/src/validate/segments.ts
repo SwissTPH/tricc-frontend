@@ -7,7 +7,7 @@ import {
   processNumbers,
   usesSegments,
 } from '../segments/segments.js'
-import { pendingMessage } from '../segments/pending-lang.js'
+import { langMessage } from '../lang/messages.js'
 import { issue, type Issue, type IssueLocation } from './types.js'
 import { bindDispatchInputs, isDispatchTable } from '../segments/dispatch.js'
 
@@ -25,7 +25,7 @@ export function validateSegments(project: Project): Issue[] {
       issue(
         'E_SEGMENT_PROCESS',
         'error',
-        pendingMessage('E_SEGMENT_PROCESS', {
+        langMessage('E_SEGMENT_PROCESS', {
           where: p.id ? `tricc.yaml processes '${p.id}'` : 'tricc.yaml processes',
           reason: p.reason,
         }),
@@ -51,7 +51,7 @@ export function incompleteSegmentIssue(
   return issue(
     'E_SEGMENT_ENTRY',
     'error',
-    pendingMessage('E_SEGMENT_ENTRY', {
+    langMessage('E_SEGMENT_ENTRY', {
       where: `intervention '${interventionId}' segment ${index + 1}`,
       reason: 'it names no activity and no dispatch',
     }),
@@ -69,12 +69,7 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
     const where = `intervention '${iv.id}' segment ${index + 1}`
     const entryIssue = (reason: string) =>
       out.push(
-        issue(
-          'E_SEGMENT_ENTRY',
-          'error',
-          pendingMessage('E_SEGMENT_ENTRY', { where, reason }),
-          loc,
-        ),
+        issue('E_SEGMENT_ENTRY', 'error', langMessage('E_SEGMENT_ENTRY', { where, reason }), loc),
       )
     if (entry.activity && entry.dispatch) entryIssue('it names both an activity and a dispatch')
     const incomplete = incompleteSegmentIssue(iv.id, entry, index)
@@ -98,7 +93,7 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
         issue(
           'E_SEGMENT_PROCESS',
           'error',
-          pendingMessage('E_SEGMENT_PROCESS', { where, reason: s.problem }),
+          langMessage('E_SEGMENT_PROCESS', { where, reason: s.problem }),
           loc,
         ),
       )
@@ -112,7 +107,7 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
       issue(
         'E_SEGMENT_PROCESS_FULL',
         'error',
-        pendingMessage('E_SEGMENT_PROCESS_FULL', {
+        langMessage('E_SEGMENT_PROCESS_FULL', {
           intervention: iv.id,
           process,
           first,
@@ -128,7 +123,7 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
       issue(
         'E_SEGMENT_MIXED',
         'error',
-        pendingMessage('E_SEGMENT_MIXED', { intervention: iv.id, activity: ref }),
+        langMessage('E_SEGMENT_MIXED', { intervention: iv.id, activity: ref }),
         { interventionId: iv.id, activityId: ref, field: 'segments' },
       ),
     )
@@ -160,7 +155,7 @@ function dispatchEntryIssues(
       issue(
         'E_DISPATCH_TABLE_UNKNOWN',
         'error',
-        pendingMessage('E_DISPATCH_TABLE_UNKNOWN', { where, table: tableId, known }),
+        langMessage('E_DISPATCH_TABLE_UNKNOWN', { where, table: tableId, known }),
         { ...loc, tableId },
       ),
     ]

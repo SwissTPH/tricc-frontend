@@ -4,8 +4,7 @@
  * the change summary of an update. The same rules as tricc_oo's `converters/capabilities.py`.
  */
 import schema from '@tricc/lang/statement.schema.json' with { type: 'json' }
-import { RUNTIME_SEGMENT_DISPATCH } from '../segments/pending-lang.js'
-import { outputMessage } from './pending-messages.js'
+import { langMessage } from '../lang/messages.js'
 
 export type StatementPart = {
   contexts?: string[]
@@ -23,6 +22,8 @@ export interface Statement extends StatementPart {
   version: string
   strategy: string
   description?: string
+  /** The translation key of `description` (`output.<key>.description`, `@tricc/lang` texts). */
+  description_key?: string
   extends?: { package: string; version: string }
   lang: string
   limits?: { inline_decision_table_rows?: number }
@@ -62,18 +63,22 @@ export const SET_FIELDS = [
 const defs = schema.$defs
 /** The enums of the schema (kept equal to the copied file by reading it). */
 export const STATEMENT_CONTEXTS: readonly string[] = defs.contexts.items.enum
-/**
- * The features of the schema, and `runtime_segment_dispatch`, which tricc#207 adds to it (tricc_oo
- * `lang/statement.schema.json`) and is not published yet (pending-lang.ts): a pinned statement
- * that declares it is read, as tricc_oo reads it.
- */
-export const FEATURES: readonly string[] = [
-  ...new Set([...defs.features.items.enum, RUNTIME_SEGMENT_DISPATCH]),
-]
+/** The features of the schema. */
+export const FEATURES: readonly string[] = defs.features.items.enum
 const ID = new RegExp(schema.properties.id.pattern)
 const VERSION = new RegExp(schema.properties.version.pattern)
 const OPERATOR = new RegExp(defs.operators.propertyNames.pattern)
 const TOP = new Set(Object.keys(schema.properties))
+const DESCRIPTION_KEY = new RegExp(schema.properties.description_key.pattern)
+/** The lists a statement with `add` / `remove` does not have (`statement.schema.json` `allOf`). */
+const LISTS = [
+  'operators',
+  'functions',
+  'retrieval_contexts',
+  'populate_contexts',
+  'data_types',
+  'features',
+] as const
 const PART = new Set(Object.keys(defs.part.properties))
 
 /** The first problem of a statement against `statement.schema.json`, else undefined. */
@@ -99,14 +104,23 @@ export function statementProblem(data: unknown): string | undefined {
       return 'extends: needs package and version'
     if (Object.keys(e).some((k) => k !== 'package' && k !== 'version'))
       return 'extends: unknown key'
-    for (const key of [...SET_FIELDS, 'operators'])
-      if (s[key] !== undefined) return `${key}: a child statement lists it under add / remove`
-  } else {
+  }
+  // `@tricc/lang` 1.6.0: a statement with `add` / `remove` has `extends` and no lists; one with a
+  // list (or no `extends`) lists everything, its `extends` then only says where it comes from.
+  const delta = s['add'] !== undefined || s['remove'] !== undefined
+  if (delta) {
+    if (s['extends'] === undefined) return 'add / remove: only with extends'
+    for (const key of LISTS)
+      if (s[key] !== undefined) return `${key}: a statement with add / remove lists it there`
+  }
+  if (s['extends'] === undefined || LISTS.some((key) => s[key] !== undefined))
     for (const key of ['contexts', 'operators', 'functions'])
       if (s[key] === undefined) return `${key}: required`
-    if (s['add'] !== undefined || s['remove'] !== undefined)
-      return 'add / remove: only with extends'
-  }
+  if (
+    s['description_key'] !== undefined &&
+    (typeof s['description_key'] !== 'string' || !DESCRIPTION_KEY.test(s['description_key']))
+  )
+    return 'description_key: not a translation key'
   const part = partProblem(s, '')
   if (part) return part
   for (const key of ['add', 'remove']) {
@@ -279,7 +293,7 @@ const extendsError = (
 ) =>
   new StatementError(
     'E_CAPABILITY_EXTENDS',
-    outputMessage('E_CAPABILITY_EXTENDS', {
+    langMessage('E_CAPABILITY_EXTENDS', {
       statement: statementLabel(statement),
       parent: parent.package,
       range: parent.version,
@@ -321,7 +335,7 @@ export function resolveStatement(
         )
       if (!versionSatisfies(next.version, parent.version))
         options.warnings?.push(
-          outputMessage('W_CAPABILITY_EXTENDS', {
+          langMessage('W_CAPABILITY_EXTENDS', {
             statement: statementLabel(current),
             parent: parent.package,
             range: parent.version,

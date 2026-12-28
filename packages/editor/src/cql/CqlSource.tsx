@@ -19,6 +19,7 @@ import { bracketMatching } from '@codemirror/language'
 import { insertNewline, standardKeymap } from '@codemirror/commands'
 import { bundledStatements, outputContexts, projectStatements, type Project } from '@tricc/core'
 import { presentCql } from './present.js'
+import { functionHelpByOutput } from './function-labels.js'
 import {
   NAME_SCOPES,
   completionAt,
@@ -581,7 +582,11 @@ export const CqlSource = forwardRef<
         />
       )}
       {call && (
-        <p className="tricc-cql__signature" data-testid={`${testId}-fn-signature`}>
+        <p
+          className="tricc-cql__signature"
+          data-testid={`${testId}-fn-signature`}
+          title={functionHelpByOutput(call.name)}
+        >
           <code>
             {call.name}(
             {call.params.map((p, i) => (

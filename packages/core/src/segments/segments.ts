@@ -20,7 +20,7 @@ import {
   MAIN_PROCESS,
   MAX_CUSTOM_PROCESSES,
   PROCESS_ORDER,
-} from './pending-lang.js'
+} from './processes.js'
 import { dispatchTargets, isDispatchTable } from './targets.js'
 
 const CPG = new Set<string>(CPG_PROCESSES)

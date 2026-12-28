@@ -134,8 +134,12 @@ export {
 
 // Intervention segments and dispatch (feature/20261224-segments-and-dispatch.md)
 export * from './segments/segments.js'
-export * from './segments/pending-lang.js'
+export * from './segments/processes.js'
 export * from './segments/dispatch.js'
 
 // The pinned @tricc/lang version (light: no parser), for the Outputs tab's W_CAPABILITY_LANG
 export { LANG_VERSION } from './lang/version.js'
+// The messages shared with tricc_oo (`@tricc/lang` `errors.json`, light: no parser)
+export * from './lang/messages.js'
+// Its English texts: function docs, capability features and contexts, output descriptions
+export * from './lang/texts.js'

@@ -88,8 +88,8 @@ edits both.
   emergency-care 200, registration 300, …); a custom process after CPG process X gets X + 10 × k
   (k = 1, 2 … in declaration order), one without `after` 0, 10, 20 …; + 1 for each repeat of a
   process in an intervention, more than nine is `E_SEGMENT_PROCESS_FULL`. A segment entry names a
-  CPG or custom process; `main` is reserved. Mirrored in `pending-lang.ts` until `@tricc/lang`
-  1.4.0, and checked against tricc's shared vectors.
+  CPG or custom process; `main` is reserved. Mirrored in `segments/processes.ts` (`@tricc/lang`
+  does not carry it), and checked against tricc's shared vectors.
 - The process of an entry without `process`: its activity's page process (C3) or its one process
   label; for a dispatch, the one process label all its real targets share; none or several is
   `E_SEGMENT_PROCESS` (C6).
@@ -97,8 +97,8 @@ edits both.
 
 ### 2. Validation
 
-The library's rules, with the same codes and messages (copied verbatim from tricc's
-`lang/errors.json` into `pending-lang.ts` until `@tricc/lang` 1.5.0, contract C15):
+The library's rules, with the same codes and messages (`@tricc/lang` `errors.json`, read by
+`lang/messages.ts`, contract C15; a verbatim copy in `pending-lang.ts` until 1.8.0 was linked):
 `E_SEGMENT_PROCESS`, `E_SEGMENT_MIXED`, `E_SEGMENT_ENTRY`, `E_SEGMENT_PROCESS_FULL`,
 `E_DISPATCH_TABLE_UNKNOWN`, `E_DISPATCH_TARGET_UNKNOWN`, `E_DISPATCH_TABLE_IN_EXPRESSION`,
 `E_DISPATCH_HIT_POLICY`, `E_DISPATCH_KIND`, `E_DISPATCH_ARGS`, `E_DISPATCH_INPUT_UNBOUND`,

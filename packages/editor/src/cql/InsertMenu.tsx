@@ -9,7 +9,7 @@ import {
   CommandList,
 } from '../components/ui/command.js'
 import { Button } from '../components/ui/button.js'
-import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
+import { FUNCTION_LABELS, functionCallText, functionHelp } from './function-labels.js'
 import type { ExpressionName } from './names.js'
 import type { CallableFunction } from './project-functions.js'
 import { tableCallText, tableResultLabel } from './TableAssist.js'
@@ -166,7 +166,9 @@ export function InsertMenu({
                       key={name}
                       value={`function ${name} ${f.label}`}
                       disabled={blocked}
-                      title={blocked ? 'Reads stored data; not allowed in a block.' : f.help}
+                      title={
+                        blocked ? 'Reads stored data; not allowed in a block.' : functionHelp(name)
+                      }
                       data-testid={`${testId}-insert-function-${name}`}
                       onSelect={() => {
                         const call = functionCallText(name)

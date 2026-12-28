@@ -13,6 +13,7 @@ import {
   projectStatements,
   resolveStatement,
   sha256Hex,
+  statementLabel,
   statementProblem,
   statementSet,
   statementWrites,
@@ -31,6 +32,19 @@ const fixture = (name: string): Statement =>
   name === 'fhir-strict' ? fhirStrictStatement<Statement>() : triccStatement<Statement>(name)
 const STATEMENTS = ['xlsform', 'xlsform-cdss', 'xlsform-cht', 'fhir', 'fhir-strict'].map(fixture)
 const byId = new Map(STATEMENTS.map((s) => [s.id, s]))
+/** A statement written against its parent (`add` / `remove`), as a project may write one. */
+const delta = (parent: string, range = '^1.0.0'): Statement => ({
+  id: '@acme/capabilities-xlsform-age',
+  version: '1.0.0',
+  strategy: 'AcmeStrategy',
+  lang: '^1.0.0',
+  extends: { package: parent, version: range },
+  add: {
+    operators: { AGE_DAY: ['form'], AGE_MONTH: ['form'], AGE_YEAR: ['form'] },
+    functions: ['AgeInDays', 'AgeInMonths', 'AgeInYears'],
+  },
+  remove: { functions: ['Abs'] },
+})
 
 describe('sha256', () => {
   it.each(['', 'abc', 'é'.repeat(100), JSON.stringify(STATEMENTS)])(
@@ -55,28 +69,56 @@ describe('statements', () => {
       'retrieval_contexts: not a list of contexts',
     ],
     [
-      { ...fixture('xlsform-cdss'), functions: ['Abs'] },
-      'functions: a child statement lists it under add / remove',
+      { ...delta('@tricc/capabilities-xlsform'), functions: ['Abs'] },
+      'functions: a statement with add / remove lists it there',
     ],
+    [{ ...fixture('fhir'), add: {} }, 'add / remove: only with extends'],
+    [
+      { ...fixture('fhir'), extends: { package: '@tricc/capabilities-x', version: '^1.0.0' } },
+      undefined,
+    ],
+    [
+      {
+        ...fixture('fhir'),
+        extends: { package: '@tricc/capabilities-x', version: '^1.0.0' },
+        operators: undefined,
+      },
+      'operators: required',
+    ],
+    [{ ...fixture('fhir'), description_key: 'fhir' }, 'description_key: not a translation key'],
     [
       { ...fixture('fhir'), limits: { inline_decision_table_rows: -1 } },
       'limits/inline_decision_table_rows: not a whole number',
     ],
-  ])('refuses %#', (data, problem) => {
+  ])('checks %#', (data, problem) => {
     expect(statementProblem(data)).toBe(problem)
   })
 
-  it('resolves extends: a child adds and removes', () => {
+  it('reads the published statements flattened (@tricc/lang 1.6.0): extends only says where they come from', () => {
+    for (const id of ['@tricc/capabilities-xlsform-cdss', '@tricc/capabilities-xlsform-cht']) {
+      expect(byId.get(id)!.extends, id).toBeDefined()
+      expect(byId.get(id)!.add, id).toBeUndefined()
+      expect(resolveStatement(id, byId).chain, id).toEqual([statementLabel(byId.get(id)!)])
+    }
     const cht = resolveStatement('@tricc/capabilities-xlsform-cht', byId)
-    expect(cht.chain).toEqual([
-      '@tricc/capabilities-xlsform-cht@1.1.0',
-      '@tricc/capabilities-xlsform-cdss@1.1.0',
-      '@tricc/capabilities-xlsform@1.1.0',
-    ])
     expect(statementWrites(cht, 'AGE_DAY', 'form')).toBe(true)
     expect(statementWrites(resolveStatement('@tricc/capabilities-xlsform', byId), 'AGE_DAY')).toBe(
       false,
     )
+  })
+
+  it('resolves extends: a child adds and removes', () => {
+    const statements = new Map(byId).set(
+      '@acme/capabilities-xlsform-age',
+      delta('@tricc/capabilities-xlsform'),
+    )
+    const age = resolveStatement('@acme/capabilities-xlsform-age', statements)
+    expect(age.chain).toEqual([
+      '@acme/capabilities-xlsform-age@1.0.0',
+      statementLabel(byId.get('@tricc/capabilities-xlsform')!),
+    ])
+    expect(statementWrites(age, 'AGE_DAY', 'form')).toBe(true)
+    expect(age.functions.has('Abs')).toBe(false)
     expect(
       resolveStatement('@acme/capabilities-fhir-strict', byId).limits.inline_decision_table_rows,
     ).toBe(5)
@@ -85,13 +127,14 @@ describe('statements', () => {
   it('fails on a missing parent or one out of range', () => {
     expect(() =>
       resolveStatement(
-        '@tricc/capabilities-xlsform-cdss',
-        new Map([['@tricc/capabilities-xlsform-cdss', fixture('xlsform-cdss')]]),
+        '@acme/capabilities-xlsform-age',
+        new Map([['@acme/capabilities-xlsform-age', delta('@tricc/capabilities-xlsform')]]),
       ),
     ).toThrow(/not loaded/)
     const old = new Map(byId)
     old.set('@tricc/capabilities-xlsform', { ...fixture('xlsform'), version: '2.0.0' })
-    expect(() => resolveStatement('@tricc/capabilities-xlsform-cdss', old)).toThrow(
+    old.set('@acme/capabilities-xlsform-age', delta('@tricc/capabilities-xlsform'))
+    expect(() => resolveStatement('@acme/capabilities-xlsform-age', old)).toThrow(
       /the project has 2.0.0/,
     )
   })
@@ -109,11 +152,16 @@ describe('statements', () => {
   })
 
   it('summarises an update', () => {
-    const before = resolveStatement('@tricc/capabilities-xlsform', byId)
-    const after = resolveStatement('@tricc/capabilities-xlsform-cdss', byId)
+    const statements = new Map(byId).set(
+      '@acme/capabilities-xlsform-age',
+      delta('@tricc/capabilities-xlsform'),
+    )
+    const before = resolveStatement('@tricc/capabilities-xlsform', statements)
+    const after = resolveStatement('@acme/capabilities-xlsform-age', statements)
     const changes = diffStatements(before, after)
     expect(changes['operators']!.added).toEqual(['AGE_DAY:form', 'AGE_MONTH:form', 'AGE_YEAR:form'])
     expect(changes['functions']!.added).toEqual(['AgeInDays', 'AgeInMonths', 'AgeInYears'])
+    expect(changes['functions']!.removed).toEqual(['Abs'])
   })
 })
 
@@ -172,7 +220,7 @@ describe('the project', () => {
       '@acme/capabilities-fhir-strict',
     ])
     project.capabilities = project.capabilities!.map((e) =>
-      e.package === '@tricc/capabilities-xlsform' ? { ...e, sha256: '0'.repeat(64) } : e,
+      e.package === '@tricc/capabilities-fhir' ? { ...e, sha256: '0'.repeat(64) } : e,
     )
     const { active, issues } = projectStatements(project, '2.0.0')
     expect(issues.map((i) => [i.rule, i.severity])).toEqual([
@@ -181,14 +229,14 @@ describe('the project', () => {
       ['capability.lang', 'warning'],
     ])
     expect(issues[0]!.message).toBe(
-      'Capability statement capabilities/@tricc/capabilities-xlsform@1.1.0.json: sha256 does not match tricc.yaml. Remove the statement in the Outputs tab and add it again.',
+      `Capability statement capabilities/${statementLabel(fixture('fhir'))}.json: sha256 does not match tricc.yaml. Remove the statement in the Outputs tab and add it again.`,
     )
     expect(issues[1]!.message).toMatch(
-      /^@tricc\/capabilities-xlsform-cdss@1\.1\.0 names operators and functions of @tricc\/lang \S+; the @tricc\/lang in use is 2\.0\.0\. Update DrawTRICC/,
+      /^@tricc\/capabilities-xlsform-cdss@\S+ names operators and functions of @tricc\/lang \S+; the @tricc\/lang in use is 2\.0\.0\. Update DrawTRICC/,
     )
     // the broken copy of the parent is not read: the parent comes from the statement the editor pins
-    const cdss = active.find((s) => s.id === '@tricc/capabilities-xlsform-cdss')!
-    expect(cdss.chain[1]).toMatch(/^@tricc\/capabilities-xlsform@/)
+    const strict = active.find((s) => s.id === '@acme/capabilities-fhir-strict')!
+    expect(strict.chain[1]).toMatch(/^@tricc\/capabilities-fhir@/)
   })
 
   it('an unloaded parent out of range is a warning, an unknown one an error (W_ / E_CAPABILITY_EXTENDS)', () => {
@@ -210,7 +258,7 @@ describe('the project', () => {
     )
     expect(resolved.features.has('repeat')).toBe(true)
     expect(warnings).toEqual([
-      '@acme/capabilities-forms@1.0.0 extends @tricc/capabilities-fhir ^9.0.0, which the project does not load: the built-in @tricc/capabilities-fhir@1.1.0, outside that range, is used instead. Check that @acme/capabilities-forms@1.0.0 still describes its output, or add @tricc/capabilities-fhir in a version within ^9.0.0 in the Outputs tab.',
+      `@acme/capabilities-forms@1.0.0 extends @tricc/capabilities-fhir ^9.0.0, which the project does not load: the built-in ${statementLabel(fixture('fhir'))}, outside that range, is used instead. Check that @acme/capabilities-forms@1.0.0 still describes its output, or add @tricc/capabilities-fhir in a version within ^9.0.0 in the Outputs tab.`,
     ])
     expect(() =>
       resolveStatement(
@@ -230,7 +278,7 @@ describe('the project', () => {
       extends: { package: '@nowhere/x', version: '^1.0.0' },
     }
     const r = resolveStatement('@acme/flat', new Map([['@acme/flat', flat]]))
-    expect(r.chain).toEqual(['@acme/flat@1.1.0'])
+    expect(r.chain).toEqual([statementLabel(flat)])
     expect(statementWrites(r, 'MAX')).toBe(
       statementWrites(resolveStatement('@tricc/capabilities-fhir', byId), 'MAX'),
     )

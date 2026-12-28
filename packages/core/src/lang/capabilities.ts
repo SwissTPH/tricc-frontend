@@ -18,7 +18,7 @@ import {
   expressionSiteLabel,
   tickedStatements,
 } from '../capabilities/limits.js'
-import { outputMessage } from '../capabilities/pending-messages.js'
+import { langMessage } from './messages.js'
 import { projectRetrievals } from '../terminology/retrieval-library.js'
 import { FUNCTIONS, cqlUses, type CqlUse } from './cql.js'
 import { cqlSites, siteLocation } from './validate.js'
@@ -72,7 +72,7 @@ const siteKey = (site: ExpressionSite) =>
 /**
  * `output.unsupported` (`E_OUTPUT_UNSUPPORTED`), `output.limit` (`W_OUTPUT_LIMIT`, capabilities/limits.ts),
  * `output.no-statement` and the statements' own issues, with tricc's messages
- * (capabilities/pending-messages.ts; feature/20261227-output-messages.md).
+ * (`@tricc/lang` `errors.json`, lang/messages.ts; feature/20261227-output-messages.md).
  */
 export function checkCapabilities(project: Project): Issue[] {
   const { active, issues } = tickedStatements(project, LANG_VERSION)
@@ -101,7 +101,7 @@ export function checkCapabilities(project: Project): Issue[] {
         issue(
           'output.unsupported',
           'error',
-          outputMessage('E_OUTPUT_UNSUPPORTED', {
+          langMessage('E_OUTPUT_UNSUPPORTED', {
             node,
             construct,
             strategy: statement.strategy,

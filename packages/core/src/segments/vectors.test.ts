@@ -2,8 +2,8 @@
  * The shared resolution vectors (contract C8): `fixtures/dispatch_vectors.json` is tricc's
  * `tests/data/dispatch_vectors.json`, copied unchanged. Every case runs through the editor's real
  * table decoder (`decodeTableFile`) and `resolveEntry`; the numbering through `numberSegments`
- * and the `tricc.yaml` `processes` rules. The messages of `pending-lang.ts` are checked against
- * tricc's `message_cases` (C15).
+ * and the `tricc.yaml` `processes` rules. The messages are checked against tricc's
+ * `message_cases` in `lang/messages.test.ts` (C15).
  */
 import { readFileSync } from 'node:fs'
 import { stringify } from 'yaml'
@@ -12,7 +12,6 @@ import { decodeTableFile } from '../decision-table/file.js'
 import { parseTableCell } from '../lang/table-cell.js'
 import { expectedOf, resolveEntry, type OutputContext } from './dispatch.js'
 import { customProcessNumbers, numberSegments } from './segments.js'
-import { pendingMessage, PENDING_MESSAGES, type SegmentCode } from './pending-lang.js'
 
 interface DispatchCase {
   name: string
@@ -76,26 +75,4 @@ describe('dispatch_vectors.json: numbering (C2)', () => {
     const expected = Object.fromEntries(Object.entries(c).filter(([k]) => k.startsWith('expected')))
     expect(got).toEqual(expected)
   })
-})
-
-describe('pending messages: tricc message_cases (C15)', () => {
-  const { message_cases } = read('message_cases.json') as {
-    message_cases: {
-      code: string
-      surface: 'editor' | 'export'
-      values: Record<string, string | number>
-      rendered: string
-    }[]
-  }
-  it('has a message for every code the cases name', () => {
-    expect(new Set(message_cases.map((c) => c.code))).toEqual(
-      new Set(Object.keys(PENDING_MESSAGES)),
-    )
-  })
-  it.each(message_cases.map((c, i) => [`${c.code} ${c.surface} ${i}`, c] as const))(
-    '%s',
-    (_n, c) => {
-      expect(pendingMessage(c.code as SegmentCode, c.values, c.surface)).toBe(c.rendered)
-    },
-  )
 })

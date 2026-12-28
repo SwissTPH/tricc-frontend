@@ -22,7 +22,7 @@ import {
   withSegmentsOn,
   withoutProcessLabels,
 } from './segments.js'
-import { PROCESS_ORDER } from './pending-lang.js'
+import { PROCESS_ORDER } from './processes.js'
 import { segmentInputText } from './dispatch.js'
 
 const rules = (p: Project) => validateProject(p).map((i) => i.rule)

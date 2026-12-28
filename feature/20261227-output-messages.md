@@ -2,9 +2,9 @@
 
 | Field             | Value |
 | ----------------- | ----- |
-| **Status** | Approved (2026-12-27, in conversation); implemented (2026-12-27), not merged |
+| **Status** | Implemented (2026-12-27, PR #194; the messages read from `@tricc/lang` 1.8.0 since 2026-12-28) |
 | **Branch target** | `feature/output-messages` → `develop` |
-| **Scope**         | `@tricc/core` (`capabilities/`: statements, project check, limits, pending messages; `lang/capabilities.ts`), `@tricc/editor` (Outputs tab, decision-table editor) |
+| **Scope**         | `@tricc/core` (`capabilities/`: statements, project check, limits; `lang/messages.ts`, `lang/capabilities.ts`), `@tricc/editor` (Outputs tab, decision-table editor) |
 | **Related**       | tricc branch `feature/output-messages` (from `feature/function-registry`, SwissTPH/tricc#211): `@tricc/lang` 1.8.0 `errors.json` messages, and `tricc/feature/20261226-statements-from-code.md` (Shared messages; the unloaded-parent decision of 2026-12-27). `20261125-output-capabilities.md`, `20261217-output-strategies.md` (the check and the Outputs tab this builds on). |
 
 Valid status values: `Draft` → `Approved` → `Implemented` → `Superseded`.
@@ -53,14 +53,12 @@ ships.
 
 ### 1. Messages
 
-`capabilities/pending-messages.ts` copies the seven messages of tricc `lang/errors.json`
-(`@tricc/lang` 1.8.0) verbatim: `E_OUTPUT_UNSUPPORTED`, `W_OUTPUT_LIMIT`, `E_CAPABILITY_FILE`,
-`E_CAPABILITY_EXTENDS`, `W_CAPABILITY_EXTENDS`, `W_CAPABILITY_LANG`, `E_OUTPUT_UNKNOWN`.
-`outputMessage(code, values, surface = 'editor')` renders them as `render_message` does (the
-renderer is `renderPending`, shared with `segments/pending-lang.ts`). `fixtures/message_cases.json`
-is tricc's `message_cases` for these codes; `pending-messages.test.ts` renders each. The editor's
-`@tricc/lang` is 1.3.0: once 1.8.0 is published, pin it, read `errors.json` `messages`, and delete
-both files.
+The seven messages come from `@tricc/lang` 1.8.0 `errors.json` `messages` (linked 2026-12-28; until
+then `capabilities/pending-messages.ts` kept a verbatim copy): `E_OUTPUT_UNSUPPORTED`,
+`W_OUTPUT_LIMIT`, `E_CAPABILITY_FILE`, `E_CAPABILITY_EXTENDS`, `W_CAPABILITY_EXTENDS`,
+`W_CAPABILITY_LANG`, `E_OUTPUT_UNKNOWN`. `langMessage(code, values, surface = 'editor', hints)`
+(`lang/messages.ts`, shared with the segment and dispatch messages) renders any named message as
+`render_message` does; `lang/messages.test.ts` renders every case of the package's `message_cases`.
 
 Values: as tricc (`tricc/feature/20261226-statements-from-code.md`, Shared messages). A `reason`
 is the side's own text.
@@ -88,7 +86,7 @@ it is (`isDeltaStatement`, tricc's `_is_delta`). The Outputs tab's preview of an
 
 ### 4. Tests
 
-`capabilities/pending-messages.test.ts` (tricc's cases), `capabilities.test.ts` (shared texts of
+`lang/messages.test.ts` (tricc's cases, from the package), `capabilities.test.ts` (shared texts of
 `capability.file` / `capability.lang`, the pinned parent, warning vs error, a flattened statement),
 `lang/capabilities.test.ts` (shared `E_OUTPUT_UNSUPPORTED` texts, `W_OUTPUT_LIMIT` by row count),
 `CapabilitiesPanel.test.tsx` (problems beside a statement, "load it too" only for a parent the

@@ -440,18 +440,23 @@ describe('the preview per output', () => {
       buildForOutput(p, iv, context(p, key), parseTableCell).rows[0]!.dispatch?.kind
     const has = (key: string) =>
       foldStatic("HasCapability('runtime_segment_dispatch')", context(p, key))
-    // Nothing pinned: the bundled statements, FHIR and OpenSRP choose at run time.
+    // Nothing pinned: the bundled statements, FHIR and OpenSRP declare it (fhir 1.2.0, opensrp
+    // flattened in 1.3.0) and choose at run time.
+    expect(bundled('fhir').features).toContain('runtime_segment_dispatch')
+    expect(bundled('opensrp').features).toContain('runtime_segment_dispatch')
     expect([kind('fhir'), kind('opensrp'), kind('xlsform')]).toEqual(['switch', 'switch', 'inline'])
     // A pinned FHIR statement without the feature: inline, as the exporter builds it.
-    pin([bundled('fhir')])
+    const fhir = bundled('fhir')
+    fhir.features = fhir.features!.filter((f) => f !== 'runtime_segment_dispatch')
+    pin([fhir])
     expect(kind('fhir')).toBe('inline')
     expect(has('fhir')).toBe(false)
-    // OpenSRP is not pinned: its bundled statement keeps the default.
+    // OpenSRP is not pinned: its bundled statement keeps the feature.
     expect(kind('opensrp')).toBe('switch')
     // A pinned statement that declares it: a switch, whatever the output.
     const xlsform = bundled('xlsform')
     xlsform.features = [...(xlsform.features ?? []), 'runtime_segment_dispatch']
-    pin([bundled('fhir'), xlsform])
+    pin([fhir, xlsform])
     expect(kind('xlsform')).toBe('switch')
     expect(has('xlsform')).toBe(true)
     // An inactive entry is not pinned.

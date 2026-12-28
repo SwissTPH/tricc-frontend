@@ -20,6 +20,7 @@
  * `@tricc/core` keeps the ANTLR parser out of its main entry (it lives in `@tricc/core/lang`).
  * Anything it does not read does not fold.
  */
+import functions from '@tricc/lang/functions.json' with { type: 'json' }
 import type { OutputContext } from './output-context.js'
 
 /** A folded value; `undefined` means the expression does not fold (known at run time only). */
@@ -407,7 +408,11 @@ function staticCall(name: string, args: Node[], output: OutputContext): Value {
   throw new NoFold()
 }
 
-const STATIC_CALLS = new Set(['OutputStrategy', 'HasCapability', 'OutputOption'])
+/** The static functions of the catalogue (`static: true`, `@tricc/lang` 1.4.0 and later). */
+export const STATIC_FUNCTIONS: readonly string[] = functions.functions
+  .filter((f) => 'static' in f && f.static)
+  .map((f) => f.name)
+const STATIC_CALLS = new Set(STATIC_FUNCTIONS)
 
 function evaluate(node: Node, output: OutputContext): Value {
   const ev = (n: Node) => evaluate(n, output)

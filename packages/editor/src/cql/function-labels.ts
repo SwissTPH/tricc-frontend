@@ -1,6 +1,9 @@
+import { functionDoc, functionOutputDocs } from '@tricc/core'
+
 /**
  * Plain-language names for the catalogue functions (`@tricc/core/lang` `FUNCTIONS`), used by the
- * readable view and the Insert menu (feature/20261128-cql-editor-and-readable-view.md §1.2).
+ * readable view and the Insert menu (feature/20261128-cql-editor-and-readable-view.md §1.2). The
+ * longer doc of a function comes from `@tricc/lang` (`functionHelp`).
  *
  * `params` repeats the catalogue's argument names so the menu can offer a call before the
  * parser module has loaded; a test checks both lists agree.
@@ -97,8 +100,7 @@ export const FUNCTION_LABELS: Record<string, FunctionLabel> = {
   Count: { label: 'number of', help: 'How many values the list holds.', params: ['values'] },
   DiagnosisList: { label: 'list of diagnoses', help: 'The diagnoses found so far.', params: [] },
   Today: { label: 'today', help: "Today's date.", params: [] },
-  // Static functions (tricc#207 §1.3): known when the form is built, one value per output.
-  // TODO(tricc#207): from the catalogue once @tricc/lang 1.5.0 lists them (segments/pending-lang.ts).
+  // Static functions (catalogue `static: true`): known when the form is built, one value per output.
   OutputStrategy: {
     label: 'output strategy being built',
     help: "The key of the output being built: 'cht', 'cht_hf', 'fhir', 'opensrp'… Known when the form is built. Prefer HasCapability() where a capability says it.",
@@ -253,6 +255,21 @@ export const FUNCTION_LABELS: Record<string, FunctionLabel> = {
     params: code,
     reads: 'context',
   },
+}
+
+/**
+ * The doc of a function for a tooltip: `@tricc/lang`'s (`functions.json` `doc`, English in
+ * `texts/en.json`) when the catalogue has one, else the short help.
+ */
+export function functionHelp(name: string): string | undefined {
+  return functionDoc(name) ?? FUNCTION_LABELS[name]?.help
+}
+
+/** `functionHelp`, then each output's own note on the function (`fhir: …`), one per line. */
+export function functionHelpByOutput(name: string): string | undefined {
+  const notes = functionOutputDocs(name).map((d) => `${d.output}: ${d.text}`)
+  const help = functionHelp(name)
+  return help === undefined ? undefined : [help, ...notes].join('\n')
 }
 
 /** The call text the Insert menu adds: `Name(arg, arg)`, and where the first argument starts. */

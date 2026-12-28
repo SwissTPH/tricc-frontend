@@ -1,4 +1,4 @@
-import { pendingMessage } from '../segments/pending-lang.js'
+import { langMessage } from '../lang/messages.js'
 import { targetOfCell } from '../segments/targets.js'
 import {
   HIT_POLICIES,
@@ -83,8 +83,7 @@ export function decodeTableFile(text: string, path: string): DecisionTable {
     if (outputs.some((c) => (c as Record<string, unknown> | null)?.['type'] === 'activity'))
       throw Object.assign(
         new Error(
-          `${path}: ` +
-            pendingMessage('E_DISPATCH_HIT_POLICY', { table: id, policy: String(policy) }),
+          `${path}: ` + langMessage('E_DISPATCH_HIT_POLICY', { table: id, policy: String(policy) }),
         ),
         { code: 'E_DISPATCH_HIT_POLICY' },
       )

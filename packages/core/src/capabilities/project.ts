@@ -7,7 +7,7 @@ import type { CapabilityEntry, Project } from '../model/types.js'
 import { issue, type Issue } from '../validate/types.js'
 import { sha256Hex } from './sha256.js'
 import { bundledStatements } from './bundled.js'
-import { outputMessage } from './pending-messages.js'
+import { langMessage } from '../lang/messages.js'
 import {
   StatementError,
   resolveStatement,
@@ -44,7 +44,7 @@ export const declaredStatements = (): Map<string, Statement> =>
  * (`W_CAPABILITY_EXTENDS`, a warning, when its version is outside the range). `langVersion` (the
  * pinned tricc-lang) adds `capability.lang` when a statement's range excludes it. The messages
  * are tricc's (`E_CAPABILITY_FILE`, `E_CAPABILITY_EXTENDS`, `W_CAPABILITY_EXTENDS`,
- * `W_CAPABILITY_LANG`; capabilities/pending-messages.ts).
+ * `W_CAPABILITY_LANG`; `@tricc/lang` `errors.json`, lang/messages.ts).
  */
 export function projectStatements(project: Project, langVersion?: string): ProjectStatements {
   const loaded = new Map<string, Statement>()
@@ -57,7 +57,7 @@ export function projectStatements(project: Project, langVersion?: string): Proje
         issue(
           'capability.file',
           'error',
-          outputMessage('E_CAPABILITY_FILE', { file: entry.file, reason: message }),
+          langMessage('E_CAPABILITY_FILE', { file: entry.file, reason: message }),
           at(entry),
         ),
       )
@@ -104,7 +104,7 @@ export function projectStatements(project: Project, langVersion?: string): Proje
           issue(
             'capability.lang',
             'warning',
-            outputMessage('W_CAPABILITY_LANG', {
+            langMessage('W_CAPABILITY_LANG', {
               statement: statementLabel(resolved),
               range: resolved.lang,
               lang: langVersion,

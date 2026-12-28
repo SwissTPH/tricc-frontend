@@ -18,13 +18,9 @@ import { testCell, type CellParser, type InputValue } from '../decision-table/ce
 import { bundledStatements } from '../capabilities/bundled.js'
 import { projectStatements } from '../capabilities/project.js'
 import { resolveStatement, type Statement } from '../capabilities/statement.js'
-import {
-  RUNTIME_SEGMENT_DISPATCH,
-  RUNTIME_SEGMENT_DISPATCH_OUTPUTS,
-  pendingMessage,
-  type SegmentCode,
-} from './pending-lang.js'
-import { foldStatic, type StaticValue } from './fold.js'
+import { RUNTIME_SEGMENT_DISPATCH } from './processes.js'
+import { langMessage, type MessageCode } from '../lang/messages.js'
+import { STATIC_FUNCTIONS, foldStatic, type StaticValue } from './fold.js'
 import type { OutputContext } from './output-context.js'
 import { numberSegments, type SegmentContext } from './segments.js'
 import { dispatchTargets, isDispatchTable, targetOfCell } from './targets.js'
@@ -59,19 +55,16 @@ interface StatementWithOptions extends Statement {
  * bundled statement for it.
  *
  * `runtime_segment_dispatch` and what `HasCapability()` folds to come from that statement's
- * features (tricc_oo `runner.runtime_segment_dispatch`), so a pinned statement is read as it is.
- * Only a bundled statement gets `runtime_segment_dispatch` for FHIR and OpenSRP, until the
- * statements that declare it are published (pending-lang.ts).
+ * features (tricc_oo `runner.runtime_segment_dispatch`), so a pinned statement is read as it is
+ * (`@tricc/capabilities-fhir` 1.2.0 and later declare it; OpenSRP inherits it).
  */
 export function outputContexts(project: Project): OutputContext[] {
   const bundled = new Map<string, Statement>(bundledStatements().map((s) => [s.id, s]))
   const pinned = projectStatements(project)
   const byKey = new Map<string, OutputContext>()
-  const add = (s: StatementWithOptions, capabilities: Set<string>, isPinned: boolean) => {
+  const add = (s: StatementWithOptions, capabilities: Set<string>) => {
     const key = s.options?.key
     if (!key || byKey.has(key)) return
-    if (!isPinned && RUNTIME_SEGMENT_DISPATCH_OUTPUTS.includes(key))
-      capabilities.add(RUNTIME_SEGMENT_DISPATCH)
     const defaults = Object.fromEntries(
       Object.entries(s.options?.schema?.properties ?? {})
         .filter(([, p]) => p.default !== undefined)
@@ -86,7 +79,7 @@ export function outputContexts(project: Project): OutputContext[] {
   }
   for (const r of pinned.active) {
     const s = pinned.loaded.get(r.id) as StatementWithOptions | undefined
-    if (s) add(s, new Set([...r.features, ...r.retrieval_contexts, ...r.populate_contexts]), true)
+    if (s) add(s, new Set([...r.features, ...r.retrieval_contexts, ...r.populate_contexts]))
   }
   // The other outputs: the statement TRICC ships for each (an inactive entry is not pinned).
   for (const s of bundled.values() as Iterable<StatementWithOptions>) {
@@ -102,7 +95,7 @@ export function outputContexts(project: Project): OutputContext[] {
         ...(s.populate_contexts ?? []),
       ])
     }
-    add(s, capabilities, false)
+    add(s, capabilities)
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
@@ -213,7 +206,7 @@ export function bindDispatchInputs(
       return {
         code: 'E_DISPATCH_INPUT_UNBOUND',
         input: column.name,
-        message: pendingMessage('E_DISPATCH_INPUT_UNBOUND', {
+        message: langMessage('E_DISPATCH_INPUT_UNBOUND', {
           where,
           input: column.name,
           table: table.id,
@@ -272,7 +265,7 @@ export function resolveEntry(
   if (!isDispatchHitPolicy(table.hitPolicy))
     return error(
       'E_DISPATCH_HIT_POLICY',
-      pendingMessage('E_DISPATCH_HIT_POLICY', { table: table.id, policy: table.hitPolicy }),
+      langMessage('E_DISPATCH_HIT_POLICY', { table: table.id, policy: table.hitPolicy }),
     )
   const binding = bindDispatchInputs(table, entryInputs, where)
   if (!('bound' in binding)) return error(binding.code, binding.message)
@@ -318,7 +311,7 @@ export function resolveEntry(
     if ((table.onNoMatch ?? 'error') === 'error')
       return error(
         'E_DISPATCH_NO_MATCH',
-        pendingMessage('E_DISPATCH_NO_MATCH', { where, table: table.id, output: output.key }),
+        langMessage('E_DISPATCH_NO_MATCH', { where, table: table.id, output: output.key }),
       )
     return { kind: 'static', targets: [], rows }
   }
@@ -366,7 +359,7 @@ function argsKey(args: Record<string, string>): string {
 
 // ---------------------------------------------------------------- the Output preview
 
-const STATIC_CALL = /\b(OutputStrategy|Output|HasCapability|OutputOption)\s*\(/
+const STATIC_CALL = new RegExp(`\\b(${STATIC_FUNCTIONS.join('|')})\\s*\\(`)
 
 /**
  * False when the activity's applicability folds to false for the output (tricc_oo `_applicable`):
@@ -483,8 +476,8 @@ export function buildForOutput(
   const extra = intervention.activities.map((r) => r.ref)
   const roots = new Set<string>(extra)
   const possible = new Set<string>(extra)
-  const add = (code: SegmentCode, index: number, values: Record<string, string | number>) =>
-    messages.push({ code, index, message: pendingMessage(code, values) })
+  const add = (code: MessageCode, index: number, values: Record<string, string | number>) =>
+    messages.push({ code, index, message: langMessage(code, values) })
   for (const s of numberSegments(intervention.segments ?? [], ctx)) {
     const where = `intervention '${intervention.id}' segment ${s.index + 1}`
     const row: SegmentBuild = {

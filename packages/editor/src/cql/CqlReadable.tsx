@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { ExpressionName } from './names.js'
 import type { ReadableCql, ReadableSegment } from './readable.js'
 import { readableLineCount } from './readable.js'
-import { FUNCTION_LABELS } from './function-labels.js'
+import { functionHelp } from './function-labels.js'
 import {
   callableOf,
   useOpenFunction,
@@ -249,11 +249,7 @@ function Segment({
       return (
         <span
           className={`tricc-cql__function${mark}`}
-          title={
-            FUNCTION_LABELS[seg.code!]
-              ? `${seg.code} — ${FUNCTION_LABELS[seg.code!]!.help}`
-              : seg.code
-          }
+          title={functionHelp(seg.code!) ? `${seg.code} — ${functionHelp(seg.code!)}` : seg.code}
           {...hover}
         >
           {seg.text}
