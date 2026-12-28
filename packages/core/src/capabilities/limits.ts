@@ -12,7 +12,7 @@ import { projectExpressions, type ExpressionSite } from '../terminology/retrieva
 import { tableCalls } from '../decision-table/calls.js'
 import { projectStatements } from './project.js'
 import { statementLabel, type ResolvedStatement } from './statement.js'
-import { outputMessage } from './pending-messages.js'
+import { langMessage } from '../lang/messages.js'
 
 /** The active statements of the outputs ticked under Export to (tricc_oo checks every active one; the editor, the ticked ones). */
 export function tickedStatements(project: Project, langVersion?: string) {
@@ -76,7 +76,7 @@ export function outputLimits(
           issue: issue(
             'output.limit',
             'warning',
-            outputMessage('W_OUTPUT_LIMIT', {
+            langMessage('W_OUTPUT_LIMIT', {
               node: expressionSiteLabel(project, site),
               table: table.id,
               rows,

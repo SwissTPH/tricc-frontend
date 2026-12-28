@@ -34,6 +34,10 @@ export interface CatalogueFunction {
   operator: string | null
   reads: 'none' | 'patient' | 'encounter' | 'history' | 'context'
   foldable: boolean
+  /** An export setting, one value per output, folded at load (`OutputStrategy()`…). */
+  static?: boolean
+  /** The translation key of the function's description (`texts/en.json`). */
+  doc?: string
 }
 
 /** The function catalogue (`functions.json`). */

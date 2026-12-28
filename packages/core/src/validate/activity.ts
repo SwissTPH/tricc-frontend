@@ -15,7 +15,7 @@ import { conceptFlavours } from '../terminology/designation.js'
 import { isOpenHandoff } from '../format/schema/expression.js'
 import { activityKind, processOf } from '../model/activity-kind.js'
 import { entryTargets, processLabels, usesSegments } from '../segments/segments.js'
-import { pendingMessage } from '../segments/pending-lang.js'
+import { langMessage } from '../lang/messages.js'
 import { danglingCalculates } from '../model/dangling.js'
 import { issue, type Issue } from './types.js'
 
@@ -130,7 +130,7 @@ function structureIssues(activity: Activity, nodes: TriccNode[], project?: Proje
         issue(
           'E_SEGMENT_PROCESS',
           'error',
-          pendingMessage('E_SEGMENT_PROCESS', {
+          langMessage('E_SEGMENT_PROCESS', {
             where: `activity '${activity.id}'`,
             reason: `it is rooted by start and has the process labels ${labels.join(', ')}; a segment page runs in one process`,
           }),

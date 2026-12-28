@@ -4,7 +4,7 @@ import {
   dispatchTargets,
   isDispatchTable,
 } from '../segments/dispatch.js'
-import { pendingMessage } from '../segments/pending-lang.js'
+import { langMessage } from '../lang/messages.js'
 import type { DecisionTable, Project } from '../model/types.js'
 import { projectExpressions } from '../terminology/retrieval.js'
 import { projectRetrievalCodes } from '../terminology/retrieval-library.js'
@@ -153,7 +153,7 @@ function callIssues(
       issue(
         'E_DISPATCH_TABLE_IN_EXPRESSION',
         'error',
-        pendingMessage('E_DISPATCH_TABLE_IN_EXPRESSION', { call: call.name, table: table.id }),
+        langMessage('E_DISPATCH_TABLE_IN_EXPRESSION', { call: call.name, table: table.id }),
         where,
       ),
     ]
@@ -390,7 +390,7 @@ function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
       issue(
         'E_DISPATCH_HIT_POLICY',
         'error',
-        pendingMessage('E_DISPATCH_HIT_POLICY', { table: table.id, policy: table.hitPolicy }),
+        langMessage('E_DISPATCH_HIT_POLICY', { table: table.id, policy: table.hitPolicy }),
         { ...at, field: 'hitPolicy' },
       ),
     )
@@ -400,7 +400,7 @@ function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
       issue(
         'E_DISPATCH_KIND',
         'error',
-        pendingMessage('E_DISPATCH_KIND', {
+        langMessage('E_DISPATCH_KIND', {
           where,
           table: table.id,
           abstract: table.runtimeAbstract,
@@ -418,7 +418,7 @@ function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
         issue(
           'E_DISPATCH_TARGET_UNKNOWN',
           'error',
-          pendingMessage('E_DISPATCH_TARGET_UNKNOWN', {
+          langMessage('E_DISPATCH_TARGET_UNKNOWN', {
             where,
             row: row + 1,
             table: table.id,
@@ -439,7 +439,7 @@ function dispatchTableIssues(project: Project, table: DecisionTable): Issue[] {
         issue(
           'E_DISPATCH_ARGS',
           'error',
-          pendingMessage('E_DISPATCH_ARGS', {
+          langMessage('E_DISPATCH_ARGS', {
             table: table.id,
             reason:
               `row ${row + 1} gives args.${param}, and ` +
