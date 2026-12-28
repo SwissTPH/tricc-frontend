@@ -260,6 +260,10 @@ describe('helpers', () => {
       from: 15,
       items: [{ key: 'patient', insert: "patient'" }],
     })
+    // what the feature or context means, from @tricc/lang texts/en.json
+    expect(completionAt("HasCapability('pa", 17, args)?.items[0]?.detail).toMatch(
+      /^The patient's record/,
+    )
     expect(completionAt("OutputOption('", 14, args)?.items.map((i) => i.key)).toEqual(['app_id'])
   })
 

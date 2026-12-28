@@ -141,3 +141,5 @@ export * from './segments/dispatch.js'
 export { LANG_VERSION } from './lang/version.js'
 // The messages shared with tricc_oo (`@tricc/lang` `errors.json`, light: no parser)
 export * from './lang/messages.js'
+// Its English texts: function docs, capability features and contexts, output descriptions
+export * from './lang/texts.js'

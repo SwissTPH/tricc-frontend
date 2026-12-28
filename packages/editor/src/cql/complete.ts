@@ -1,4 +1,4 @@
-import { type Project } from '@tricc/core'
+import { capabilityText, type Project } from '@tricc/core'
 import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
 import type { ExpressionName, NameKind } from './names.js'
 import { callableOf, type CallableFunction } from './project-functions.js'
@@ -107,7 +107,10 @@ export function completionAt(
       .map((name) => ({
         key: name,
         label: name,
-        detail: fn === 'HasCapability' ? 'feature or context' : 'output setting',
+        detail:
+          fn === 'HasCapability'
+            ? (capabilityText(name) ?? 'feature or context')
+            : 'output setting',
         insert: closed ? name : `${name}'`,
         testId: `${ctx.testId}-static-${name}`,
       }))

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { FUNCTIONS } from '@tricc/core/lang'
-import { FUNCTION_LABELS, functionCallText } from './function-labels.js'
+import {
+  FUNCTION_LABELS,
+  functionCallText,
+  functionHelp,
+  functionHelpByOutput,
+} from './function-labels.js'
 import { readableCql, type ReadableCql } from './readable.js'
 import type { ExpressionName } from './names.js'
 
@@ -75,5 +80,14 @@ describe('function labels', () => {
   it('builds a call with the first argument selected', () => {
     expect(functionCallText('Round')).toEqual({ text: 'Round(value, precision)', select: [6, 11] })
     expect(functionCallText('Today')).toEqual({ text: 'Today()' })
+  })
+})
+
+describe('function docs from @tricc/lang', () => {
+  it('prefers the catalogue doc, then adds the outputs’ own notes', () => {
+    expect(functionHelp('OutputStrategy')).toMatch(/^The key of the output being built/)
+    expect(functionHelp('Abs')).toBe(FUNCTION_LABELS['Abs']!.help)
+    expect(functionHelpByOutput('AgeInDays')).toMatch(/\nfhir: CQL only/)
+    expect(functionHelp('NotAFunction')).toBeUndefined()
   })
 })
