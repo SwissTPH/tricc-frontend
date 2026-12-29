@@ -1,8 +1,18 @@
 import * as Y from 'yjs'
-import type { DecisionTable } from '../../model/types.js'
+import type { DecisionTable, SegmentEntry, TableColumn } from '../../model/types.js'
 import { ruleToY, tableFromY, tableToY } from '../codec.js'
 import { setPlain, setScalar } from '../ytypes.js'
 import { isDispatchTable } from '../../segments/targets.js'
+import { followTableInputs } from '../../segments/segments.js'
+
+/**
+ * How a table edit changed its inputs, for the segments that bind them by name
+ * (fix/20261229-dispatch-input-rename.md): `renamed[old] = new`; an input gone and not renamed
+ * was removed.
+ */
+export interface TableInputChanges {
+  renamed?: Record<string, string>
+}
 
 /** Decision tables. */
 
@@ -21,11 +31,25 @@ export function addDecisionTable(doc: Y.Doc, table: DecisionTable): void {
   tablesY(doc).set(table.id, tableToY(table))
 }
 
-export function setDecisionTable(doc: Y.Doc, table: DecisionTable): void {
+export function setDecisionTable(
+  doc: Y.Doc,
+  table: DecisionTable,
+  inputChanges?: TableInputChanges,
+): void {
   const m = tablesY(doc).get(table.id)
   if (!m) {
     addDecisionTable(doc, table)
     return
+  }
+  if (inputChanges) {
+    const before = ((m.get('inputs') as TableColumn[] | undefined) ?? []).map((c) => c.name)
+    followSegments(
+      doc,
+      table.id,
+      before,
+      table.inputs.map((c) => c.name),
+      inputChanges.renamed,
+    )
   }
   setScalar(m, 'title', table.title || undefined)
   setScalar(m, 'hitPolicy', table.hitPolicy)
@@ -63,6 +87,22 @@ export function setDecisionTable(doc: Y.Doc, table: DecisionTable): void {
       row.insert(j, [cell])
     })
   })
+}
+
+/** The dispatch segments calling `tableId` follow its inputs (`followTableInputs`). */
+function followSegments(
+  doc: Y.Doc,
+  tableId: string,
+  before: string[],
+  after: string[],
+  renamed: Record<string, string> | undefined,
+): void {
+  for (const iv of doc.getMap<Y.Map<unknown>>('interventions').values()) {
+    const segments = iv.get('segments') as SegmentEntry[] | undefined
+    if (!segments) continue
+    const next = followTableInputs(segments, tableId, before, after, renamed)
+    if (next) setPlain(iv, 'segments', next)
+  }
 }
 
 export function removeDecisionTable(doc: Y.Doc, id: string): void {

@@ -274,9 +274,14 @@ export class Mutations {
   /**
    * Bring a table to `table`, touching only what differs: a changed cell is replaced in its
    * row, so a collaborator's edit to another row survives.
+   *
+   * With `inputChanges` (an edit in the table editor), the segments that call the table follow
+   * its inputs in the same step: a renamed input's binding moves to the new name, a removed
+   * input's binding goes (fix/20261229-dispatch-input-rename.md). Without it (a merged proposal,
+   * which writes the interventions itself) they are left as they are.
    */
-  setDecisionTable(table: DecisionTable): void {
-    tablesOps.setDecisionTable(this.doc, table)
+  setDecisionTable(table: DecisionTable, inputChanges?: tablesOps.TableInputChanges): void {
+    tablesOps.setDecisionTable(this.doc, table, inputChanges)
   }
 
   removeDecisionTable(id: string): void {

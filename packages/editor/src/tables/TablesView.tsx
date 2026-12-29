@@ -299,7 +299,10 @@ function TableEditor({
   )
   const conceptOptions = useMemo(() => conceptChoices(project), [project])
   const inputs = table.inputs.length
-  const set = (next: DecisionTable) => mutate((tx) => tx.setDecisionTable(next))
+  // The segments that bind this table's inputs by name follow a rename or a removal in the same
+  // step, so one undo reverts both (fix/20261229-dispatch-input-rename.md).
+  const set = (next: DecisionTable, renamed: Record<string, string> = {}) =>
+    mutate((tx) => tx.setDecisionTable(next, { renamed }))
 
   const inputValues: InputValue[] = table.inputs.map((col) =>
     parseTestValue(testValues[col.name] ?? '', col),
@@ -325,8 +328,14 @@ function TableEditor({
   const updateColumn = (index: number, next: TableColumn) => {
     const isInput = index < inputs
     const columns = isInput ? [...table.inputs] : [...table.outputs]
+    const was = columns[isInput ? index : index - inputs]
     columns[isInput ? index : index - inputs] = next
-    set(isInput ? { ...table, inputs: columns } : { ...table, outputs: columns })
+    if (!isInput) set({ ...table, outputs: columns })
+    else
+      set(
+        { ...table, inputs: columns },
+        was && was.name !== next.name ? { [was.name]: next.name } : {},
+      )
   }
 
   const addColumn = (kind: 'input' | 'output') => {

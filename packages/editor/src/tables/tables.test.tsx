@@ -226,6 +226,51 @@ describe('decision tables view', () => {
     expect(table(h, 'registration_variant')?.rules[0]).toEqual(["'cht'", 'null'])
   })
 
+  it('carries a segment binding along when its dispatch input is renamed, drops it when removed', async () => {
+    // fix/20261229-dispatch-input-rename.md
+    const project = seed()
+    project.activities['treat']!.labels = ['registration']
+    project.decisionTables = {
+      ...project.decisionTables,
+      segment_dispatch: {
+        id: 'segment_dispatch',
+        hitPolicy: 'first',
+        inputs: [{ name: 'outputStrategy', type: 'string' }],
+        outputs: [{ name: 'activity', type: 'activity' }],
+        rules: [['-', 'treat']],
+      },
+    }
+    project.interventions = [
+      {
+        id: 'iv',
+        trigger: { mode: 'on-demand' },
+        activities: [],
+        segments: [
+          {
+            process: 'registration',
+            dispatch: 'segment_dispatch',
+            inputs: { outputStrategy: 'OutputStrategy()' },
+          },
+        ],
+      },
+    ]
+    const user = userEvent.setup()
+    const h = await harness(project)
+    renderWith(h, 'segment_dispatch')
+    const segment = () => h.open.document.snapshot().interventions[0]!.segments![0]!
+    const name = screen.getByTestId('table-input-0-name')
+    await user.clear(name)
+    await user.type(name, 'HasPatientRecord{Enter}')
+    expect(table(h, 'segment_dispatch')?.inputs[0]?.name).toBe('HasPatientRecord')
+    expect(segment().inputs).toEqual({ HasPatientRecord: 'OutputStrategy()' })
+
+    // Replacing it: add an input, remove the bound one.
+    await user.click(screen.getByTestId('table-add-input'))
+    await user.click(screen.getByTestId('table-input-0-remove'))
+    expect(table(h, 'segment_dispatch')?.inputs.map((c) => c.name)).toEqual(['input'])
+    expect(segment().inputs).toBeUndefined()
+  })
+
   it('shows the matching rows and the result per hit policy', async () => {
     const user = userEvent.setup()
     const h = await harness()

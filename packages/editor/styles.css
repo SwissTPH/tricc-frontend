@@ -4356,7 +4356,8 @@ figcaption .tricc-activity-diff--removed {
   font-weight: 600;
   color: var(--tricc-primary);
 }
-/* A segment row of the project that runs nothing (E_SEGMENT_ENTRY). */
+/* A segment row of the project that runs nothing (E_SEGMENT_ENTRY), or binds an input its
+   table does not have (E_CALL_ARG_UNKNOWN). */
 .tricc-segments__table tr[aria-invalid='true'] > td:first-child {
   box-shadow: inset 3px 0 0 var(--tricc-error);
   color: var(--tricc-error);
@@ -4364,6 +4365,13 @@ figcaption .tricc-activity-diff--removed {
 .tricc-dispatch {
   border-left: 2px solid var(--tricc-border);
   padding-left: 8px;
+}
+/* Bindings to an input the table does not have (E_CALL_ARG_UNKNOWN), each with a Remove. */
+.tricc-dispatch__stale {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
 }
 /* The Project tab of the navigator: an icon only, before Activities. */
 .tricc-nav__tab--icon {

@@ -2903,6 +2903,29 @@ describe('dispatch segments (phase 2)', () => {
     expect(screen.getByTestId('segment-iv-0-null-registry')).toBeInTheDocument()
   })
 
+  it('shows a binding to an input the table does not have on its row, and removes it', async () => {
+    // fix/20261229-dispatch-input-rename.md: the dt-test shape, a stale `output` key.
+    const user = userEvent.setup()
+    const h = await withDispatch({
+      output: 'Output()',
+      registry: 'true',
+      outputStrategy: 'OutputStrategy()',
+    })
+    renderWith(h, <Table onOpen={() => {}} />)
+    expect(screen.getByTestId('segment-row-iv-0')).toHaveAttribute('aria-invalid', 'true')
+    const stale = screen.getByTestId('segment-iv-0-stale-output')
+    expect(stale).toHaveTextContent('E_CALL_ARG_UNKNOWN')
+    expect(stale).toHaveTextContent("table 'registration_variant' has no input 'output'")
+    expect(stale).toHaveTextContent('output = Output()')
+    await user.click(screen.getByTestId('segment-iv-0-stale-output-remove'))
+    expect(h.open.document.snapshot().interventions[0]!.segments![0]!.inputs).toEqual({
+      registry: 'true',
+      outputStrategy: 'OutputStrategy()',
+    })
+    expect(screen.queryByTestId('segment-iv-0-stale-output')).not.toBeInTheDocument()
+    expect(screen.getByTestId('segment-row-iv-0')).not.toHaveAttribute('aria-invalid')
+  })
+
   it('starts a dispatch table when the project has none: one undo removes it again', async () => {
     const h = await withDispatch()
     const iv = h.open.document.snapshot().interventions[0]!

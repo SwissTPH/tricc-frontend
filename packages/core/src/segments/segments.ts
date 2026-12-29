@@ -13,6 +13,7 @@ import type {
   Intervention,
   Project,
   SegmentEntry,
+  SegmentInput,
   TriccNode,
 } from '../model/types.js'
 import {
@@ -320,6 +321,56 @@ export function insertSegment(
     if (b !== undefined && b <= base) at = i + 1
   })
   return [...entries.slice(0, at), entry, ...entries.slice(at)]
+}
+
+/**
+ * The segments after the inputs of table `tableId` went from `before` to `after` names
+ * (fix/20261229-dispatch-input-rename.md). In each dispatch entry that calls the table, whose
+ * `inputs` are keyed by input name (C11):
+ * - the binding of an input renamed `from → to` (`renamed[from] = to`, `to` in `after`) moves to
+ *   `to`, in its place, unless `to` is bound already (then it stays, flagged `E_CALL_ARG_UNKNOWN`);
+ * - the binding of an input `before` had and `after` has not goes;
+ * - any other key is kept, an already stale one too, so validation still shows it.
+ *
+ * `inputs` is left out once empty. Undefined when no entry changes.
+ */
+export function followTableInputs(
+  entries: readonly SegmentEntry[],
+  tableId: string,
+  before: readonly string[],
+  after: readonly string[],
+  renamed: Readonly<Record<string, string>> = {},
+): SegmentEntry[] | undefined {
+  const kept = new Set(after)
+  let changed = false
+  const next = entries.map((entry) => {
+    if (entry.dispatch !== tableId || !entry.inputs) return entry
+    const inputs = entry.inputs
+    const out: Record<string, SegmentInput> = {}
+    let touched = false
+    for (const [key, value] of Object.entries(inputs)) {
+      const to = Object.prototype.hasOwnProperty.call(renamed, key) ? renamed[key] : undefined
+      if (
+        to !== undefined &&
+        to !== key &&
+        before.includes(key) &&
+        kept.has(to) &&
+        !Object.prototype.hasOwnProperty.call(inputs, to)
+      ) {
+        out[to] = value
+        touched = true
+      } else if (before.includes(key) && !kept.has(key) && to === undefined) {
+        touched = true
+      } else out[key] = value
+    }
+    if (!touched) return entry
+    changed = true
+    const copy: SegmentEntry = { ...entry }
+    if (Object.keys(out).length > 0) copy.inputs = out
+    else delete copy.inputs
+    return copy
+  })
+  return changed ? next : undefined
 }
 
 /** Where an activity runs as a segment: one line per intervention entry that names it. */
