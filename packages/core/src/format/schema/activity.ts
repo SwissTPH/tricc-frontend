@@ -72,6 +72,7 @@ export const optionSchema = z
     concept: conceptRefSchema.optional(),
     relevance: expressionSchema.optional(),
     is_none: z.boolean().optional(),
+    flavour: z.string().optional(),
   })
   .strict()
 

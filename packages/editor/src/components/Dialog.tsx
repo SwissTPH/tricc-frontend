@@ -14,6 +14,7 @@ export function Dialog({
   onSave,
   onDelete,
   deleteTestId,
+  autoFocus = true,
   children,
 }: {
   testId: string
@@ -25,6 +26,8 @@ export function Dialog({
   /** Opens the delete confirmation. Hidden while the project is read-only. */
   onDelete?: () => void
   deleteTestId?: string
+  /** Focus the first field on open. Off where that field is a search whose list would open. */
+  autoFocus?: boolean
   children: ReactNode
 }) {
   const cardRef = useRef<HTMLDivElement>(null)
@@ -33,7 +36,9 @@ export function Dialog({
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
-    cardRef.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+    if (autoFocus) cardRef.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+    // Only on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

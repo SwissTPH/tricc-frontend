@@ -8,6 +8,7 @@ import type { ExpressionName } from './names.js'
 import type { CallableFunction } from './project-functions.js'
 import type { ReadableCql } from './readable.js'
 import { Button } from '../components/ui/button.js'
+import { Icon } from '../theme/Icon.js'
 import { useEditorPreferences } from '../runtime/context.js'
 import { usePeers, usePresenceWriter } from '../presence/PresenceProvider.js'
 import type { RemoteCaret } from './codemirror.js'
@@ -278,6 +279,7 @@ export function CqlEditor({
           <EditorButton
             testId={`${testId}-cancel`}
             label="Cancel"
+            icon="close"
             onClick={() => {
               history.revert()
               onCancel()
@@ -338,12 +340,30 @@ function useRemoteCarets(field: string | undefined): RemoteCaret[] {
 export function EditorButton({
   testId,
   label,
+  icon,
   onClick,
 }: {
   testId: string
   label: string
+  /** A Material Symbols name: the button shows it, `label` is its accessible name and tooltip. */
+  icon?: string
   onClick: () => void
 }) {
+  if (icon) {
+    return (
+      <Button
+        variant="outline"
+        size="icon-sm"
+        type="button"
+        data-testid={testId}
+        aria-label={label}
+        title={label}
+        onClick={onClick}
+      >
+        <Icon name={icon} size={18} />
+      </Button>
+    )
+  }
   return (
     <Button variant="outline" size="sm" type="button" data-testid={testId} onClick={onClick}>
       {label}

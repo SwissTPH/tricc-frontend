@@ -2,7 +2,7 @@
 
 | Field             | Value |
 | ----------------- | ----- |
-| **Status**        | Approved (2026-12-29, in conversation) |
+| **Status**        | Implemented (2026-12-29; approved in conversation) |
 | **Branch target** | `feature/answers-dialog` → `develop` |
 | **Scope**         | `@tricc/core` (`validate/activity.ts`), `@tricc/editor` (`activity/ActivityEditor.tsx`, new `activity/AnswersDialog.tsx`, `cql/CqlEditor.tsx`, `cql/CqlExpressionField.tsx`, `activity/canvas/TriccNode.tsx`) |
 | **Related**       | `20261014-none-answer-repeat-instance.md` (the none answer), `20261125-concept-text-flavours.md` (flavours; see Open question 1), `20261224-segments-and-dispatch.md` (the segments table whose row buttons this reuses), `20261008-data-dictionary-and-concept-texts.md` (an answer's text lives on its concept) |
@@ -113,7 +113,9 @@ with the old words as `aria-label` and `title`. Same `data-testid`s.
 |---|---|---|---|
 | `node.relevance` | warning | a node has a non-empty `relevance` | Remove the relevance |
 
-The existing expression checks on `option.relevance` apply to **Enable when**.
+The open-handoff check (`expression.open-handoff`) now reads an answer's condition too (field
+`options.<id>`, as the CQL check already did). The shared `Dialog` gained `autoFocus={false}`: the
+answers dialog does not focus the answer search on open, whose list would cover *New answer*.
 
 ### 3. Tests
 

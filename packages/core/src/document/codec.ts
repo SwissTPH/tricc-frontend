@@ -146,6 +146,7 @@ function optionToY(o: SelectOption): Y.Map<unknown> {
   setPlain(m, 'concept', o.concept)
   if (o.relevance) m.set('relevance', expressionToY(o.relevance))
   if (o.is_none) m.set('is_none', true)
+  setScalar(m, 'flavour', o.flavour)
   return m
 }
 
@@ -160,6 +161,8 @@ function optionFromY(m: Y.Map<unknown>): SelectOption {
   const rel = expressionFromY(m.get('relevance') as Y.Map<unknown> | undefined)
   if (rel) o.relevance = rel
   if (m.get('is_none') === true) o.is_none = true
+  const flavour = m.get('flavour') as string | undefined
+  if (flavour) o.flavour = flavour
   return o
 }
 

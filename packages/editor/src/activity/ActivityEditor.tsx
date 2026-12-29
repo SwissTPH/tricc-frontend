@@ -19,12 +19,8 @@ import {
   PALETTE_GROUP_LABELS,
   hasInternalName,
   type PaletteGroup,
-  conceptText,
-  designationUse,
   lookupConcept,
   nodeConceptKey,
-  optionConceptKey,
-  withConceptText,
   needsName,
   resolve,
   validateActivity,
@@ -75,11 +71,11 @@ import { groupFlowId, groupIdOf } from './canvas/GroupNode.js'
 import { GroupProperties } from './GroupProperties.js'
 import { CommentProperties } from './CommentProperties.js'
 import { branchKindOf, branchLabel, type BranchKind } from './canvas/BranchEdge.js'
-import { answerCode, answerEdgeCaption } from './canvas/answer.js'
+import { answerCode, answerEdgeCaption, answerLabel } from './canvas/answer.js'
 import { ActivityRefField } from '../components/ActivityRefField.js'
 import { BinIcon, GearIcon } from '../components/Dialog.js'
 import { CONCEPT_NODE_TYPES, ConceptCard } from '../terminology/ConceptCard.js'
-import { AnswerPicker } from '../terminology/AnswerPicker.js'
+import { AnswersDialog } from './AnswersDialog.js'
 import { RepeatFields } from './RepeatFields.js'
 import { ShowAsField } from './ShowAsField.js'
 import { ActivitySettings, CalledBy, ConfirmActivityDelete, titleSlug } from './ActivitySettings.js'
@@ -914,6 +910,8 @@ export function NodeProperties({
   const mutate = useMutate()
   const project = useProjectSnapshot()
   const activityData = project.activities[activityId]
+  // Manage answers (feature/20261229-answers-dialog.md §1.1).
+  const [answersOpen, setAnswersOpen] = useState(false)
 
   const update = (patch: Partial<TriccNode>) => {
     mutate((tx) => tx.updateNode(activityId, { ...node, ...patch }))
@@ -1165,134 +1163,30 @@ export function NodeProperties({
         <fieldset>
           <legend>Answers</legend>
           <p>Each answer is a line on the node. A link from that line follows the answer.</p>
-          {(node.options ?? []).length === 0 && (
+          {(node.options ?? []).length === 0 ? (
             <p>This question offers nothing to choose. Add the possible answers.</p>
+          ) : (
+            <p data-testid="answers-summary">
+              {answersSummary(node.options ?? [], (o) => answerLabel(o, lang, project))}
+            </p>
           )}
-          {(node.options ?? []).length > 0 && (
-            <>
-              <label htmlFor="node-none-option">None of these</label>
-              <select
-                id="node-none-option"
-                data-testid="field-none-option"
-                value={(node.options ?? []).find((o) => o.is_none)?.id ?? ''}
-                disabled={readOnly}
-                onChange={(e) =>
-                  update({ options: withNone(node.options ?? [], e.target.value || undefined) })
-                }
-              >
-                <option value="">No such answer</option>
-                {(node.options ?? []).map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {conceptText(
-                      lookupConcept(project, optionConceptKey(project, o)),
-                      'display',
-                      lang,
-                      project.languages.default,
-                    ) ??
-                      resolve(o.label, lang, lang) ??
-                      o.name ??
-                      o.id}
-                  </option>
-                ))}
-              </select>
-              <p>The answer that means none of the others applies, if the question has one.</p>
-            </>
-          )}
-          {(node.options ?? []).map((op) => {
-            // An answer with a concept edits the concept's text, shared by every question using it.
-            const opKey = optionConceptKey(project, op)
-            const opConcept = lookupConcept(project, opKey)
-            return (
-              <div key={op.id}>
-                <label htmlFor={`opt-label-${op.id}`}>Answer</label>
-                <Input
-                  size="sm"
-                  id={`opt-label-${op.id}`}
-                  data-testid={`option-label-${op.id}`}
-                  value={
-                    opConcept
-                      ? (opConcept.designations.find(
-                          (d) =>
-                            d.language === lang &&
-                            !d.extension &&
-                            designationUse(d) === 'q-display',
-                        )?.value ?? '')
-                      : (resolve(op.label, lang, lang) ?? '')
-                  }
-                  placeholder={
-                    opConcept
-                      ? (conceptText(opConcept, 'display', lang, project.languages.default) ?? '')
-                      : ''
-                  }
-                  readOnly={readOnly}
-                  disabled={readOnly}
-                  onChange={(e) => {
-                    if (opKey && opConcept) {
-                      const next = withConceptText(
-                        opConcept,
-                        'q-display',
-                        lang,
-                        e.target.value || undefined,
-                        project.languages.default,
-                      )
-                      mutate((tx) => tx.upsertConcept(opKey.system, next))
-                      return
-                    }
-                    const options = (node.options ?? []).map((o) =>
-                      o.id === op.id
-                        ? { ...o, label: e.target.value ? { [lang]: e.target.value } : undefined }
-                        : o,
-                    )
-                    update({ options })
-                  }}
-                />
-                <label htmlFor={`opt-name-${op.id}`}>Answer name</label>
-                <NameInput
-                  id={`opt-name-${op.id}`}
-                  testId={`option-name-${op.id}`}
-                  value={op.name}
-                  readOnly={readOnly}
-                  onChange={(name) => {
-                    const options = (node.options ?? []).map((o) =>
-                      o.id === op.id ? { ...o, name } : o,
-                    )
-                    update({ options })
-                  }}
-                />
-                <label className="tricc-check">
-                  <input
-                    type="checkbox"
-                    data-testid={`option-none-${op.id}`}
-                    checked={op.is_none === true}
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      update({
-                        options: withNone(node.options ?? [], e.target.checked ? op.id : undefined),
-                      })
-                    }
-                  />
-                  None of these
-                </label>
-                {!readOnly && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    data-testid={`remove-option-${op.id}`}
-                    onClick={() =>
-                      update({ options: (node.options ?? []).filter((o) => o.id !== op.id) })
-                    }
-                  >
-                    Remove answer
-                  </Button>
-                )}
-              </div>
-            )
-          })}
-          {!readOnly && (
-            <AnswerPicker
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            data-testid="manage-answers"
+            onClick={() => setAnswersOpen(true)}
+          >
+            Manage answers
+          </Button>
+          {answersOpen && (
+            <AnswersDialog
+              activityId={activityId}
               node={node}
-              onAdd={(option) => update({ options: [...(node.options ?? []), option] })}
+              readOnly={readOnly}
+              onReveal={onReveal}
+              onChange={(options) => update({ options })}
+              onClose={() => setAnswersOpen(false)}
             />
           )}
         </fieldset>
@@ -1474,41 +1368,8 @@ export function NodeProperties({
         />
       )}
 
-      <label htmlFor="node-intent">Relevance — what it should do</label>
-      <Input
-        size="sm"
-        id="node-intent"
-        data-testid="field-relevance-intent"
-        value={resolve(node.relevance?.intent, lang, lang) ?? ''}
-        readOnly={readOnly}
-        disabled={readOnly}
-        onChange={(e) =>
-          update({
-            relevance: mergeExpression(node.relevance, {
-              intent: e.target.value ? { [lang]: e.target.value } : undefined,
-            }),
-          })
-        }
-      />
-
-      <CqlExpressionField
-        id="node-expression"
-        presenceField={`${activityId}/${node.id}/relevance`}
-        testId="field-relevance-expression"
-        label="Relevance — CQL"
-        rows={2}
-        value={node.relevance?.expression ?? ''}
-        readOnly={readOnly}
-        activityId={activityId}
-        onReveal={onReveal}
-        onChange={(expression) =>
-          update({
-            relevance: mergeExpression(node.relevance, {
-              expression: expression || undefined,
-            }),
-          })
-        }
-      />
+      {/* No relevance field: the flow is the logic; one left in a file is flagged
+          (node.relevance, feature/20261229-answers-dialog.md §1.2). */}
 
       {/* Derived, never authored here. */}
       <p data-testid="persistence-derived">
@@ -1648,18 +1509,6 @@ export function EdgeProperties({
 
 function shorten(text: string): string {
   return text.length > 42 ? `${text.slice(0, 41)}…` : text
-}
-
-function mergeExpression(
-  current: TriccNode['relevance'],
-  patch: { intent?: Record<string, string> | undefined; expression?: string | undefined },
-): TriccNode['relevance'] {
-  const next = { ...current, ...patch }
-  if (patch.intent === undefined && 'intent' in patch) delete next.intent
-  if (patch.expression === undefined && 'expression' in patch) delete next.expression
-  const hasIntent = next.intent && Object.keys(next.intent).length > 0
-  const hasExpr = next.expression && next.expression !== ''
-  return hasIntent || hasExpr ? next : undefined
 }
 
 /**
@@ -1983,10 +1832,9 @@ function ActivitySummary({
   )
 }
 
-/** Mark one answer as "none of these" (or none of them): at most one per question. */
-function withNone(options: SelectOption[], noneId: string | undefined): SelectOption[] {
-  return options.map((o) => {
-    const { is_none: _was, ...rest } = o
-    return o.id === noneId ? { ...rest, is_none: true } : rest
-  })
+/** The answers in one line: how many, and the texts of the first three. */
+function answersSummary(options: SelectOption[], text: (o: SelectOption) => string): string {
+  const count = options.length === 1 ? '1 answer' : `${options.length} answers`
+  const shown = options.slice(0, 3).map(text).join(', ')
+  return `${count}: ${shown}${options.length > 3 ? ', …' : ''}`
 }

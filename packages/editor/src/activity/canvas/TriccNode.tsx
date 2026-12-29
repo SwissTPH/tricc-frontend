@@ -233,7 +233,7 @@ export function TriccNodeView({ data, selected }: NodeProps<TriccFlowNode>) {
                       <span
                         className="tricc-badge tricc-node__answer-none"
                         data-testid={`node-${model.id}-answer-${option.id}-none`}
-                        title="None of these: choosing it means none of the other answers applies"
+                        title="Processed as None: choosing it means no other answer is selected"
                       >
                         none
                       </span>

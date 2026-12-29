@@ -48,9 +48,11 @@ describe('a well-formed activity is clean', () => {
     expect(validateActivity(base())).toEqual([])
   })
 
-  it('reports nothing on the richer sample', () => {
+  it('reports nothing on the richer sample but its node relevance', () => {
+    // The sample keeps a node relevance to cover its round trip; it is flagged since
+    // feature/20261229-answers-dialog.md §1.2.
     const issues = validateActivity(sampleActivity())
-    expect(rules(issues)).toEqual([])
+    expect(rules(issues)).toEqual(['node.relevance'])
   })
 })
 
@@ -240,6 +242,36 @@ describe('open handoffs', () => {
     const a = base()
     a.nodes['q']!.relevance = { expression: 'true' }
     expect(rules(validateActivity(a))).not.toContain('expression.open-handoff')
+  })
+})
+
+describe('node relevance (feature/20261229-answers-dialog.md §1.2)', () => {
+  it('flags a node with a relevance, with the fix that removes it', () => {
+    const a = base()
+    a.nodes['q']!.relevance = { expression: 'AgeInMonths() < 12' }
+    const [flagged] = find(validateActivity(a), 'node.relevance')
+    expect(flagged).toMatchObject({
+      severity: 'warning',
+      location: { nodeId: 'q', field: 'relevance' },
+      fix: { kind: 'node.remove-relevance' },
+    })
+  })
+
+  it('flags an intent alone too, and nothing without a relevance', () => {
+    const a = base()
+    expect(rules(validateActivity(a))).not.toContain('node.relevance')
+    a.nodes['q']!.relevance = { intent: { en: 'Only for infants' } }
+    expect(rules(validateActivity(a))).toContain('node.relevance')
+  })
+
+  it('does not flag the condition of an answer', () => {
+    const a = base()
+    a.nodes['q'] = {
+      ...a.nodes['q']!,
+      type: 'select_one',
+      options: [{ id: 'o', name: 'o', relevance: { expression: 'true' } }],
+    } as (typeof a.nodes)['q']
+    expect(rules(validateActivity(a))).not.toContain('node.relevance')
   })
 })
 

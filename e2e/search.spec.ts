@@ -212,9 +212,7 @@ test('in Viewing mode Ctrl+K offers no edits, and switches back to Editing', asy
   await expect(page.getByTestId('mode-menu')).toHaveAttribute('data-mode', 'editing')
 })
 
-test('one answer of a select can be "none of these", from the question or the answer', async ({
-  page,
-}) => {
+test('one answer of a select is processed as None, at most one', async ({ page }) => {
   await page.getByTestId('new-project').click()
   await page.getByTestId('new-project-name').fill('None answer')
   await page.getByTestId('create-project').click()
@@ -222,6 +220,7 @@ test('one answer of a select can be "none of these", from the question or the an
   await page.getByTestId('create-activity').click()
   await placeNode(page, 'select_multiple')
   await page.getByTestId('field-name').fill('danger_signs')
+  await page.getByTestId('manage-answers').click()
   for (const [code, display] of [
     ['convulsions', 'Convulsions'],
     ['no_sign', 'None of these signs'],
@@ -232,23 +231,18 @@ test('one answer of a select can be "none of these", from the question or the an
     await page.getByTestId('concept-dialog-save').click()
     await expect(page.getByTestId('concept-dialog')).toHaveCount(0)
   }
-  const none = page.getByTestId('field-none-option')
-  await expect(none).toHaveValue('')
   const boxes = page.locator('[data-testid^="option-none-"]')
   await expect(boxes).toHaveCount(2)
 
-  // From the question: the answer is marked, on the panel and on the node.
-  await none.selectOption({ label: 'None of these signs' })
-  await expect(boxes.nth(1)).toBeChecked()
+  // Marked in the answers dialog, shown on the node.
+  await boxes.nth(1).check()
   await expect(boxes.nth(0)).not.toBeChecked()
   await expect(page.locator('.tricc-node__answer-none')).toHaveCount(1)
 
-  // From the answer: only one at a time.
+  // Only one at a time.
   await boxes.nth(0).check()
   await expect(boxes.nth(1)).not.toBeChecked()
-  await expect(none.locator('option:checked')).toHaveText('Convulsions')
   await boxes.nth(0).uncheck()
-  await expect(none).toHaveValue('')
   await expect(page.locator('.tricc-node__answer-none')).toHaveCount(0)
 })
 

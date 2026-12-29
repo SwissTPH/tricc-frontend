@@ -284,8 +284,10 @@ describe('validation surfaces in the UI', () => {
     const h = await harness()
     renderWith(h, <ActivityEditor activityId="triage" />)
 
-    // A new answer is a concept: created in the dialog, named by its code.
+    // A new answer is a concept: created in the dialog, named by its code. Answers are managed
+    // in their own dialog (feature/20261229-answers-dialog.md §1.1).
     await user.click(screen.getByTestId('add-select_one'))
+    await user.click(screen.getByTestId('manage-answers'))
     await user.click(screen.getByTestId('add-option-new'))
     await user.click(screen.getByTestId('concept-tab-basic'))
     expect(screen.getByTestId('concept-type')).toHaveAttribute('data-value', 'Value')
@@ -295,10 +297,15 @@ describe('validation surfaces in the UI', () => {
     expect(screen.getByTestId('node-n-select_one-answer-option')).toHaveTextContent('Fever')
     const one = h.open.document.snapshot().activities['triage']!.nodes['n-select_one']!
     expect(one.options).toEqual([{ id: 'option', name: 'fever' }])
+    expect(screen.getByTestId('answer-code-option')).toHaveTextContent('fever')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('answers-dialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('answers-summary')).toHaveTextContent('1 answer: Fever')
 
     // The same concept is found again for another question; several-choice answers are Observations.
     await user.click(screen.getByTestId('tab-nodes'))
     await user.click(screen.getByTestId('add-select_multiple'))
+    await user.click(screen.getByTestId('manage-answers'))
     await user.type(screen.getByTestId('add-option-search'), 'Fev')
     await user.click(screen.getByRole('option', { name: /Fever/ }))
     expect(screen.getByTestId('node-n-select_multiple-answer-option')).toHaveTextContent('Fever')
@@ -307,13 +314,31 @@ describe('validation surfaces in the UI', () => {
     expect(screen.getByTestId('concept-type')).toHaveAttribute('data-value', 'Observation')
   })
 
+  /** A question with one answer, its answers dialog open. */
+  async function answerDialog(user: ReturnType<typeof userEvent.setup>) {
+    const project = seed()
+    const triage = project.activities['triage']!
+    triage.nodes['q'] = {
+      id: 'q',
+      type: 'select_one',
+      name: 'feeding',
+      label: { en: 'Feeding' },
+      options: [{ id: 'o', name: 'breastfed', label: { en: 'Breastfed' } }],
+      ui: { x: 0, y: 120 },
+    }
+    triage.nodeOrder.push('q')
+    const h = await harness(project)
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    selectNode('q')
+    await user.click(screen.getByTestId('manage-answers'))
+    return h
+  }
+
   it('shows an open handoff as an error', async () => {
     const user = userEvent.setup()
-    const h = await harness()
-    renderWith(h, <ActivityEditor activityId="triage" />)
-
-    await user.click(screen.getByTestId('add-note'))
-    await user.type(screen.getByTestId('field-relevance-intent'), 'Only for infants')
+    await answerDialog(user)
+    await user.type(screen.getByTestId('answer-relevance-intent-o'), 'Only for infants')
+    await user.keyboard('{Escape}')
     await user.click(screen.getByTestId('tab-validation'))
 
     expect(screen.getByTestId('issue-expression.open-handoff')).toHaveAttribute(
@@ -324,20 +349,41 @@ describe('validation surfaces in the UI', () => {
 
   it('clears the handoff once the CQL is written', async () => {
     const user = userEvent.setup()
-    const h = await harness()
-    renderWith(h, <ActivityEditor activityId="triage" />)
-
-    await user.click(screen.getByTestId('add-note'))
-    await user.type(screen.getByTestId('field-relevance-intent'), 'Only for infants')
-    await user.type(screen.getByTestId('field-relevance-expression'), 'AgeInMonths() < 12')
-
+    const h = await answerDialog(user)
+    await user.type(screen.getByTestId('answer-relevance-intent-o'), 'Only for infants')
+    await user.type(screen.getByTestId('answer-relevance-o'), 'AgeInMonths() < 12')
+    expect(screen.getByTestId('answer-relevance-o-display')).toHaveTextContent('age in months < 12')
+    const option = h.open.document.snapshot().activities['triage']!.nodes['q']!.options![0]!
+    expect(option.relevance).toEqual({
+      intent: { en: 'Only for infants' },
+      expression: 'AgeInMonths() < 12',
+    })
+    await user.keyboard('{Escape}')
     await user.click(screen.getByTestId('tab-validation'))
     expect(screen.queryByTestId('issue-expression.open-handoff')).not.toBeInTheDocument()
-    await user.click(screen.getByTestId('tab-details'))
-    expect(screen.getByTestId('field-relevance-expression-display')).toHaveTextContent(
-      'age in months < 12',
-    )
     expect(screen.queryByText(/not rewritten into CQL/)).not.toBeInTheDocument()
+  })
+
+  it('manages answers in a dialog: none, order, flavour and removal, no node relevance', async () => {
+    // feature/20261229-answers-dialog.md §1.1–§1.2
+    const user = userEvent.setup()
+    const h = await answerDialog(user)
+    const node = () => h.open.document.snapshot().activities['triage']!.nodes['q']!
+    expect(screen.queryByTestId('field-relevance-intent')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('add-option-new'))
+    await user.click(screen.getByTestId('concept-tab-basic'))
+    await user.type(screen.getByTestId('concept-code'), 'none_of_these')
+    await user.type(screen.getByTestId('concept-display'), 'None')
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    const added = node().options![1]!.id
+    await user.click(screen.getByTestId(`option-none-${added}`))
+    expect(node().options!.map((o) => o.is_none ?? false)).toEqual([false, true])
+    await user.click(screen.getByTestId(`answer-up-${added}`))
+    expect(node().options!.map((o) => o.id)).toEqual([added, 'o'])
+    expect(screen.getByTestId(`answer-up-${added}`)).toBeDisabled()
+    await user.click(screen.getByTestId('remove-option-o'))
+    expect(node().options!.map((o) => o.id)).toEqual([added])
+    expect(screen.queryByTestId(`answer-flavour-${added}`)).not.toBeInTheDocument()
   })
 
   it('checks a calculation with the shared parser and names the construct', async () => {

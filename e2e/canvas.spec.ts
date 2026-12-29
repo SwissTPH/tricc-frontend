@@ -55,13 +55,16 @@ async function placeNode(page: Page, type: string): Promise<void> {
   await button.click()
 }
 
-/** Add an answer to the selected question as a new concept. */
+/** Add an answer to the selected question as a new concept, in the answers dialog. */
 async function newAnswer(page: Page, code: string, display: string): Promise<void> {
+  await page.getByTestId('manage-answers').click()
   await page.getByTestId('add-option-new').click()
   await page.getByTestId('concept-code').fill(code)
   await page.getByTestId('concept-display').fill(display)
   await page.getByTestId('concept-dialog-save').click()
   await expect(page.getByTestId('concept-dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('answers-dialog')).toHaveCount(0)
 }
 
 /** Palette, canvas, and node panel, as the author sees them. */
@@ -1314,7 +1317,9 @@ test('a link on an answer follows its row when an answer above it is removed', a
   await expect(edge).toHaveCount(1)
 
   await page.getByTestId('node-n-select_one').click()
+  await page.getByTestId('manage-answers').click()
   await page.getByTestId('remove-option-option').click()
+  await page.keyboard.press('Escape')
   const row = (await page
     .getByTestId('node-n-select_one-answer-option-2')
     .locator('.react-flow__handle')
