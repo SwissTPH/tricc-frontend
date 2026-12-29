@@ -2,7 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Approved (2026-12-29, in conversation) |
+| **Status** | Implemented |
+| **Approved** | 2026-12-29, in conversation |
 | **Branch target** | `test/dispatch-column-rename` → `develop` |
 | **Scope** | `@tricc/core` (`document/mutations/tables.ts`, `segments/segments.ts`, `validate/segments.ts`), `@tricc/editor` (`tables/TablesView.tsx`, `project/SegmentsTable.tsx`) |
 | **Related** | `feature/20261224-segments-and-dispatch.md` (§1 `SegmentEntry.inputs`, §2 `E_CALL_ARG_UNKNOWN`, contract C11); `fix/20261226-segment-row-incomplete.md`; `e2e/dispatch-column-rename.spec.ts` |
@@ -51,11 +52,11 @@ Change: `followTableInputs(entries, tableId, before, after, renamed)` in `segmen
 Row: `unknownBindingIssues(project, interventionId, entry, index)` (`validate/segments.ts`, used by `validateSegments` too) gives the row the same `E_CALL_ARG_UNKNOWN` issues as the validation list. The row is `aria-invalid` with the messages as its title, and the dispatch detail lists each stale binding (`segment-<iv>-<i>-stale-<name>`: code, message, `name = value`) with **Remove**.
 
 ### 3. Code checklist
-- [ ] `followTableInputs` in `@tricc/core` `segments/segments.ts`.
-- [ ] `setDecisionTable(doc, table, inputChanges?)` follows the segments; `Mutations.setDecisionTable` documents it.
-- [ ] `unknownBindingIssues` exported, `validateSegments` built on it.
-- [ ] `TablesView.tsx`: every table write passes `{ renamed }`, with the old → new name when an input is renamed.
-- [ ] `SegmentsTable.tsx`: stale bindings on the row, invalid marker, Remove.
+- [x] `followTableInputs` in `@tricc/core` `segments/segments.ts`.
+- [x] `setDecisionTable(doc, table, inputChanges?)` follows the segments; `Mutations.setDecisionTable` documents it.
+- [x] `unknownBindingIssues` exported, `validateSegments` built on it.
+- [x] `TablesView.tsx`: every table write passes `{ renamed }`, with the old → new name when an input is renamed.
+- [x] `SegmentsTable.tsx`: stale bindings on the row, invalid marker, Remove.
 
 ### 4. Tests
 - Unit (`core/src/segments/follow-inputs.test.ts`): rename moves the binding in place; removal drops it (and `inputs` when empty); an already stale key and other tables' rows are kept; a taken new name is not overwritten; no change gives undefined; `setDecisionTable` with `{ renamed }` moves the binding and one undo reverts table and segment; without the option the segments are untouched; `unknownBindingIssues` equals the validation list's issues.
@@ -69,3 +70,9 @@ Row: `unknownBindingIssues(project, interventionId, entry, index)` (`validate/se
 ## Open questions
 
 None.
+
+## Decisions
+- 2026-12-29: the segments follow only edits made in the table editor (`setDecisionTable(table, { renamed })`). A merged proposal (`proposal/write-diff.ts`) calls `setDecisionTable(table)` without it: the proposal's `tricc.yaml` carries its own segments, and rewriting them there could undo what it says.
+- 2026-12-29: a rename onto a name the segment already binds (e.g. a stale key of that name) overwrites nothing: the old key stays and is shown as `E_CALL_ARG_UNKNOWN` on the row, where Remove clears it.
+- 2026-12-29: `e2e/dispatch-column-rename.spec.ts` is unchanged: its checks match the rule (no stale key after a rename or a delete + add). The row display of a stale key (part 3) is covered by `integration.test.tsx`, since after the fix the e2e never produces one.
+- 2026-12-29: follow-ups, not done here (another mechanism: rewriting CQL text, or names not tied to one table): (1) `DMN('t', …, Tuple{ old: v })` and alias calls that name a renamed input in expressions keep the old name (flagged `E_CALL_ARG_UNKNOWN` in the expression; positional `DMN` arguments are unaffected); (2) `aliases.<Name>.args` name inputs of whatever table is passed, so a rename cannot be followed there; (3) renaming a table does not rewrite the segments' `dispatch:` (flagged `E_DISPATCH_TABLE_UNKNOWN`), like expressions today.

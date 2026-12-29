@@ -6,6 +6,7 @@ import {
   dispatchTargets,
   incompleteSegmentIssue,
   isDispatchTable,
+  unknownBindingIssues,
   outputContexts,
   insertSegment,
   numberSegments,
@@ -15,6 +16,7 @@ import {
   type DecisionTable,
   type DispatchResolution,
   type Intervention,
+  type Issue,
   type PreviewMessage,
   type Project,
   type SegmentEntry,
@@ -283,6 +285,10 @@ export function SegmentsTable({
               const isDispatch = entry.dispatch !== undefined && activityPending !== index
               // A row that runs nothing (E_SEGMENT_ENTRY): marked here, not only in the issues.
               const incomplete = incompleteSegmentIssue(id, entry, index)
+              // Bindings to an input the table does not have (E_CALL_ARG_UNKNOWN), e.g. left by an
+              // older editor after the column was renamed: on the row too, each with a Remove.
+              const stale = isDispatch ? unknownBindingIssues(project, id, entry, index) : []
+              const rowIssues = [...(incomplete ? [incomplete] : []), ...stale]
               return (
                 <Fragment key={key}>
                   <tr
@@ -290,8 +296,10 @@ export function SegmentsTable({
                     data-built={build ? String(runs) : undefined}
                     data-conditional={built?.conditional ? 'true' : undefined}
                     className={build && !runs ? 'tricc-dimmed' : undefined}
-                    aria-invalid={incomplete ? true : undefined}
-                    title={incomplete?.message}
+                    aria-invalid={rowIssues.length > 0 ? true : undefined}
+                    title={
+                      rowIssues.length > 0 ? rowIssues.map((i) => i.message).join('\n') : undefined
+                    }
                   >
                     <td data-testid={`segment-number-${key}`}>
                       {row.number ?? '—'}
@@ -499,6 +507,7 @@ export function SegmentsTable({
                           testId={`segment-${key}`}
                           readOnly={readOnly}
                           resolution={built?.dispatch}
+                          staleBindings={stale}
                           onOpen={onOpen}
                           onInputs={(inputs) => {
                             const next: SegmentEntry = { ...entry }
@@ -819,6 +828,7 @@ function DispatchDetail({
   testId,
   readOnly,
   resolution,
+  staleBindings,
   onOpen,
   onInputs,
 }: {
@@ -828,6 +838,8 @@ function DispatchDetail({
   readOnly: boolean
   /** In a preview: how the output resolves the dispatch; undefined without a preview. */
   resolution: DispatchResolution | undefined
+  /** The `E_CALL_ARG_UNKNOWN` issues of the entry: bindings to a name the table has no input for. */
+  staleBindings: readonly Issue[]
   onOpen?: (activityId: string) => void
   onInputs: (inputs: Record<string, SegmentInput> | undefined) => void
 }) {
@@ -942,6 +954,38 @@ function DispatchDetail({
             </div>
           ))}
         </div>
+      )}
+      {staleBindings.length > 0 && (
+        <ul className="tricc-dispatch__stale">
+          {staleBindings.map((issue) => {
+            const name = issue.location.field?.replace(/^inputs\./, '') ?? ''
+            return (
+              <li
+                key={name}
+                className="tricc-field-error"
+                data-testid={`${testId}-stale-${name}`}
+                data-code={issue.rule}
+              >
+                <code>{issue.rule}</code> {issue.message}{' '}
+                <code>
+                  {name} = {bindingText(entry.inputs, name)}
+                </code>
+                {!readOnly && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    data-testid={`${testId}-stale-${name}-remove`}
+                    title={`Remove the binding of “${name}”: the table has no such input`}
+                    onClick={() => setInput(name, '')}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )

@@ -1,4 +1,4 @@
-import type { Intervention, Project, SegmentEntry } from '../model/types.js'
+import type { DecisionTable, Intervention, Project, SegmentEntry } from '../model/types.js'
 import {
   MAX_SEGMENTS_PER_PROCESS,
   customProcessNumbers,
@@ -52,7 +52,7 @@ export function incompleteSegmentIssue(
     'E_SEGMENT_ENTRY',
     'error',
     langMessage('E_SEGMENT_ENTRY', {
-      where: `intervention '${interventionId}' segment ${index + 1}`,
+      where: segmentWhere(interventionId, index),
       reason: 'it names no activity and no dispatch',
     }),
     { interventionId, field: 'segments', row: index },
@@ -66,7 +66,7 @@ function ofIntervention(project: Project, iv: Intervention): Issue[] {
   for (const s of numbered) {
     const { entry, index } = s
     const loc = { interventionId: iv.id, field: 'segments', row: index }
-    const where = `intervention '${iv.id}' segment ${index + 1}`
+    const where = segmentWhere(iv.id, index)
     const entryIssue = (reason: string) =>
       out.push(
         issue('E_SEGMENT_ENTRY', 'error', langMessage('E_SEGMENT_ENTRY', { where, reason }), loc),
@@ -160,19 +160,59 @@ function dispatchEntryIssues(
       ),
     ]
   }
-  const out: Issue[] = []
   // Each wrong name, then the first unbound input (as tricc_oo stops at it).
+  const out = staleBindingIssues(table, entry, where, loc)
   const names = new Set(table.inputs.map((c) => c.name))
   const known = Object.fromEntries(
     Object.entries(entry.inputs ?? {}).filter(([name]) => names.has(name)),
   )
-  for (const name of Object.keys(entry.inputs ?? {}).filter((n) => !names.has(n))) {
-    const r = bindDispatchInputs(table, { [name]: null }, where)
-    if (!('bound' in r))
-      out.push(issue(r.code, 'error', r.message, { ...loc, tableId, field: `inputs.${name}` }))
-  }
   const r = bindDispatchInputs(table, known, where)
   if (!('bound' in r))
     out.push(issue(r.code, 'error', r.message, { ...loc, tableId, field: `inputs.${r.input}` }))
   return out
+}
+
+/**
+ * The `E_CALL_ARG_UNKNOWN` issues of a dispatch segment entry: one per binding to a name its table
+ * does not declare as an input (C11), e.g. left by an older editor after the column was renamed
+ * (fix/20261229-dispatch-input-rename.md). None when the entry is no dispatch or its table is not a
+ * dispatch table of the project (that is `E_DISPATCH_TABLE_UNKNOWN`). The validation list and the
+ * entry's row in the Segments table show the same messages.
+ */
+export function unknownBindingIssues(
+  project: Pick<Project, 'decisionTables'>,
+  interventionId: string,
+  entry: SegmentEntry,
+  index: number,
+): Issue[] {
+  const table = entry.dispatch ? project.decisionTables?.[entry.dispatch] : undefined
+  if (!table || !isDispatchTable(table)) return []
+  return staleBindingIssues(table, entry, segmentWhere(interventionId, index), {
+    interventionId,
+    field: 'segments',
+    row: index,
+  })
+}
+
+function staleBindingIssues(
+  table: DecisionTable,
+  entry: SegmentEntry,
+  where: string,
+  loc: IssueLocation,
+): Issue[] {
+  const names = new Set(table.inputs.map((c) => c.name))
+  const out: Issue[] = []
+  for (const name of Object.keys(entry.inputs ?? {}).filter((n) => !names.has(n))) {
+    const r = bindDispatchInputs(table, { [name]: null }, where)
+    if (!('bound' in r))
+      out.push(
+        issue(r.code, 'error', r.message, { ...loc, tableId: table.id, field: `inputs.${name}` }),
+      )
+  }
+  return out
+}
+
+/** How the messages name a segment entry. */
+function segmentWhere(interventionId: string, index: number): string {
+  return `intervention '${interventionId}' segment ${index + 1}`
 }
