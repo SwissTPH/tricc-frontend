@@ -8,6 +8,7 @@ import {
   type Project,
   type SelectOption,
   type TriccNode,
+  isAbstractConcept,
 } from '@tricc/core'
 import { useProjectSnapshot } from '../runtime/context.js'
 import { Typeahead, type TypeaheadOption } from '../components/Typeahead.js'
@@ -94,7 +95,8 @@ function answerOptions(project: Project, node: TriccNode): TypeaheadOption[] {
     for (const code of cs.conceptOrder) {
       const concept = cs.concepts[code]
       const id = `${cs.url}|${code}`
-      if (!concept || used.has(id)) continue
+      // An abstract concept is never an answer (feature/20261106-block-outputs-and-abstract-concepts.md §1.3).
+      if (!concept || used.has(id) || isAbstractConcept(concept)) continue
       out.push({ id, label: concept.display ?? code, hint: code })
     }
   }

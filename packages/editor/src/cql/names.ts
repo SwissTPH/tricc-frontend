@@ -10,6 +10,7 @@ import {
   type Project,
   type TriccNode,
   isRetrievalCode,
+  offeredOn,
 } from '@tricc/core'
 import { presentCql } from './present.js'
 
@@ -62,6 +63,8 @@ export function expressionNames(
   const ret = retrieveCodeSystem(project)
   for (const system of Object.values(project.codeSystems)) {
     for (const concept of Object.values(system.concepts)) {
+      // An abstract concept is only a name inside its block (it has one concept per use).
+      if (!offeredOn(concept, preferActivityId)) continue
       // A concept without a display is still found by its code.
       const existing = map.get(concept.code)
       const label =

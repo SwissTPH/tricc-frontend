@@ -8,6 +8,8 @@ import {
   PARAMETER_KIND,
   paramConceptCode,
   FLAVOUR_CODE,
+  isAbstractConcept,
+  isTemplateCode,
   conceptFlavours,
   conceptRichText,
   conceptText,
@@ -215,6 +217,9 @@ export function ConceptDialog({
   const retrievalUses = isNew || !isRetrieval ? [] : retrievalUsage(project, key.code)
   const used = uses.length + retrievalUses.length
   const code = draft.code.trim()
+  // An abstract concept (feature/20261106-block-outputs-and-abstract-concepts.md §1.3): the code
+  // is its node's template name, which follows the node.
+  const abstract = isAbstractConcept(draft)
   const missingLanguage = draft.designations.some((d) => !d.language.trim())
   const flavours = isRetrieval ? [] : conceptFlavours(draft)
   // One tab per project language, the default first, then a language only the concept has.
@@ -253,13 +258,15 @@ export function ConceptDialog({
             ? 'Give the concept a code.'
             : isRetrieval && !RETRIEVAL_CODE.test(code)
               ? 'A retrieval code is # followed by lowercase letters, digits and _, like #age_months.'
-              : !isRetrieval && !CONCEPT_CODE.test(code)
-                ? 'A code uses letters, digits, ".", "_" and "-".'
-                : existingCs?.concepts[code]
-                  ? 'The dictionary already has this code.'
-                  : !draft.display?.trim()
-                    ? 'Give the concept a display.'
-                    : undefined
+              : abstract && !isTemplateCode(code)
+                ? "An abstract concept's code is its node's name with a setting, like fever_{{site}}."
+                : !isRetrieval && !abstract && !CONCEPT_CODE.test(code)
+                  ? 'A code uses letters, digits, ".", "_" and "-".'
+                  : existingCs?.concepts[code]
+                    ? 'The dictionary already has this code.'
+                    : !draft.display?.trim()
+                      ? 'Give the concept a display.'
+                      : undefined
 
   const set = (patch: Partial<Concept>) => {
     const next = { ...draft, ...patch } as Concept
@@ -459,7 +466,7 @@ export function ConceptDialog({
                 id="concept-dictionary"
                 testId="concept-dictionary"
                 value={system}
-                disabled={readOnly}
+                disabled={readOnly || abstract}
                 onValueChange={setSystem}
                 options={offered.map((d) => ({ value: d.url, label: dictionaryLabel(d) }))}
               />
@@ -476,7 +483,7 @@ export function ConceptDialog({
               disabled={!isNew || readOnly}
               onChange={(e) => set({ code: e.target.value })}
             />
-            {!isNew && !locked && (
+            {!isNew && !locked && !abstract && (
               <Button
                 variant="outline"
                 size="sm"
@@ -489,10 +496,19 @@ export function ConceptDialog({
               </Button>
             )}
           </div>
-          {isNew && (
-            <p className="tricc-concept__hint">
-              The name expressions use for this value. Change code… in this window renames it later.
+          {abstract ? (
+            <p className="tricc-concept__hint" data-testid="concept-abstract">
+              Abstract concept of {abstractOwner(project, draft.owner)}: each use of it gets its own
+              concept, with the settings filled in its code and texts ({'{{setting}}'} in a text
+              becomes the value). Only offered inside {abstractOwner(project, draft.owner)}.
             </p>
+          ) : (
+            isNew && (
+              <p className="tricc-concept__hint">
+                The name expressions use for this value. Change code… in this window renames it
+                later.
+              </p>
+            )
           )}
 
           {wasFuzzy && (
@@ -1043,4 +1059,11 @@ function withFlavourRow(concept: Concept, lang: string, code: string, text: Disp
     text,
   )
   return { ...concept, designations: [...concept.designations, row] }
+}
+
+/** The page owning an abstract concept, by its title. */
+function abstractOwner(project: Project, owner: string | undefined): string {
+  const page = owner ? project.activities[owner] : undefined
+  if (!page) return 'its block'
+  return `“${resolve(page.title, project.languages.default, project.languages.default) ?? page.id}”`
 }
