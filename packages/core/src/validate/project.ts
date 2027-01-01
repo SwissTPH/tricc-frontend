@@ -14,6 +14,7 @@ import type { CellParser } from '../decision-table/cell.js'
 import { validateFunctions } from './functions.js'
 import { validateAliases } from './aliases.js'
 import { validateAbstractConcepts } from './abstract.js'
+import { validateOutputs } from './outputs.js'
 import { validateTranslations } from './translations.js'
 import { issue, type Issue } from './types.js'
 import { UCUM_SYSTEM, validateUnit } from '../units/ucum.js'
@@ -74,6 +75,7 @@ export function validateProject(project: Project, options: ValidateOptions = {})
   issues.push(...validateUnits(project))
   issues.push(...validateAliases(project))
   issues.push(...validateAbstractConcepts(project))
+  issues.push(...validateOutputs(project))
   if (options.lang) {
     issues.push(...options.lang.validateExpressions(project))
     if (options.lang.checkCapabilities) issues.push(...options.lang.checkCapabilities(project))

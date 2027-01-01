@@ -201,6 +201,7 @@ export function decodeActivity(input: unknown, lang: string): Activity {
   if (intent) app.intent = { ...app.intent, ...intent }
   if (app.intent || app.expression) a.applicability = app
   if (raw.params?.length) a.params = raw.params.map((p) => decodeParam(p, lang))
+  if (raw.outputs !== undefined) a.outputs = [...raw.outputs]
   if (raw.form_id) {
     const start = nodeOrder.map((id) => nodes[id]).find((n) => n?.type === 'start')
     if (start && start.form_id === undefined) start.form_id = raw.form_id
@@ -486,6 +487,8 @@ export function encodeActivity(
   const intent = a.applicability?.intent
   if (intent && Object.keys(intent).length > 0) put(o, 'intent', fromLocalized(intent, lang))
   put(o, 'params', a.params?.map(encodeParam))
+  // An empty list is written: `outputs: []` (none) differs from no key (every field).
+  if (a.outputs !== undefined) o['outputs'] = [...a.outputs]
   if (a.ui) {
     const ui: Record<string, unknown> = {}
     if (a.ui.viewport) ui['viewport'] = { ...a.ui.viewport }

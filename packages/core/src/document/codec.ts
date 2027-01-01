@@ -241,6 +241,7 @@ export function activityToY(a: Activity): Y.Map<unknown> {
   if (a.title) m.set('title', localizedToY(a.title))
   if (a.applicability) m.set('applicability', expressionToY(a.applicability))
   setPlain(m, 'params', a.params?.length ? a.params : undefined)
+  setPlain(m, 'outputs', a.outputs)
   setPlain(m, 'ui', a.ui)
   setPlain(m, 'groups', a.groups)
   const nodes = new Y.Map<Y.Map<unknown>>()
@@ -292,6 +293,8 @@ export function activityFromY(m: Y.Map<unknown>): Activity {
   if (app) a.applicability = app
   const params = m.get('params') as Activity['params']
   if (params?.length) a.params = structuredClone(params)
+  const outputs = m.get('outputs') as Activity['outputs']
+  if (Array.isArray(outputs)) a.outputs = [...outputs]
   const ui = m.get('ui') as Activity['ui']
   if (ui) a.ui = structuredClone(ui)
   const groups = m.get('groups') as Activity['groups']

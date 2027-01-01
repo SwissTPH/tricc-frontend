@@ -3,6 +3,7 @@ import type { ActivityUi, TriccEdge, TriccNode } from '../../model/types.js'
 import { edgeToY, nodeToY, updateNodeY } from '../codec.js'
 import { setPlain } from '../ytypes.js'
 import { activityY, isCall, isCallType, removeFromOrder } from './context.js'
+import { renameOutput } from '../../params/outputs.js'
 import { paramView, syncParams, type BeforeView } from './params.js'
 
 /** Nodes and edges. */
@@ -27,7 +28,10 @@ export function updateNode(
   if (!existing) throw new Error(`no such node: ${node.id}`)
   const wasCall = isCallType(existing.get('type'))
   const before = wasCall || isCall(node) ? beforeView() : undefined
+  const oldName = existing.get('name') as string | undefined
   updateNodeY(existing, node)
+  // A block's output list follows its field's name (§1.2 of the block-outputs spec).
+  if (oldName && oldName !== node.name) followOutput(doc, activityId, oldName, node.name)
   // What a call sets, or where it goes, changes the parameters of the page holding it.
   if (before) syncParams(doc, before)
 }
@@ -55,7 +59,9 @@ export function removeNode(
   const a = activityY(doc, activityId)
   const nodes = a.get('nodes') as Y.Map<Y.Map<unknown>>
   const before = isCallType(nodes.get(nodeId)?.get('type')) ? beforeView() : undefined
+  const name = nodes.get(nodeId)?.get('name') as string | undefined
   nodes.delete(nodeId)
+  if (name) followOutput(doc, activityId, name, undefined)
   removeFromOrder(a.get('nodeOrder') as Y.Array<string>, nodeId)
   if (before) syncParams(doc, before)
 
@@ -102,3 +108,15 @@ export function removeEdge(doc: Y.Doc, activityId: string, edgeId: string): void
 }
 
 export { updateEdge } from './context.js'
+
+/** A field renamed (`to`) or removed (no `to`) in a block that lists its outputs. */
+function followOutput(doc: Y.Doc, activityId: string, from: string, to: string | undefined): void {
+  const a = activityY(doc, activityId)
+  const outputs = a.get('outputs') as string[] | undefined
+  if (!outputs?.includes(from)) return
+  // Another field still has that name: it stays an output.
+  for (const n of (a.get('nodes') as Y.Map<Y.Map<unknown>>).values())
+    if (n.get('name') === from) return
+  const next = renameOutput(outputs, from, to)
+  if (next !== outputs) setPlain(a, 'outputs', next)
+}

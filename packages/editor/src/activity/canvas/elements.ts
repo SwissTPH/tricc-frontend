@@ -1,5 +1,6 @@
 import {
   effectiveParams,
+  outputFields,
   paramEnvironments,
   conceptRichText,
   conceptText,
@@ -256,6 +257,9 @@ const tricc: CanvasKind = {
                   !inheritsValue(project, activity.id, p.name),
               )
             : false
+        // A Use block: how many fields the block gives back (§1.2 of the block-outputs spec).
+        const outputCount =
+          model.type === 'block' && target ? outputFields(target).length : undefined
         const drag = ctx.drag(model.id)
         const measured = ctx.measured(model.id)
         return {
@@ -289,6 +293,7 @@ const tricc: CanvasKind = {
             ...(callLabel ? { callLabel } : {}),
             ...(callSummary ? { callSummary } : {}),
             ...(needsValue ? { needsValue: true } : {}),
+            ...(outputCount !== undefined ? { outputCount } : {}),
             ...(dangling.has(model.id) ? { dangling: true } : {}),
           },
         }

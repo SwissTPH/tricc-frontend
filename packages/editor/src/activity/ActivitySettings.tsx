@@ -17,6 +17,7 @@ import { Button } from '../components/ui/button.js'
 import { Input } from '../components/ui/input.js'
 import { WrappingInput } from '../components/WrappingInput.js'
 import { ParamsSection } from '../blocks/ParamsSection.js'
+import { OutputsSection } from '../blocks/OutputsSection.js'
 
 /** The fallback `tricc_oo` uses when an activity has no name. */
 export function titleSlug(activity: Activity, lang: string): string {
@@ -275,6 +276,10 @@ export function ActivitySettings({
               })
             }
           />
+
+          {kind === 'block' && (
+            <OutputsSection project={project} activityId={activity.id} readOnly={readOnly} />
+          )}
 
           <CalledBy
             project={project}

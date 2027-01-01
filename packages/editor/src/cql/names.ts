@@ -11,6 +11,8 @@ import {
   type TriccNode,
   isRetrievalCode,
   offeredOn,
+  blockUses,
+  isBlock,
 } from '@tricc/core'
 import { presentCql } from './present.js'
 
@@ -49,6 +51,9 @@ export function expressionNames(
   ]
 
   for (const activity of ordered) {
+    // A block's fields are read outside it by their names at each use (below), never by their
+    // template names (feature/20261106-block-outputs-and-abstract-concepts.md §1.2).
+    if (isBlock(activity) && activity.id !== preferActivityId) continue
     const activityTitle = resolve(activity.title, lang, lang) ?? activity.id
     for (const nodeId of activity.nodeOrder) {
       const node = activity.nodes[nodeId]
@@ -56,6 +61,26 @@ export function expressionNames(
       const info = nameForNode(node, project, lang, activity.id, activityTitle)
       if (!info) continue
       for (const code of nameKeys(node)) put(map, code, { ...info, code })
+    }
+  }
+
+  // What each Use block gives back, by its name at that use, labelled from its concept.
+  for (const use of blockUses(project)) {
+    const caller = project.activities[use.callerId]!
+    for (const output of use.outputs) {
+      if (output.name === undefined || map.has(output.name)) continue
+      put(map, output.name, {
+        code: output.name,
+        label: output.label ?? '',
+        source: output.concept ? 'concept' : 'question',
+        kind: output.kind === 'calculation' ? 'calculated' : 'input',
+        ...(output.concept?.definition !== undefined && {
+          definition: output.concept.definition,
+        }),
+        activityId: use.callerId,
+        activityTitle: resolve(caller.title, lang, lang) ?? caller.id,
+        nodeId: use.call.id,
+      })
     }
   }
 

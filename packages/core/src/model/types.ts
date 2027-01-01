@@ -251,6 +251,11 @@ export interface Activity {
   applicability?: Expression
   /** Parameters, declared and computed alike (feature/20261028-snippets-tab-and-params.md §3). */
   params?: ActivityParam[]
+  /**
+   * A block's outputs: template names of its inner inputs and calculations. Absent: every one
+   * of them; `[]`: none (feature/20261106-block-outputs-and-abstract-concepts.md §1.2).
+   */
+  outputs?: string[]
   ui?: ActivityUi
   /** Keyed by node id. */
   nodes: Record<string, TriccNode>

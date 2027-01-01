@@ -105,6 +105,11 @@ export class Mutations {
     activityOps.setActivityName(this.doc, activityId, name, this.beforeView)
   }
 
+  /** A block's outputs: undefined, every input and calculation; `[]`, none. */
+  setBlockOutputs(activityId: string, outputs: string[] | undefined): void {
+    activityOps.setBlockOutputs(this.doc, activityId, outputs)
+  }
+
   /** Replace a page's parameter rows, then bring computed rows and concepts up to date. */
   setActivityParams(activityId: string, params: ActivityParam[] | undefined): void {
     paramsOps.setActivityParams(this.doc, activityId, params)
