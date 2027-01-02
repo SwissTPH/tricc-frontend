@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CALCULATED_TYPES,
   aliasText,
+  asAbstractConcept,
+  isTemplateCode,
+  offeredOn,
   TEXT_NODE_TYPES,
   conceptFlavours,
   conceptRichText,
@@ -64,10 +67,18 @@ export function ConceptCard({
   const key = nodeConceptKey(project, node)
   const concept = lookupConcept(project, key)
   const defaultLang = project.languages.default
-  const options = useMemo(() => conceptOptions(project), [project])
+  const options = useMemo(() => conceptOptions(project, activityId), [project, activityId])
   const close = useCallback(() => setDialog(null), [])
   // Where a new concept for this node goes, and where its name alone finds it.
   const home = dictionaryForType(project, node.type).url
+  // A name holding a setting (fever_{{site}}) stands for one concept per use of the block: it
+  // gets an abstract concept, never a concrete one picked by search
+  // (feature/20261106-block-outputs-and-abstract-concepts.md §1.3).
+  const template = node.name !== undefined && isTemplateCode(node.name)
+  const newDraft = () => {
+    const draft = conceptFromNode(node, home, defaultLang)
+    return template ? asAbstractConcept(draft, activityId) : draft
+  }
 
   const dialogs = dialog && (
     <ConceptDialog
@@ -92,7 +103,7 @@ export function ConceptCard({
     if (!openRequested) return
     onOpened?.()
     if (key && concept) setDialog({ key })
-    else if (!readOnly) setDialog({ draft: conceptFromNode(node, home, defaultLang) })
+    else if (!readOnly) setDialog({ draft: newDraft() })
     // Only a new request opens it; the node and concept are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequested])
@@ -104,26 +115,36 @@ export function ConceptCard({
         className="tricc-concept-card tricc-concept-card--empty"
         data-testid="concept-card-empty"
       >
-        <p>This node has no concept in the data dictionary, so its text lives only here.</p>
-        <Typeahead
-          label="Concept"
-          testId="field-concept"
-          options={options}
-          placeholder="Find a concept"
-          emptyMessage="No concept matches."
-          onSelect={(id) => {
-            const [system, code] = splitOption(id)
-            mutate((tx) => tx.updateNode(activityId, linkTo(node, home, { system, code })))
-          }}
-        />
+        {template ? (
+          <p>
+            This node&apos;s name uses a setting, so each use of the block gets its own concept.
+            Their texts come from one abstract concept, where they may use the settings too.
+          </p>
+        ) : (
+          <>
+            <p>This node has no concept in the data dictionary, so its text lives only here.</p>
+            <Typeahead
+              label="Concept"
+              testId="field-concept"
+              options={options}
+              placeholder="Find a concept"
+              emptyMessage="No concept matches."
+              onSelect={(id) => {
+                const [system, code] = splitOption(id)
+                mutate((tx) => tx.updateNode(activityId, linkTo(node, home, { system, code })))
+              }}
+            />
+          </>
+        )}
         <Button
           variant="outline"
           size="sm"
           type="button"
           data-testid="concept-create"
-          onClick={() => setDialog({ draft: conceptFromNode(node, home, defaultLang) })}
+          onClick={() => setDialog({ draft: newDraft() })}
         >
-          Create concept{node.name ? ` “${node.name}”` : ''}
+          {template ? 'Create abstract concept' : 'Create concept'}
+          {node.name ? ` “${node.name}”` : ''}
         </Button>
         {dialogs}
       </div>
@@ -267,12 +288,13 @@ function conceptFromNode(node: TriccNode, system: string, defaultLang: string): 
   return concept
 }
 
-function conceptOptions(project: Project): TypeaheadOption[] {
+/** The concepts a node of page `activityId` can be linked to (an abstract one only in its block). */
+function conceptOptions(project: Project, activityId: string): TypeaheadOption[] {
   const out: TypeaheadOption[] = []
   for (const cs of Object.values(project.codeSystems)) {
     for (const code of cs.conceptOrder) {
       const concept = cs.concepts[code]
-      if (!concept) continue
+      if (!concept || !offeredOn(concept, activityId)) continue
       out.push({ id: `${cs.url}|${code}`, label: concept.display ?? code, hint: code })
     }
   }

@@ -11,6 +11,8 @@ import {
   RETRIEVAL_CONTEXT_LABELS,
   effectiveFunction,
   retrievalUsage,
+  isAbstractConcept,
+  resolve,
   type Concept,
   type ConceptKey,
   type Project,
@@ -201,6 +203,16 @@ export function DictionaryView({
                         Fuzzy
                       </span>
                     )}
+                    {isAbstractConcept(concept) && (
+                      <span
+                        className="tricc-badge"
+                        data-testid={`concept-row-${concept.code}-abstract`}
+                        title={`Abstract: each use of ${ownerTitle(project, concept.owner)} gets its own concept, with the settings filled in`}
+                      >
+                        {' '}
+                        Abstract · {ownerTitle(project, concept.owner)}
+                      </span>
+                    )}
                     {concept.kind === 'parameter' && (
                       <span
                         className="tricc-badge"
@@ -280,4 +292,11 @@ function listed(project: Project, index: ConceptIndex, query: string, system: st
       conceptUsage(project, { system: concept.system, code: concept.code }).length +
       (concept.retrieval ? retrievalUsage(project, concept.code).length : 0),
   }))
+}
+
+/** The title of the page owning an abstract concept. */
+function ownerTitle(project: Project, owner: string | undefined): string {
+  const page = owner ? project.activities[owner] : undefined
+  if (!page) return 'its block'
+  return resolve(page.title, project.languages.default, project.languages.default) ?? page.id
 }

@@ -317,7 +317,7 @@ function aliasPropertyDefs(cs: CodeSystem): Record<string, unknown>[] {
 }
 
 /** TRICC properties written as `valueCode` unless the file had `valueString`. */
-const CODE_PROPERTIES = new Set(['dataType', 'conceptType', 'targetResource', 'kind'])
+const CODE_PROPERTIES = new Set(['dataType', 'conceptType', 'targetResource', 'kind', 'owner'])
 
 function notForOneIntervention(d: { extension?: unknown[] }): boolean {
   return !(d.extension ?? []).some(
@@ -373,6 +373,10 @@ export function decodeCodeSystem(input: unknown): CodeSystem {
     if (kind !== undefined) concept.kind = String(kind)
     const fuzzy = readProperty(c, 'fuzzy')
     if (fuzzy === true || fuzzy === 'true') concept.fuzzy = true
+    const notSelectable = readProperty(c, 'notSelectable')
+    if (notSelectable === true || notSelectable === 'true') concept.notSelectable = true
+    const owner = readProperty(c, 'owner')
+    if (owner !== undefined) concept.owner = String(owner)
     const options = (c.property ?? [])
       .filter((p) => p.code === 'option')
       .map((p) => p.valueCode ?? p.valueString)
@@ -564,6 +568,8 @@ export function encodeCodeSystem(cs: CodeSystem): Record<string, unknown> {
       codeProp('targetResource', c.targetResource)
       strProp('targetPath', c.targetPath)
       codeProp('kind', c.kind)
+      if (c.notSelectable) props.push({ code: 'notSelectable', valueBoolean: true })
+      codeProp('owner', c.owner)
       if (c.fuzzy) props.push({ code: 'fuzzy', valueBoolean: true })
       for (const option of c.paramOptions ?? []) props.push({ code: 'option', valueCode: option })
       strProp('default', c.paramDefault)

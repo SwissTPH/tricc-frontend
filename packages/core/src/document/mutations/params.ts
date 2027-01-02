@@ -1,15 +1,16 @@
 import * as Y from 'yjs'
-import type { ActivityParam, CodeSystem, Project, TriccNode } from '../../model/types.js'
-import { codeSystemFromY, paramProjectFromDoc } from '../codec.js'
+import type { ActivityParam, CodeSystem, Concept, Project, TriccNode } from '../../model/types.js'
+import { codeSystemFromY, conceptFromY, paramProjectFromDoc } from '../codec.js'
 import { syncedParamConcepts, syncedParams, paramConceptCode } from '../../params/sync.js'
-import { coerceArg, planParamRename } from '../../params/rename.js'
+import { coerceArg, planParamRename, renamePlaceholder } from '../../params/rename.js'
+import { TEMPLATE_KIND } from '../../terminology/abstract.js'
 import { forgetParams } from '../../params/effective.js'
 import { calculateCodeSystem } from '../../terminology/dictionaries.js'
 import { setPlain } from '../ytypes.js'
 import { activityY, isCall } from './context.js'
 import { updateNodeOnly, updateEdge } from './context.js'
 import { updateIntervention } from './interventions.js'
-import { addCodeSystem, upsertConcept, removeConcept } from './concepts.js'
+import { addCodeSystem, upsertConcept, removeConcept, renameConcept } from './concepts.js'
 import { setMeta } from './project.js'
 
 /** Activity parameters and their concepts. */
@@ -75,6 +76,12 @@ export function updateParam(
       for (const edge of page.edges) updateEdge(doc, page.id, edge)
     }
     for (const iv of plan.interventions) updateIntervention(doc, iv)
+    renameAbstractConcepts(
+      doc,
+      new Set([activityId, ...plan.activities.map((a) => a.id)]),
+      name,
+      next.name,
+    )
     project = paramView(doc)
   }
   const rows = (project.activities[activityId]!.params ?? []).map((p) =>
@@ -161,4 +168,24 @@ export function moveParamConcept(
   upsertConcept(doc, cs.url, { ...concept, code: to })
   delete cs.concepts[from]
   cs.concepts[to] = { ...concept, code: to }
+}
+
+/**
+ * A renamed setting in the abstract concepts of the pages it was renamed on: `fever_{{site}}`
+ * becomes `fever_{{place}}`, and so do its texts
+ * (feature/20261106-block-outputs-and-abstract-concepts.md §1.3). A code already taken is left.
+ */
+function renameAbstractConcepts(doc: Y.Doc, owners: Set<string>, from: string, to: string): void {
+  for (const [url, cs] of doc.getMap<Y.Map<unknown>>('codeSystems')) {
+    const concepts = cs.get('concepts') as Y.Map<Y.Map<unknown>> | undefined
+    if (!concepts) continue
+    for (const [code, m] of [...concepts.entries()]) {
+      if (m.get('kind') !== TEMPLATE_KIND || !owners.has(m.get('owner') as string)) continue
+      const concept = conceptFromY(m)
+      const next = renamePlaceholder(concept, from, to) as Concept
+      if (next === concept) continue
+      if (next.code === code) upsertConcept(doc, url, next)
+      else if (!concepts.has(next.code)) renameConcept(doc, url, code, next)
+    }
+  }
 }

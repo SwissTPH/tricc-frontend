@@ -239,7 +239,9 @@ Shown inline and under **Needs attention** (`validate/params.ts`, new `validate/
 
 1. Unlink and the `linkTo` fix (§1.4). Independent, ships first.
 2. Abstract concepts: creation from a template-name node, dictionary badge and filtering, rename
-   propagation (§1.3).
+   propagation (§1.3). **Implemented 2026-12-29**, with `concept.abstract-selected`
+   (`E_ABSTRACT_SELECTED`, §2). A concept dialog opened on an abstract concept keeps its
+   dictionary and has no _Change code…_: its code follows its node's name.
 3. Expression arguments (§1.1), YAML and draw.io.
 4. Outputs: settings picker, `blockOutputs`, CQL suggestions, `E_BLOCK_PRIVATE` (§1.2).
 5. Closed-block validation (§1.5).

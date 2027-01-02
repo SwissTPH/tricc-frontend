@@ -1,6 +1,7 @@
 import {
   argProblem,
   argRef,
+  isAbstractConcept,
   effectiveParams,
   paramDescription,
   paramEnvironments,
@@ -276,12 +277,15 @@ function ValueControl({
       )
     case 'concept': {
       const lang = project.languages.default
+      // An abstract concept is never a value: it stands for one concept per use of its block.
       const concepts = Object.values(project.codeSystems).flatMap((cs) =>
-        cs.conceptOrder.map((code) => ({
-          system: cs.url,
-          code,
-          label: cs.concepts[code]?.display ?? code,
-        })),
+        cs.conceptOrder
+          .filter((code) => !isAbstractConcept(cs.concepts[code]))
+          .map((code) => ({
+            system: cs.url,
+            code,
+            label: cs.concepts[code]?.display ?? code,
+          })),
       )
       const current = typeof value === 'object' ? `${value.system}|${value.code}` : ''
       return (

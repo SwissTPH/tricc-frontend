@@ -5,6 +5,7 @@ import { useState } from 'react'
 import {
   activityKind,
   createActivity,
+  createBlock,
   decodeActivity,
   createProcessActivity,
   createProject,
@@ -1856,6 +1857,46 @@ describe('texts live in the dictionary', () => {
     expect(screen.queryByTestId('field-label')).not.toBeInTheDocument()
     expect(screen.queryByTestId('field-hint')).not.toBeInTheDocument()
     expect(screen.getByTestId('node-n-integer-label')).toHaveTextContent('Age in years')
+  })
+
+  it('a node named with a setting gets an abstract concept, never one picked by search', async () => {
+    // feature/20261106-block-outputs-and-abstract-concepts.md §1.3
+    const user = userEvent.setup()
+    const project = seed()
+    const block = createBlock({ id: 'order-test', title: 'Order test' })
+    block.params = [{ name: 'test', type: 'choice', options: ['malaria', 'urine'], required: true }]
+    block.nodes['msg'] = {
+      id: 'msg',
+      type: 'note',
+      name: 'msg_test_ordered_{{test}}',
+      label: { en: 'Test ordered: {{test}}' },
+      ui: { x: 0, y: 120 },
+    }
+    block.nodeOrder.push('msg')
+    project.activities['order-test'] = block
+    const h = await harness(project)
+    renderWith(h, <ActivityEditor activityId="order-test" />)
+    selectNode('msg')
+    expect(screen.queryByTestId('field-concept')).not.toBeInTheDocument()
+    expect(screen.getByTestId('concept-create')).toHaveTextContent(
+      'Create abstract concept “msg_test_ordered_{{test}}”',
+    )
+    await user.click(screen.getByTestId('concept-create'))
+    expect(screen.getByTestId('concept-code')).toHaveValue('msg_test_ordered_{{test}}')
+    expect(screen.getByTestId('concept-abstract')).toHaveTextContent('Order test')
+    await user.click(screen.getByTestId('concept-dialog-save'))
+    const snapshot = h.open.document.snapshot()
+    const cs = Object.values(snapshot.codeSystems)[0]!
+    expect(cs.concepts['msg_test_ordered_{{test}}']).toMatchObject({
+      display: 'Test ordered: {{test}}',
+      kind: 'template',
+      notSelectable: true,
+      owner: 'order-test',
+    })
+    const node = snapshot.activities['order-test']!.nodes['msg']!
+    expect(node.name).toBe('msg_test_ordered_{{test}}')
+    expect(node).not.toHaveProperty('label')
+    expect(node).not.toHaveProperty('concept')
   })
 })
 

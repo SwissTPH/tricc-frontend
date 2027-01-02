@@ -393,8 +393,16 @@ export interface Concept {
   sourceVersion?: string
   targetResource?: string
   targetPath?: string
-  /** `parameter` for the concept of a page parameter (it holds no value, only the declaration). */
+  /**
+   * `parameter` for the concept of a page parameter (it holds no value, only the declaration);
+   * `template` for an abstract concept, the concept of a node name holding `{{setting}}`
+   * (feature/20261106-block-outputs-and-abstract-concepts.md §1.3).
+   */
   kind?: string
+  /** FHIR `notSelectable`: an abstract concept is never picked or offered outside its block. */
+  notSelectable?: boolean
+  /** An abstract concept: the id of the block (or page with settings) that owns it. */
+  owner?: string
   /** A parameter concept: its option codes (choice). */
   paramOptions?: string[]
   /** A parameter concept: its default, as text. */
