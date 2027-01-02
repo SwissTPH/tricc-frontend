@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createProject } from '@tricc/core'
+import { createActivity, createBlock, createProject } from '@tricc/core'
 import { expressionNames, renderCqlLabels, truncateLabel } from './names.js'
 
 describe('expressionNames', () => {
@@ -115,5 +115,40 @@ describe('expressionNames', () => {
     expect(shown).toContain(truncateLabel(long))
     expect(shown).not.toContain('CHE.B6.DE07')
     expect(truncateLabel(long)).toHaveLength(50)
+  })
+})
+
+describe('expressionNames and block outputs', () => {
+  it('offers an output by its name at the use, and the template name only inside the block', () => {
+    const project = createProject({ id: 'p', title: 'P' })
+    const block = createBlock({ id: 'order-test', title: 'Order test' })
+    block.params = [{ name: 'test', type: 'choice', options: ['malaria'], required: true }]
+    block.nodes['ordered'] = {
+      id: 'ordered',
+      type: 'calculate',
+      name: 'test_ordered_{{test}}',
+      label: { en: 'Ordered {{test}}' },
+      ui: { x: 0, y: 0 },
+    }
+    block.nodeOrder.push('ordered')
+    const page = createActivity({ id: 'tests', title: 'Tests' })
+    page.nodes['use'] = {
+      id: 'use',
+      type: 'block',
+      link: 'order-test',
+      args: { test: 'malaria' },
+      ui: { x: 0, y: 0 },
+    }
+    page.nodeOrder.push('use')
+    project.activities = { 'order-test': block, tests: page }
+    const onPage = expressionNames(project, 'en', 'tests')
+    expect(onPage.get('test_ordered_malaria')).toMatchObject({
+      label: 'Ordered malaria',
+      kind: 'calculated',
+      activityId: 'tests',
+      nodeId: 'use',
+    })
+    expect(onPage.has('test_ordered_{{test}}')).toBe(false)
+    expect(expressionNames(project, 'en', 'order-test').has('test_ordered_{{test}}')).toBe(true)
   })
 })

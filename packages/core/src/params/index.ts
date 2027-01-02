@@ -30,3 +30,18 @@ export {
   type ValueSource,
 } from './resolve.js'
 export { parseParamArg, parseParamShorthand } from './drawio.js'
+export {
+  BLOCK_FIELD_TYPES,
+  blockFields,
+  blockOutputs,
+  blockUses,
+  isBlockOutput,
+  outputConceptType,
+  outputFields,
+  privateFields,
+  renameOutput,
+  renderTemplate,
+  valuesAtCall,
+  type BlockField,
+  type BlockOutput,
+} from './outputs.js'

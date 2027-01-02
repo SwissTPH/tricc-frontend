@@ -3148,3 +3148,71 @@ describe('dispatch segments (phase 2)', () => {
     expect(screen.queryByTestId('segment-args-form-iv')).not.toBeInTheDocument()
   })
 })
+
+describe('block outputs (block-outputs-and-abstract-concepts §1.2)', () => {
+  function withBlock(): Project {
+    const project = seed()
+    const block = createBlock({ id: 'order-test', title: 'Order test' })
+    block.params = [{ name: 'test', type: 'choice', options: ['malaria', 'urine'], required: true }]
+    block.nodes['ordered'] = {
+      id: 'ordered',
+      type: 'calculate',
+      name: 'test_ordered_{{test}}',
+      ui: { x: 0, y: 100 },
+    }
+    block.nodes['score'] = { id: 'score', type: 'decimal', name: 'score', ui: { x: 0, y: 200 } }
+    block.nodeOrder.push('ordered', 'score')
+    project.activities['order-test'] = block
+    const triage = project.activities['triage']!
+    triage.nodes['use'] = {
+      id: 'use',
+      type: 'block',
+      link: 'order-test',
+      args: { test: 'malaria' },
+      ui: { x: 0, y: 100 },
+    }
+    triage.nodeOrder.push('use')
+    return project
+  }
+
+  function Settings() {
+    const project = useProjectSnapshot()
+    return (
+      <ActivitySettings
+        activity={project.activities['order-test']!}
+        project={project}
+        readOnly={false}
+        onClose={() => undefined}
+        onDeleted={() => undefined}
+      />
+    )
+  }
+
+  it('every field is checked until one is unchecked; Check all and Uncheck all', async () => {
+    const user = userEvent.setup()
+    const h = await harness(withBlock())
+    renderWith(h, <Settings />)
+    const outputs = () => h.open.document.snapshot().activities['order-test']!.outputs
+    expect(screen.getByTestId('outputs-note')).toHaveTextContent('No outputs chosen')
+    expect(screen.getByTestId('output-check-test_ordered_{{test}}')).toBeChecked()
+    expect(screen.getByTestId('output-check-score')).toBeChecked()
+    await user.click(screen.getByTestId('output-check-score'))
+    expect(outputs()).toEqual(['test_ordered_{{test}}'])
+    expect(screen.getByTestId('output-check-score')).not.toBeChecked()
+    await user.click(screen.getByTestId('output-check-score'))
+    expect(outputs()).toBeUndefined()
+    await user.click(screen.getByTestId('outputs-uncheck-all'))
+    expect(outputs()).toEqual([])
+    await user.click(screen.getByTestId('outputs-check-all'))
+    expect(outputs()).toBeUndefined()
+  })
+
+  it('the Use block lists what it gives back, by its names at that use', async () => {
+    const h = await harness(withBlock())
+    renderWith(h, <ActivityEditor activityId="triage" />)
+    expect(screen.getByTestId('node-use-outputs')).toHaveTextContent('2 outputs')
+    selectNode('use')
+    expect(screen.getByTestId('use-output-test_ordered_malaria')).toBeInTheDocument()
+    expect(screen.getByTestId('use-output-score')).toBeInTheDocument()
+  })
+})

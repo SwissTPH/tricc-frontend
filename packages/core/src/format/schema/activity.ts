@@ -245,6 +245,8 @@ export const activitySchema = z
     intent: localizedTextSchema.optional(),
     /** Parameters, declared and computed alike. */
     params: z.array(paramSchema).optional(),
+    /** A block's outputs (template names). Absent: every input and calculation; `[]`: none. */
+    outputs: z.array(z.string().regex(TEMPLATE_NAME_RE)).optional(),
     /** Legacy. Read and moved to the root `start`, then to the intervention name. */
     form_id: z.string().optional(),
     ui: z

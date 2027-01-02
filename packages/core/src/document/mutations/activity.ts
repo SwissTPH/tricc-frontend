@@ -12,6 +12,18 @@ import { syncParams, moveParamConcept, ownConcepts, paramView, type BeforeView }
 
 /** Activities: add, remove, title, name, process, applicability, viewport. */
 
+/**
+ * A block's outputs (template names); undefined removes the key, so every input and calculation
+ * is an output; `[]` makes none (feature/20261106-block-outputs-and-abstract-concepts.md §1.2).
+ */
+export function setBlockOutputs(
+  doc: Y.Doc,
+  activityId: string,
+  outputs: string[] | undefined,
+): void {
+  setPlain(activityY(doc, activityId), 'outputs', outputs ? [...outputs] : undefined)
+}
+
 export function addActivity(doc: Y.Doc, activity: Activity): void {
   if (activitiesY(doc).has(activity.id)) throw new Error(`activity already exists: ${activity.id}`)
   activitiesY(doc).set(activity.id, activityToY(activity))

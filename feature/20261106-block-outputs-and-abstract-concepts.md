@@ -244,6 +244,13 @@ Shown inline and under **Needs attention** (`validate/params.ts`, new `validate/
    dictionary and has no _Change code…_: its code follows its node's name.
 3. Expression arguments (§1.1), YAML and draw.io.
 4. Outputs: settings picker, `blockOutputs`, CQL suggestions, `E_BLOCK_PRIVATE` (§1.2).
+   **Implemented 2027-01-01**, with `E_OUTPUT_UNKNOWN`, `E_OUTPUT_UNRESOLVED` and `E_OUTPUT_CLASH`
+   (§2), as rules `block.private`, `block.output-unknown`, `block.output-unresolved` and
+   `block.output-clash`. `blockOutputs` takes the calling page too:
+   `blockOutputs(project, callerId, useNode)`, since a use node does not know its page. A block's
+   template names are offered in CQL only inside the block. `outputs` is in the YAML and the
+   live document; draw.io does not carry it yet. The outputs listed on a _Use block_ are not yet
+   links to their abstract concepts.
 5. Closed-block validation (§1.5).
 6. Computed instances in the dictionary view; `E_OUTPUT_CLASH`.
 

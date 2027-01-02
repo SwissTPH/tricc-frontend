@@ -204,6 +204,7 @@ function writeActivityHeader(
   if (!same('name')) tx.setActivityName(id, after.name)
   if (!same('applicability')) tx.setActivityApplicability(id, after.applicability)
   if (!same('params')) tx.setActivityParams(id, after.params)
+  if (!same('outputs')) tx.setBlockOutputs(id, after.outputs)
   const handled = new Set([
     'id',
     'title',
@@ -212,6 +213,7 @@ function writeActivityHeader(
     'name',
     'applicability',
     'params',
+    'outputs',
     'nodes',
     'edges',
     'nodeOrder',

@@ -37,6 +37,8 @@ import {
   type SelectOption,
   type TriccNode,
   effectiveParams,
+  blockOutputs,
+  isAbstractConcept,
   paramLabel,
   UCUM_SYSTEM,
   elementKey,
@@ -1456,6 +1458,9 @@ export function NodeProperties({
               onChange={(args) => update({ args })}
             />
           )}
+          {node.link && project.activities[node.link] && (
+            <UseOutputs activityId={activityId} node={node} />
+          )}
         </>
       )}
 
@@ -1871,6 +1876,52 @@ function NodePalette({
           document.body,
         )}
     </div>
+  )
+}
+
+/**
+ * What a Use block gives back, by the names later fields read (feature/20261106-block-outputs-
+ * and-abstract-concepts.md §1.2). An output whose name uses a setting with no single value here
+ * is listed under its template name.
+ */
+function UseOutputs({ activityId, node }: { activityId: string; node: TriccNode }) {
+  const project = useProjectSnapshot()
+  const outputs = blockOutputs(project, activityId, node)
+  return (
+    <fieldset className="tricc-call-args" data-testid="use-outputs">
+      <legend>What it gives back</legend>
+      {outputs.length === 0 ? (
+        <p data-testid="use-outputs-none">Nothing: the block keeps all its fields internal.</p>
+      ) : (
+        <ul className="tricc-params__list">
+          {outputs.map((o) => (
+            <li
+              key={o.template}
+              className="tricc-params__row"
+              data-testid={`use-output-${o.name ?? o.template}`}
+            >
+              <code>{o.name ?? o.template}</code> {o.label && <span>{o.label}</span>}{' '}
+              {o.concept && isAbstractConcept(o.concept) && (
+                <span
+                  className="tricc-badge"
+                  title={`Texts from the abstract concept ${o.template}`}
+                >
+                  Abstract
+                </span>
+              )}
+              {o.name === undefined && (
+                <span
+                  className="tricc-badge tricc-badge--warning"
+                  title="A setting this name uses has no single value here"
+                >
+                  Unresolved
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
   )
 }
 

@@ -51,6 +51,8 @@ export type TriccFlowNode = Node<
     callSummary?: string
     /** A required setting of the target has no value here, nor from above. */
     needsValue?: boolean
+    /** Use block: how many fields the block gives back. */
+    outputCount?: number
     /** A calculation with no link into it: worked out from its expression, a start of its own. */
     dangling?: boolean
   },
@@ -75,6 +77,7 @@ export function TriccNodeView({ data, selected }: NodeProps<TriccFlowNode>) {
     callLabel,
     callSummary,
     needsValue,
+    outputCount,
   } = data
   const visual = visualFor(model.type as NodeType)
   // Show as: a badge when it is not Default (feature/20261126-questionnaire-pages.md §3).
@@ -165,6 +168,15 @@ export function TriccNodeView({ data, selected }: NodeProps<TriccFlowNode>) {
           <span className="tricc-badge" data-testid="goto-missing">
             <span aria-hidden="true">⚠ </span>
             {model.type === 'block' ? 'Missing block' : 'Missing activity'}
+          </span>
+        )}
+        {outputCount !== undefined && !missing && (
+          <span
+            className="tricc-badge"
+            data-testid={`node-${model.id}-outputs`}
+            title="Fields the block gives back: they can be read after this node"
+          >
+            {outputCount === 1 ? '1 output' : `${outputCount} outputs`}
           </span>
         )}
         {needsValue && (
