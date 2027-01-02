@@ -178,11 +178,13 @@ export function CqlExpressionField({
               <EditorButton
                 testId={`${testId}-open-dialog`}
                 label="Open large"
+                icon="open_in_new"
                 onClick={() => setDialog('edit')}
               />
               <EditorButton
                 testId={`${testId}-done`}
                 label="Done"
+                icon="check"
                 onClick={() => setEditing(false)}
               />
             </>

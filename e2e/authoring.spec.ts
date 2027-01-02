@@ -137,9 +137,15 @@ test('an intent without CQL blocks export and explains why', async ({ page }) =>
   await createProject(page, 'Handoff guideline')
   await page.getByTestId('add-activity').click()
   await page.getByTestId('create-activity').click()
-  await page.getByTestId('add-note').click()
-
-  await page.getByTestId('field-relevance-intent').fill('Only for children under five')
+  await page.getByTestId('add-select_one').click()
+  // An answer's condition (feature/20261229-answers-dialog.md §1.1): nodes have none.
+  await page.getByTestId('manage-answers').click()
+  await page.getByTestId('add-option-new').click()
+  await page.getByTestId('concept-code').fill('fever')
+  await page.getByTestId('concept-display').fill('Fever')
+  await page.getByTestId('concept-dialog-save').click()
+  await page.getByTestId('answer-relevance-intent-option').fill('Only for children under five')
+  await page.keyboard.press('Escape')
   await page.getByTestId('tab-validation').click()
 
   const issue = page.getByTestId('issue-expression.open-handoff')
@@ -149,7 +155,9 @@ test('an intent without CQL blocks export and explains why', async ({ page }) =>
 
   // Editing is never blocked while invalid.
   await page.getByTestId('tab-details').click()
-  await page.getByTestId('field-relevance-expression').fill('AgeInMonths() < 60')
+  await page.getByTestId('manage-answers').click()
+  await page.getByTestId('answer-relevance-option').fill('AgeInMonths() < 60')
+  await page.keyboard.press('Escape')
   await page.getByTestId('tab-validation').click()
   await expect(page.getByTestId('issue-expression.open-handoff')).toHaveCount(0)
 })

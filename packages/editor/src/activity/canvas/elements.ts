@@ -220,6 +220,7 @@ const tricc: CanvasKind = {
                 'q-display',
                 lang,
                 defaultLang,
+                { flavour: o.flavour },
               ),
             )
             return id ? [[o.id, id]] : []

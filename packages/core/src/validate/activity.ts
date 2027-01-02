@@ -327,6 +327,20 @@ function nodeIssues(activity: Activity, nodes: TriccNode[], project: Project | u
       )
     }
 
+    // The flow is the logic: a relevance on a node skips it where the diagram does not show it
+    // (feature/20261229-answers-dialog.md §1.2). It still converts until removed.
+    if (n.relevance?.expression?.trim() || Object.keys(n.relevance?.intent ?? {}).length) {
+      issues.push(
+        issue(
+          'node.relevance',
+          'warning',
+          'This node has a relevance, which the diagram does not show. Use the flow (a decision, an edge condition) instead, then remove it.',
+          { ...at(n), field: 'relevance' },
+          { label: 'Remove the relevance', kind: 'node.remove-relevance' },
+        ),
+      )
+    }
+
     // A flavour is one of the concept's texts; one the concept lacks shows the default.
     if (project && n.flavour) {
       const concept = lookupConcept(project, nodeConceptKey(project, n))
@@ -452,6 +466,8 @@ function expressionFields(n: TriccNode): [string, NonNullable<TriccNode['relevan
     const v = n[f]
     if (v) out.push([f, v])
   }
+  // An answer's condition, "Enable when" (feature/20261229-answers-dialog.md §1.1).
+  for (const o of n.options ?? []) if (o.relevance) out.push([`options.${o.id}`, o.relevance])
   return out
 }
 

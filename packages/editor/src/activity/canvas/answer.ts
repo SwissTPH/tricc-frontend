@@ -58,7 +58,9 @@ export function findAnswer(node: TriccNode | undefined, code: string): SelectOpt
 export function answerLabel(option: SelectOption, lang: string, project?: Project): string {
   const concept = project ? lookupConcept(project, optionConceptKey(project, option)) : undefined
   return (
-    conceptText(concept, 'q-display', lang, project?.languages.default) ||
+    conceptText(concept, 'q-display', lang, project?.languages.default, {
+      flavour: option.flavour,
+    }) ||
     resolve(option.label, lang, lang) ||
     optionCode(option)
   )

@@ -73,6 +73,7 @@ const YAML_CUSTOM: {
         const orel = expr(o.relevance, lang)
         if (orel) out.relevance = orel
         if (o.is_none) out.is_none = true
+        if (o.flavour) out.flavour = o.flavour
         return out
       })
     },
@@ -85,6 +86,7 @@ const YAML_CUSTOM: {
         put(oo, 'concept', op.concept && { system: op.concept.system, code: op.concept.code })
         put(oo, 'relevance', op.relevance && fromExpression(op.relevance, lang))
         put(oo, 'is_none', op.is_none || undefined)
+        put(oo, 'flavour', op.flavour)
         return oo
       }),
   },

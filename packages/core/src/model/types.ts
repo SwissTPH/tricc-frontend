@@ -42,6 +42,11 @@ export interface SelectOption {
    * `is_none`). At most one per select; a select may have none.
    */
   is_none?: boolean
+  /**
+   * The flavour of the answer's concept whose texts it shows, as `TriccNode.flavour`
+   * (feature/20261229-answers-dialog.md §1.1). Absent: the default texts.
+   */
+  flavour?: string
   /** Legacy picture (draw.io, `media.image`): moved into the questionnaire text on load. */
   media?: { image: string }
 }

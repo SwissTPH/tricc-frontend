@@ -489,6 +489,25 @@ export function ValidationSummary({
                     {target.label}
                   </button>
                 )}
+                {canWrite &&
+                  i.fix?.kind === 'node.remove-relevance' &&
+                  i.location.activityId &&
+                  i.location.nodeId && (
+                    <button
+                      type="button"
+                      className="tricc-issue__link"
+                      data-testid="issue-fix"
+                      onClick={() => {
+                        const { activityId, nodeId } = i.location
+                        const node = project.activities[activityId!]?.nodes[nodeId!]
+                        if (!node) return
+                        const { relevance: _gone, ...rest } = node
+                        mutate((tx) => tx.updateNode(activityId!, rest))
+                      }}
+                    >
+                      {i.fix.label}
+                    </button>
+                  )}
                 {canWrite && i.fix?.kind === 'project.add-language' && i.location.language && (
                   <button
                     type="button"

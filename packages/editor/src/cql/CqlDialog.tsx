@@ -54,7 +54,12 @@ export function CqlDialog({
                   onClick={() => onMode('edit')}
                 />
               )}
-              <EditorButton testId={`${dialogId}-done`} label="Done" onClick={onClose} />
+              <EditorButton
+                testId={`${dialogId}-done`}
+                label="Done"
+                icon="check"
+                onClick={onClose}
+              />
             </>
           }
         />
